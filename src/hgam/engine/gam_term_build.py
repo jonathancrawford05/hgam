@@ -157,7 +157,7 @@ def build_python_cr_term(x: np.ndarray, term: TermSpec, by: np.ndarray | None = 
     supplied = term.knots_by_variable().get(term.variables[0])
     knots = np.asarray(supplied, dtype=np.float64) if supplied is not None else cr_default_knots(x, k)
 
-    design_unc, s_unc = cr_basis(x, knots)
+    design_unc, s_unc = cr_basis(x, knots, term.shrink)
     if by is not None:
         by = np.asarray(by, dtype=np.float64)
         _constant_by_refusal(by, term)

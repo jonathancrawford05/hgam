@@ -1016,4 +1016,51 @@ b32d <- bam(as.formula(f32), family = binomial(link = "cloglog"), weights = n, d
             discrete = TRUE)
 put("bam_discrete_binomial_cloglog_ts", bam_disc_case(b32d, d28, f32, "binomial(link='cloglog')",
                                                       tp_disc_extra(b32d, nd28)))
+# 33. the shrinkage cubic regression spline, bs = "cs" (smooth.construct.cs.smooth.spec, smooth.r): the cr constructor
+# with attr(object, "shrink") <- .1, which takes eigen(S, symmetric = TRUE) of crspl's penalty and sets the two null
+# eigenvalues to 0.1 and then 0.01 times the smallest positive one (before smoothCon's scale.penalty), so
+# null.space.dim is 0 and rank k. Unlike ts the two values differ, so S depends on which null eigenvector eigen returns
+# first. On section 28's data. 33a: smooth.construct's S for cs and cr (unscaled, with the knots) and
+# smoothCon(s(x, bs = "cs"), absorb.cons = TRUE)'s X and S. 33b: p ~ s(x, bs = "cs") + s(z, bs = "cr", k = 6) as a
+# REML gam, predict on new data with se. 33c: 33b with select = TRUE (no unpenalised space in a cs term, so only the
+# cr term gains a penalty). 33d: 33b as a discrete bam, with the summary s.table. 33e: the order dependence, on a
+# linear truth in x: 33b's model, and the same model with the null pair's order swapped (a cr constructor that applies
+# the shrinkage with eigen's last two vectors exchanged); recorded for docs/DEFERRED.md, not gated.
+cs33 <- smooth.construct(s(x, bs = "cs", k = 10), d28, NULL)
+cr33 <- smooth.construct(s(x, bs = "cr", k = 10), d28, NULL)
+sc33 <- smoothCon(s(x, bs = "cs", k = 10), d28, absorb.cons = TRUE)[[1]]
+put("smoothcon_cs_k10", list(x = d28$x, k = 10, knots = cr33$xp, S_cs_raw = cs33$S[[1]], S_cr_raw = cr33$S[[1]],
+                             X = sc33$X, S = sc33$S[[1]], null_space_dim = sc33$null.space.dim, rank = sc33$rank))
+f33 <- "p ~ s(x, bs='cs') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m33 <- gam(as.formula(f33), family = binomial(link = "cloglog"), weights = n, data = d28, method = "REML",
+             select = sel)
+  put(paste0("gam_binomial_cloglog_cs", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m33, d28, f33, "binomial(link='cloglog')"), by_extra(m33, nd28, sel),
+        list(n_penalties = length(m33$sp))))
+}
+b33d <- bam(as.formula(f33), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",
+            discrete = TRUE)
+pr33d <- predict(b33d, nd28, se.fit = TRUE)
+put("bam_discrete_binomial_cloglog_cs", bam_disc_case(b33d, d28, f33, "binomial(link='cloglog')",
+    c(list(newdata = nd28, fit_new = as.numeric(pr33d$fit), se_new = as.numeric(pr33d$se.fit),
+           s_table = unname(summary(b33d)$s.table)), bam_rank(b33d))))
+smooth.construct.csswap.smooth.spec <- function(object, data, knots) {
+  object <- smooth.construct.cr.smooth.spec(object, data, knots)
+  S <- object$S[[1]]; nk <- ncol(S); es <- eigen(S, symmetric = TRUE)
+  es$vectors[, c(nk - 1, nk)] <- es$vectors[, c(nk, nk - 1)]
+  es$values[nk - 1] <- es$values[nk - 2] * .1; es$values[nk] <- es$values[nk - 1] * .1
+  object$S[[1]] <- es$vectors %*% (as.numeric(es$values) * t(es$vectors))
+  object$rank <- nk; object$null.space.dim <- 0
+  object
+}
+d33e <- d28[, c("x", "z", "n")]
+set.seed(33)
+d33e$p <- rbinom(nrow(d33e), d33e$n, 1 - exp(-exp(-3.5 + 0.08 * d33e$x + 0.3 * d33e$z^2))) / d33e$n
+m33e <- gam(as.formula(f33), family = binomial(link = "cloglog"), weights = n, data = d33e, method = "REML")
+m33es <- gam(p ~ s(x, bs = "csswap") + s(z, bs = "cr", k = 6), family = binomial(link = "cloglog"), weights = n,
+             data = d33e, method = "REML")
+put("gam_binomial_cloglog_cs_linear_reml", c(gam_case(m33e, d33e, f33, "binomial(link='cloglog')"),
+    list(eta_swapped = as.numeric(m33es$linear.predictors), sp_swapped = unname(m33es$sp),
+         edf_swapped = sapply(m33es$smooth, function(sm) sum(m33es$edf[sm$first.para:sm$last.para])))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -44,6 +44,7 @@ from typing import Literal, overload
 
 import numpy as np
 
+from hgam.engine.gam_basis_cr import CS_SHRINK
 from hgam.engine.gam_basis_tp import TS_SHRINK
 from hgam.engine.gam_model import EngineGAMFit, fit_engine_gam, resolve_family
 from hgam.engine.gam_rank_pivot import unidentified_directions
@@ -852,6 +853,20 @@ def _build_model(
                 smooth.append(
                     TermSpec(
                         label=call.text, variables=(call.variable,), basis="tp", k=(call.k,), shrink=TS_SHRINK
+                    )
+                )
+                smooth_meta.append((call.text, call.k))
+            elif call.basis == "cs":
+                # smooth.construct.cs.smooth.spec (smooth.r): the cr constructor with attr(object, "shrink").
+                # The parser refuses by= on cs.
+                smooth.append(
+                    TermSpec(
+                        label=call.text,
+                        variables=(call.variable,),
+                        basis="cr",
+                        k=(call.k,),
+                        knots=cr_knots(call.variable, call.k, call.text),
+                        shrink=CS_SHRINK,
                     )
                 )
                 smooth_meta.append((call.text, call.k))

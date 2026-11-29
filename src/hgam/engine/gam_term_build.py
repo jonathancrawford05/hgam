@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from hgam.engine.gam_basis_cc import cc_basis
+from hgam.engine.gam_basis_cc import cc_basis, cc_predict_design
 from hgam.engine.gam_basis_cr import (
     absorb_sum_to_zero_constraint,
     by_factor_mask_design,
@@ -44,6 +44,7 @@ __all__ = [
     "build_python_cr_term",
     "build_python_parametric_term",
     "build_python_cc_term",
+    "cc_term_basis",
     "build_python_ps_term",
     "ps_term_basis",
     "build_python_re_term",
@@ -319,24 +320,46 @@ def build_python_ps_term(x: np.ndarray, term: TermSpec) -> TermExtract:
     )
 
 
+def cc_term_basis(
+    x: np.ndarray, term: TermSpec
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """mgcv counterpart: ``smoothCon`` (smooth.r) over ``smooth.construct.cc.smooth.spec``, then
+    ``Predict.matrix.cyclic.smooth`` at the data rows, mgcv 1.9-4.
+
+    Returns ``(design, S, knots, BD, Z)``: the **unconstrained** design at ``x``, its
+    ``scale.penalty``-rescaled penalty, the knots, ``BD = solve(B, D)`` and the sum-to-zero null space ``Z``
+    (``smoothCon``'s ``colMeans(X)`` constraint). Outside a :func:`~hgam.engine.gam_basis_cr.constraint_frame`
+    (``gam()``) the basis is built on ``x`` itself. Inside one (``bam(discrete = TRUE)``), ``gam.setup``
+    builds the smooth on ``discrete.mf``'s padded frame ``mf0``: ``place.knots`` over its sorted unique
+    values, ``scale.penalty`` (``norm(X, "I")`` over its rows) and the ``colMeans`` constraint over its rows;
+    the design at ``x`` (the binned data rows, inside the knots) is ``Predict.matrix.cyclic.smooth`` on those
+    knots, as for ps (:func:`ps_term_basis`).
+    """
+    x = np.asarray(x, dtype=np.float64)
+    x0 = frame_column(term.variables[0])
+    if x0 is None:
+        design_u, s_u, knots, bd = cc_basis(x, term.k[0])
+        frame_design = design_u
+    else:
+        frame_design, s_u, knots, bd = cc_basis(np.asarray(x0, dtype=np.float64), term.k[0])
+        design_u = cc_predict_design(x, knots, bd)
+    return design_u, s_u, knots, bd, sum_to_zero_null_space(frame_design)
+
+
 def build_python_cc_term(x: np.ndarray, term: TermSpec) -> TermExtract:
     """mgcv counterpart: ``smoothCon`` (smooth.r) over ``smooth.construct.cc.smooth.spec``, mgcv 1.9-4, with
     ``absorb.cons = TRUE``: the cyclic cubic design and scaled penalty of
-    :func:`~hgam.engine.gam_basis_cc.cc_basis`, with the ``colMeans(X)`` constraint absorbed as for cr.
-
-    Inside a :func:`~hgam.engine.gam_basis_cr.constraint_frame` (``bam(discrete = TRUE)``) mgcv builds the
-    basis on ``discrete.mf``'s padded frame; that is not ported yet, so it is refused.
+    :func:`~hgam.engine.gam_basis_cc.cc_basis`, with the ``colMeans(X)`` constraint absorbed, through
+    :func:`cc_term_basis` (on the data rows, or on ``discrete.mf``'s ``mf0`` inside a constraint frame).
     """
     if term.basis != "cc":
         raise HgamValidationError(
             f"build_python_cc_term only handles basis='cc'; {term.label!r} is {term.basis!r}."
         )
-    if frame_column(term.variables[0]) is not None:
-        raise HgamNotImplementedError(
-            f"{term.label!r}: a cyclic cubic spline (bs='cc') in bam(discrete=TRUE) is not ported."
-        )
-    design_u, s_u, knots, _ = cc_basis(np.asarray(x, dtype=np.float64), term.k[0])
-    design, s = absorb_sum_to_zero_constraint(design_u, s_u)
+    design_u, s_u, knots, _, z = cc_term_basis(np.asarray(x, dtype=np.float64), term)
+    design = design_u @ z
+    s_c = z.T @ s_u @ z
+    s = (s_c + s_c.T) / 2.0
     return TermExtract(
         label=term.label,
         index_start=0,

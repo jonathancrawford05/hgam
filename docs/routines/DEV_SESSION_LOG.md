@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-29 (fifty-third slice): `cc` in discrete bam (PLAN step 3, bases)
+
+`hgam.engine.gam_term_build.cc_term_basis` (smoothCon over smooth.construct.cc.smooth.spec on `discrete.mf`'s `mf0`, then Predict.matrix.cyclic.smooth at the binned rows), used by the builder and `fit_term_state`; `_smooth_groups` bins cc. Sections 35d (35b as a discrete bam) and 35e (select=TRUE), recording knots and mgcv's constraint direction.
+Tests: 924 → 926 (+2 `test_discrete_cc_meets_the_gates`; the discrete case of `test_cc_refusals_name_what_is_missing` retired; misnamed `test_ps_fit_meets_the_gates` in test_cc_fit.py renamed). `make lint` clean. Tier 1 (local mgcv 1.9.1): knots 4.5e-16, C Z 1.2e-15 (data rows instead: 1.8e-2), eta 2.0e-14, se 4.4e-14, edf 1.2e-6 of the gate, predict 1.4e-14 / 3.7e-14.
+Deferred: nothing new (DEFERRED's cc line updated). Next: the families, gaussian first.
+
 ## 2026-11-29 (fifty-second slice): `cc`, the cyclic cubic regression spline in a REML gam (PLAN step 3, bases)
 
 Same run: PR #63 (ps in discrete bam) squash-merged after the Ready review of `0d32ba0` (six conditions posted; the branch could not be deleted, the proxy refused the push). Ported `smooth.construct.cc.smooth.spec` (`getBD`, `solve(B, D)`), `place.knots`, `cwrap` and `Predict.matrix.cyclic.smooth` (`hgam.engine.gam_basis_cc`), wired through TermSpec, the builder, predict, parser and api. Section 35 (35a basis, 35b REML, 35c select).

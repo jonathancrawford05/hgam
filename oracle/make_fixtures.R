@@ -1121,4 +1121,18 @@ for (sel in c(FALSE, TRUE)) {
       c(gam_case(m35, d28, f35, "binomial(link='cloglog')"), by_extra(m35, nd28, sel),
         list(n_penalties = length(m35$sp))))
 }
+# 35d: 35b as bam(method = "fREML", discrete = TRUE). A one-covariate cc is not tensor.possible, so discrete.mf bins x
+# as one group; gam.setup builds the basis on the padded frame mf0, so place.knots runs over mf0's sorted unique values
+# (the binned values), and scale.penalty and the colMeans constraint over its rows; the design at the binned data rows
+# is Predict.matrix.cyclic.smooth. The knots and the unit constraint direction (con_dir, section 17) are recorded.
+# 35e: 35d with select = TRUE.
+for (sel in c(FALSE, TRUE)) {
+  b35 <- bam(as.formula(f35), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",
+             discrete = TRUE, select = sel)
+  put(paste0("bam_discrete_binomial_cloglog_cc", if (sel) "_select" else ""),
+      bam_disc_case(b35, d28, f35, "binomial(link='cloglog')",
+                    c(by_extra(b35, nd28, sel), list(cc_knots = b35$smooth[[1]]$xp,
+                                                     cc_constraint = con_dir(b35$smooth[[1]]),
+                                                     n_penalties = length(b35$sp)))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

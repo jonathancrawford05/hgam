@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's fifty-second slice: `cc` in a REML gam (section 35).
-The fifty-first, `ps` in discrete bam (sections 34d-e), merged as PR #63. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's fifty-third slice: `cc` in discrete bam (sections 35d-e).
+The fifty-second, `cc` in a REML gam (section 35), merged as PR #64. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -407,14 +407,23 @@ element-wise 4.9e-15 or better; 35b (REML) and 35c (select): eta 1.8e-12, se 3.0
 1.6e-12 / se 1.5e-4, structure exact. Refused by name: discrete bam (`discrete_model_frame` does not bin cc yet; the
 builder refuses inside a constraint frame too), supplied knots, `by=`, k < 4. Tests: 924 pass.
 
+`cc` in discrete bam (2026-11-29, fifty-third slice; sections 35d-e, `tests/test_cc_fit.py`):
+`hgam.engine.gam_term_build.cc_term_basis` builds the cc basis on `discrete.mf`'s `mf0` inside a constraint frame
+(`place.knots` over its unique values, `scale.penalty` and the colMeans constraint over its rows; design at the binned
+rows by `cc_predict_design`), used by `build_python_cc_term` and `fit_term_state`; `_smooth_groups` bins cc as one
+group. The knots are the same over mf0 and the data rows; the constraint holds the frame (over the data rows C Z
+misses by 1.8e-2). Tier 1: knots 4.5e-16, C Z 1.2e-15, eta 2.0e-14, se 4.4e-14, edf 1.2e-6 of the gate, predict
+1.4e-14 / 3.7e-14. The discrete case of `test_cc_refusals_name_what_is_missing` is retired (replaced by
+`test_discrete_cc_meets_the_gates`); `test_ps_fit_meets_the_gates` in `tests/test_cc_fit.py` was a misnamed cc test,
+renamed `test_cc_fit_meets_the_gates` (same body). Tests: 926 pass.
+
 ## Next slice
 
-- `cc` in discrete bam (PLAN step 3, bases): follow `ps_term_basis` (PR #63): a `cc_term_basis` that builds on
-  `frame_column` (mf0) inside `constraint_frame`, `place.knots` over mf0's unique values (the same as the data's when
-  nothing is binned, so check whether the knots or only the constraint hold the frame, as for ps), design at the binned
-  rows by `cc_predict_design`; add "cc" to `_smooth_groups` in `discrete.py`. Section 35d: 35b as
-  `bam(discrete=TRUE)` with knots and `con_dir` recorded; 35e with select. Then retire the discrete case of
-  `test_cc_refusals_name_what_is_missing` (SETTINGS condition 5).
+- Families (PLAN step 3, after the bases): gaussian first, on `gam(method="REML")` and on discrete `bam`. Measure
+  first: add a section 36 fixture (section 28's d28 frame with a gaussian response, e.g. `y ~ s(x, bs="cr") +
+  s(z, bs="cr", k=6)`, REML gam and `bam(discrete=TRUE)`), run what the engine already does, and port only what
+  misses a gate (scale estimation: mgcv's REML scale and `scale.est`; se uses the estimated scale). If gaussian is
+  refused today, the slice is lifting that refusal for the identity link only.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

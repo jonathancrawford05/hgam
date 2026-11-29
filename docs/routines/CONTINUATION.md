@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's forty-eighth slice: `ts`, the shrinkage thin-plate smooth
-(section 32). Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's forty-ninth slice: `cs`, the shrinkage cubic regression
+spline (section 33), ported in the engine and still refused in `gam()` pending Jonathan's answer. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -364,17 +364,29 @@ penalty, three sp as mgcv) and 32d (discrete bam): eta at most 2.8e-12, se 3.2e-
 shrinkage eta misses by 5.3e-3. Refused by name: `by=` on ts. `k_check` takes a ts term on tp's path (k.check reads
 no penalty; not separately measured). Tests: 906 pass.
 
-## Next slice: `cs` (PLAN step 3, the bases)
+`cs` (2026-11-29, this run; section 33, `tests/test_cs_fit.py`): `smooth.construct.cs.smooth.spec` (smooth.r 1.9-4)
+sets `attr(object, "shrink") <- .1` and calls the cr constructor, which takes `eigen(S)` of crspl's penalty and sets the
+two null eigenvalues to 0.1 and then 0.01 times the smallest positive one, before smoothCon's `scale.penalty`.
+hgam: `gam_basis_cr.cs_shrink_penalty` (`eigh(driver="evr")`, R's dsyevr), `cr_basis(..., shrink=)`,
+`TermSpec(basis="cr", shrink=CS_SHRINK)` (by= refused there and in the parser), parser and api build it. **`gam()` still
+refuses `bs="cs"`** (`formula._REFUSED_BASES["cs"]`; the tests lift that one entry with monkeypatch): the two null
+values differ, so S depends on which null eigenvector LAPACK returns first, and a 1e-15 relative change in the knots
+flips that order (23 of 40). With the refusal lifted, 33b (REML), 33c (select) and 33d (discrete bam): eta 1.6e-12, se
+3.2e-4, edf 8.2e-7 of the gate, predict 1.4e-12, summary Chi.sq 1.7e-14, p exact; in R with the pair swapped they
+still meet every gate (eta 3.3e-4, se 3.7e-4, edf 4.4e-2 of the gate), so CI's order cannot fail them. 33e (linear
+truth): mgcv's own swap moves eta 1.6e-3 (gate 1e-3). Basis 33a, order-free parts at 4e-11 or better. Tests: 915 pass.
 
-- `bs="cs"` is refused in `formula.py` (`_REFUSED_BASES`). mgcv's `smooth.construct.cs.smooth.spec` (smooth.r
-  1.9-4) builds cr and then shrinks its penalty's null space; read it for the constant and where it enters (it may
-  differ from ts's: check whether it is applied before or after cr's own scaling). Add section 33: `smoothCon(s(x,
-  bs="cs"))` on section 28's data (no gauge: cr is element-wise), `p ~ s(x, bs="cs") + s(z, bs="cr", k=6)` as REML
-  gam (with and without select) and discrete bam, predict on new data, the discrete summary. Follow this run's ts
-  shape: a `shrink` on the cr TermSpec, not a new basis string, if mgcv's construction is cr plus a penalty change.
+## Next slice
+
+- **If Jonathan answered the cs question on its pull request:** (a) accept cs: delete `_REFUSED_BASES["cs"]`, the
+  `_accept_cs` fixture and `test_cs_is_refused_until_decided` (replaced by `test_cs_fit_meets_the_gates`, SETTINGS
+  condition 5), and tick cs in PLAN; (b) keep refusing: leave the engine port, tick nothing, move on.
+- If not answered yet: wait (DAILY_DEV rule 3); the pull request has a question, so it does not auto-merge.
+- Then `ps` (PLAN step 3, bases): `smooth.construct.ps.smooth.spec` (smooth.r 1.9-4), B-spline basis with a difference
+  penalty; no eigen step, so no gauge. Section 34, same shape as section 33.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that, in order: the remaining bases (`ps`, `cc`); `by=` on ts if wanted (same shape as section 31).
+- After that, in order: `cc`; `by=` on ts if wanted (same shape as section 31).
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale
@@ -431,7 +443,8 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-None.
+cs (this run's pull request, Questions for Jonathan): accept `bs="cs"` in `gam()` with the curved-truth fixtures gated
+and the order dependence in DEFERRED (a), or keep it refused like fs on tp (b). Recommendation: (a).
 
 Decided on PR #55 (2026-11-28): Q1 option (a). An fs fit on a tp base (no `xt`, or `xt="tp"`) stays refused by name;
 users write `xt="cr"`. Reason: mgcv's own fit there is set by rounding (the null pair's rotation): with x shifted by

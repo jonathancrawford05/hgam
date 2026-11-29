@@ -53,7 +53,12 @@ _TI_DEFAULT_K = 5
 _COVERAGE = "docs/MGCV_FEATURE_COVERAGE.md"
 
 _REFUSED_BASES: dict[str, str] = {
-    "cs": f"{_COVERAGE} §2.1 (shrinkage cr; not in the target form)",
+    "cs": (
+        "the shrinkage cr penalty (smooth.construct.cr.smooth.spec with shrink) is ported but not yet "
+        "accepted: "
+        "its two null eigenvalues get different values, so the fit depends on the order LAPACK returns two "
+        "rounding-level eigenvalues in (docs/DEFERRED.md; question on the cs pull request)"
+    ),
     "cc": f"{_COVERAGE} §2.1 (cyclic cubic; not in the target form)",
     "cp": f"{_COVERAGE} §2.1 (cyclic P-spline; not in the target form)",
     "ps": f"{_COVERAGE} §2.1 (P-spline; not in the target form)",
@@ -352,13 +357,17 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     basis = _string(keyword["bs"], "bs", text) if "bs" in keyword else "tp"
     if basis in _REFUSED_BASES:
         raise _refuse(f"bs={basis!r} in {text}", _REFUSED_BASES[basis])
-    if basis not in ("cr", "re", "tp", "ts"):
+    if basis not in ("cr", "cs", "re", "tp", "ts"):
         raise _refuse(f"bs={basis!r} in {text}", f"unknown or unverified basis ({_COVERAGE} §2.1)")
     by = None
     if "by" in keyword:
         by = _identifier(keyword["by"], "by", text)
     if basis == "ts" and by is not None:
         raise _refuse(f"by= on a shrinkage thin-plate smooth {text}", f"not verified ({_COVERAGE} §2.1)")
+    if basis == "cs" and by is not None:
+        raise _refuse(
+            f"by= on a shrinkage cubic regression smooth {text}", f"not verified ({_COVERAGE} §2.1)"
+        )
     if basis in ("tp", "ts"):
         # smooth.construct.ts.smooth.spec calls the tp constructor, so ts takes tp's default k.
         k_tp = _int_k(keyword["k"], text) if "k" in keyword else _TP_DEFAULT_K
@@ -371,8 +380,9 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
         if by is not None:
             raise _refuse(f"by= on a random-effect smooth {text}", f"not verified ({_COVERAGE} §2.1)")
         return SmoothCall(variable=variable, basis="re", k=None)
+    # smooth.construct.cs.smooth.spec calls the cr constructor, so cs takes cr's default k.
     k = _int_k(keyword["k"], text) if "k" in keyword else _CR_DEFAULT_K
-    return SmoothCall(variable=variable, basis="cr", k=k, by=by)
+    return SmoothCall(variable=variable, basis="cs" if basis == "cs" else "cr", k=k, by=by)
 
 
 def _parse_tensor(text: str, positional: list[str], keyword: dict[str, str], kind: str = "ti") -> TensorCall:

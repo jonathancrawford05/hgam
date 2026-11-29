@@ -250,16 +250,19 @@ import contextvars
 from collections.abc import Iterator, Mapping
 
 import numpy as np
+import scipy.linalg
 
 from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValidationError
 
 __all__ = [
+    "CS_SHRINK",
     "absorb_sum_to_zero_constraint",
     "by_factor_mask_design",
     "by_scale_design",
     "constraint_frame",
     "constraint_rows",
     "cr_basis",
+    "cs_shrink_penalty",
     "frame_column",
     "cr_default_knots",
     "sum_to_zero_null_space",
@@ -415,8 +418,49 @@ def _cr_basis_raw(x: np.ndarray, knots: np.ndarray) -> tuple[np.ndarray, np.ndar
     return design, s_full
 
 
-def cr_basis(x: np.ndarray, knots: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+CS_SHRINK = 0.1
+"""``smooth.construct.cs.smooth.spec``'s ``attr(object, "shrink") <- .1`` (smooth.r, mgcv 1.9-4): a ``cr``
+smooth whose penalty's null space is shrunk by :func:`cs_shrink_penalty` (mgcv's ``bs="cs"``)."""
+
+
+def cs_shrink_penalty(s: np.ndarray, shrink: float) -> np.ndarray:
+    """mgcv counterpart: the ``if (!is.null(shrink))`` block of ``smooth.construct.cr.smooth.spec``
+    (smooth.r), mgcv 1.9-4, which ``smooth.construct.cs.smooth.spec`` reaches by setting ``attr(object,
+    "shrink") <- .1``.
+
+    ``es <- eigen(S, symmetric = TRUE)`` (descending); ``es$values[nk-1] <- es$values[nk-2] * shrink`` and
+    then ``es$values[nk] <- es$values[nk-1] * shrink``, so the two null eigenvalues become ``0.1`` and
+    ``0.01`` times the smallest positive one (unlike ``ts``, which gives both the same value); ``S`` is
+    rebuilt as ``V diag(values) V'``, without re-symmetrising. This runs on the constructor's own penalty,
+    before ``smoothCon``'s ``scale.penalty``.
+
+    ``scipy.linalg.eigh(driver="evr")`` is LAPACK's ``dsyevr``, R's ``eigen`` routine. Because the two null
+    eigenvalues are set to different values, the result depends on which null eigenvector LAPACK returns
+    first, and that order is decided by two eigenvalues near ``1e-15`` (rounding). Measured on section 33a:
+    hgam and mgcv get the same two null vectors, and a 1e-15 relative change in the knots flips their order
+    (``docs/DEFERRED.md``).
+    """
+    k = s.shape[0]
+    if k < _MIN_K:
+        raise HgamValidationError(f"cs_shrink_penalty needs at least {_MIN_K} knots; got {k}.")
+    values, vectors = scipy.linalg.eigh(s, driver="evr")
+    values = values[::-1].copy()
+    vectors = vectors[:, ::-1]
+    if not values[k - 3] > 0.0:
+        raise HgamComputationError(
+            "cs_shrink_penalty: the penalty has no positive eigenvalue to shrink from."
+        )
+    values[k - 2] = values[k - 3] * shrink
+    values[k - 1] = values[k - 2] * shrink
+    return np.asarray(vectors @ (values[:, None] * vectors.T), dtype=np.float64)
+
+
+def cr_basis(x: np.ndarray, knots: np.ndarray, shrink: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The **unconstrained** ``cr`` design and (rescaled) penalty, rank ``k``.
+
+    With ``shrink`` (:data:`CS_SHRINK`) this is ``smooth.construct.cs.smooth.spec`` (smooth.r, mgcv 1.9-4):
+    the constructor's penalty goes through :func:`cs_shrink_penalty` before the rescaling, and has full rank
+    ``k``.
 
     One column per knot — this is Wood's natural-cubic-spline basis in terms of
     the knot *values* ``f``, before ``mgcv``'s identifiability constraint is
@@ -429,6 +473,8 @@ def cr_basis(x: np.ndarray, knots: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         knots: Strictly increasing knot locations, ``(k,)``, ``k >= 3``.
     """
     design, s_full = _cr_basis_raw(x, knots)
+    if shrink is not None:
+        s_full = cs_shrink_penalty(s_full, shrink)
     max_x_inf_norm_sq = _r_norm_inf(design) ** 2
     if max_x_inf_norm_sq == 0.0:
         raise HgamComputationError("cr_basis: the design matrix is identically zero.")

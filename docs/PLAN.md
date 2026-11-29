@@ -38,7 +38,10 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
      gated like for like. Next: the bases (`tp` first).
    `tp`: one covariate measured in a REML gam (section 28, 2026-11-22) and in discrete bam (section 30, 2026-11-28);
    numeric and factor `by=` on tp (section 31, 2026-11-28).
-   `ts`: REML gam (with and without select) and discrete bam (section 32, 2026-11-29). Next: `cs`.
+   `ts`: REML gam (with and without select) and discrete bam (section 32, 2026-11-29).
+   `cs`: ported in the engine and held to section 33 (2026-11-29, PR #61); `gam()` still refuses `bs="cs"` until
+   Jonathan answers PR #61's Q1 (the shrunk penalty depends on the order of two rounding-level eigenvalues). Next:
+   that answer, then `ps`.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

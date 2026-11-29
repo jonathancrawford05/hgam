@@ -4,7 +4,7 @@
 
 Ported `smooth.construct.cs.smooth.spec`: `cs_shrink_penalty` (null eigenvalues 0.1 and 0.01 times the smallest positive one, dsyevr), `cr_basis(shrink=)`, `TermSpec(basis="cr", shrink=0.1)`, parser and api; `gam()` still refuses `bs="cs"` pending Jonathan (the shrunk S depends on the order of two 1e-15 eigenvalues, flipped by a 1e-15 knot change). Section 33 (33a-33e).
 Tests: 906 → 915 (+9 in `tests/test_cs_fit.py`, none removed). `make lint` clean. Tier 1, refusal lifted in tests: eta 1.6e-12, se 3.2e-4, edf 8.2e-7 of the gate, predict 1.4e-12 / 2.7e-4, summary Chi.sq 1.7e-14; with mgcv's pair swapped 33b-d still meet every gate (eta 3.3e-4).
-Deferred: one DEFERRED line on the order dependence (33e: the swap moves mgcv's eta 1.6e-3 on a linear truth). Question for Jonathan on the PR. Next: the answer, then `ps`.
+Deferred: one DEFERRED line on the order dependence (33e: the swap moves mgcv's eta 1.6e-3 on a linear truth). Question for Jonathan on the PR. Next: the answer, then `ps`. Review of `eee1274`: PLAN.md updated (should fix); Q1 now names the basis gate too.
 
 ## 2026-11-29 (forty-eighth slice): `ts`, the shrinkage thin-plate smooth (PLAN step 3, bases)
 

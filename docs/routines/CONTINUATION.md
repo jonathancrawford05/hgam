@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's forty-ninth slice: `cs`, the shrinkage cubic regression
-spline (section 33), accepted in `gam()` after Jonathan chose PR #61 Q1 option (a). Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's fiftieth slice: `ps`, the P-spline in a REML gam (section 34).
+The forty-ninth, `cs` (section 33), merged as PR #61 after Jonathan chose its Q1 option (a). Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -376,13 +376,28 @@ flips that order (23 of 40). With the refusal lifted, 33b (REML), 33c (select) a
 still meet every gate (eta 3.3e-4, se 3.7e-4, edf 4.4e-2 of the gate), so CI's order cannot fail them. 33e (linear
 truth): mgcv's own swap moves eta 1.6e-3 (gate 1e-3). Basis 33a, order-free parts at 4e-11 or better. Tests: 914 pass (`test_cs_is_refused_until_decided` retired after Q1).
 
+`ps` (2026-11-29, this run's second slice; section 34, `tests/test_ps_fit.py`): `s(x, bs="ps", k=)` in a REML gam,
+at mgcv's default `m = c(2, 2)`. `hgam.engine.gam_basis_ps` ports `smooth.construct.ps.smooth.spec` (knots: data range
+widened 0.1% each side, `nk + 2 m[1] + 2` evenly spaced; cubic B-splines by SciPy's `BSpline` for `spline.des`;
+`crossprod(diff(diag(k), 2))`), smoothCon's scaling and colMeans constraint (cr's helpers), and
+`Predict.matrix.pspline.smooth` (linear extrapolation outside `[knots[4], knots[len-3]]`). `TermSpec(basis="ps")`,
+`build_python_ps_term`, `fit_term_state` / `predict_term_design`, parser (k default 10) and api. 34a basis element-wise:
+knots 3.1e-15, X 8.3e-16, S 4.4e-16, absorbed X/S 1.7e-15, PredictMat outside the knots 9.3e-16. 34b (REML) and 34c
+(select): eta 1.1e-12, se 3.0e-4, edf 1.1e-11 of the gate, predict 7.4e-13 / se 1.6e-4, structure, rank, names exact.
+Refused by name: discrete bam (knots over `mf0`), supplied knots, `m=`, `by=`. Three refusal-test cases that used
+`bs="ps"` as their unported example now use `cc` / `cp` (still refused). Tests: 918 pass.
+
 ## Next slice
 
-- `ps` (PLAN step 3, bases): `smooth.construct.ps.smooth.spec` (smooth.r 1.9-4), B-spline basis with a difference
-  penalty; no eigen step, so no gauge. Section 34, same shape as section 33.
+- `ps` in discrete bam (PLAN step 3, bases): `gam.setup` builds the term on `discrete.mf`'s `mf0`, so the knots come
+  from `mf0`'s range (the binned values) and the scaling and constraint from its rows; follow tp's
+  `tp_term_basis` / `constraint_frame` shape (section 30). Section 34d: 34b as `bam(discrete=TRUE)`, with the
+  knots recorded so the test holds the frame. Then retire the discrete case in `test_ps_refusals_name_what_is_missing`
+  (SETTINGS condition 5).
+- Carried PR #61 review nit: done in this run (the session log's cs entry now reads as history).
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that, in order: `cc`; `by=` on ts if wanted (same shape as section 31).
+- After that, in order: `cc`; `by=` on ts, cs or ps if wanted (same shape as section 31).
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

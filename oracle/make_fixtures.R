@@ -1063,4 +1063,25 @@ m33es <- gam(p ~ s(x, bs = "csswap") + s(z, bs = "cr", k = 6), family = binomial
 put("gam_binomial_cloglog_cs_linear_reml", c(gam_case(m33e, d33e, f33, "binomial(link='cloglog')"),
     list(eta_swapped = as.numeric(m33es$linear.predictors), sp_swapped = unname(m33es$sp),
          edf_swapped = sapply(m33es$smooth, function(sm) sum(m33es$edf[sm$first.para:sm$last.para])))))
+# 34. the P-spline, bs = "ps" (smooth.construct.ps.smooth.spec, smooth.r), at the default m = c(2, 2): cubic B-splines
+# (splines::spline.des) on nk + 2 m[1] + 2 evenly spaced knots over the data range widened by 0.1% each side, and the
+# second-difference penalty crossprod(diff(diag(k), differences = 2)); smoothCon's scale.penalty and colMeans
+# constraint as for cr. Prediction (Predict.matrix.pspline.smooth) extrapolates linearly outside the inner knot range.
+# On section 28's data. 34a: smoothCon(s(x, bs = "ps")) with and without absorb.cons, and PredictMat of the absorbed
+# smooth at points inside and outside the inner knots. 34b: p ~ s(x, bs = "ps") + s(z, bs = "cr", k = 6) as a REML
+# gam, predict on new data with se. 34c: 34b with select = TRUE.
+sc34r <- smoothCon(s(x, bs = "ps"), d28, absorb.cons = FALSE)[[1]]
+sc34 <- smoothCon(s(x, bs = "ps"), d28, absorb.cons = TRUE)[[1]]
+x34p <- c(-0.5, -0.01, 0, 3.3, 9.99, 10, 10.5, 12)
+put("smoothcon_ps_k10", list(x = d28$x, k = 10, knots = sc34r$knots, X_raw = sc34r$X, S_raw = sc34r$S[[1]],
+                             X = sc34$X, S = sc34$S[[1]], rank = sc34$rank, null_space_dim = sc34$null.space.dim,
+                             x_pred = x34p, X_pred = PredictMat(sc34, data.frame(x = x34p))))
+f34 <- "p ~ s(x, bs='ps') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m34 <- gam(as.formula(f34), family = binomial(link = "cloglog"), weights = n, data = d28, method = "REML",
+             select = sel)
+  put(paste0("gam_binomial_cloglog_ps", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m34, d28, f34, "binomial(link='cloglog')"), by_extra(m34, nd28, sel),
+        list(n_penalties = length(m34$sp))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

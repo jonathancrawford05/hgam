@@ -47,6 +47,8 @@ _CR_DEFAULT_K = 10
 _TP_DEFAULT_K = 10
 """``mgcv``'s default ``k`` for a one-covariate ``tp`` smooth: ``M + 8`` with the null-space
 dimension ``M = 2`` (``smooth.construct.tp.smooth.spec``'s ``def.k``)."""
+_PS_DEFAULT_K = 10
+"""``mgcv``'s default ``k`` for a ``ps`` smooth: ``max(10, m[1] + 1)`` with ``m[1] = 2``."""
 _TI_DEFAULT_K = 5
 """``mgcv``'s default ``k`` per margin of a ``ti`` smooth (``k = 5``)."""
 
@@ -55,7 +57,6 @@ _COVERAGE = "docs/MGCV_FEATURE_COVERAGE.md"
 _REFUSED_BASES: dict[str, str] = {
     "cc": f"{_COVERAGE} §2.1 (cyclic cubic; not in the target form)",
     "cp": f"{_COVERAGE} §2.1 (cyclic P-spline; not in the target form)",
-    "ps": f"{_COVERAGE} §2.1 (P-spline; not in the target form)",
     "ds": f"{_COVERAGE} §2.1 (Duchon spline; not in the target form)",
     "gp": f"{_COVERAGE} §2.1 (Gaussian process; not in the target form)",
     "mrf": f"{_COVERAGE} §2.1 (Markov random field; not in the target form)",
@@ -351,13 +352,19 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     basis = _string(keyword["bs"], "bs", text) if "bs" in keyword else "tp"
     if basis in _REFUSED_BASES:
         raise _refuse(f"bs={basis!r} in {text}", _REFUSED_BASES[basis])
-    if basis not in ("cr", "cs", "re", "tp", "ts"):
+    if basis not in ("cr", "cs", "ps", "re", "tp", "ts"):
         raise _refuse(f"bs={basis!r} in {text}", f"unknown or unverified basis ({_COVERAGE} §2.1)")
     by = None
     if "by" in keyword:
         by = _identifier(keyword["by"], "by", text)
     if basis == "ts" and by is not None:
         raise _refuse(f"by= on a shrinkage thin-plate smooth {text}", f"not verified ({_COVERAGE} §2.1)")
+    if basis == "ps" and by is not None:
+        raise _refuse(f"by= on a P-spline smooth {text}", f"not verified ({_COVERAGE} §2.1)")
+    if basis == "ps":
+        # smooth.construct.ps.smooth.spec: bs.dim defaults to max(10, m[1] + 1), 10 at m = c(2, 2).
+        k_ps = _int_k(keyword["k"], text) if "k" in keyword else _PS_DEFAULT_K
+        return SmoothCall(variable=variable, basis="ps", k=k_ps)
     if basis == "cs" and by is not None:
         raise _refuse(
             f"by= on a shrinkage cubic regression smooth {text}", f"not verified ({_COVERAGE} §2.1)"

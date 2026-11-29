@@ -242,7 +242,7 @@ def test_a_raw_term_carries_no_k_and_no_knots() -> None:
     [
         ({"label": ""}, "non-empty label"),
         ({"variables": ()}, "names no variables"),
-        ({"basis": "ps"}, "supported bases are"),
+        ({"basis": "cc"}, "supported bases are"),
         ({"k": (13, 6)}, r"names 2; one k per variable"),
         ({"k": ()}, r"names 0; one k per variable"),
     ],

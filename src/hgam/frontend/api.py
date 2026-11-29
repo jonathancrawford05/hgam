@@ -856,6 +856,11 @@ def _build_model(
                     )
                 )
                 smooth_meta.append((call.text, call.k))
+            elif call.basis == "ps":
+                # smooth.construct.ps.smooth.spec at m = c(2, 2); the parser refuses by= on ps.
+                refuse_knots(call.variable, call.text)
+                smooth.append(TermSpec(label=call.text, variables=(call.variable,), basis="ps", k=(call.k,)))
+                smooth_meta.append((call.text, call.k))
             elif call.basis == "cs":
                 # smooth.construct.cs.smooth.spec (smooth.r): the cr constructor with attr(object, "shrink").
                 # The parser refuses by= on cs.
@@ -1096,6 +1101,11 @@ def gam(
                 f"gam(): the response divides by column {parsed.response_denominator!r}, which has zeros."
             )
         y = y / denominator
+    if discrete and any(t.basis == "ps" for t in model.terms):
+        raise HgamNotImplementedError(
+            "bam(discrete=True) with a P-spline (bs='ps') is not ported: mgcv places its knots over "
+            "discrete.mf's padded frame."
+        )
     if discrete:
         fit = fit_engine_bam(model, arrays, y)
     else:

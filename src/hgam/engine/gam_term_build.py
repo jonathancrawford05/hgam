@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from hgam.engine.gam_basis_cc import cc_basis
 from hgam.engine.gam_basis_cr import (
     absorb_sum_to_zero_constraint,
     by_factor_mask_design,
@@ -42,6 +43,7 @@ __all__ = [
     "build_python_cr_by_factor_term",
     "build_python_cr_term",
     "build_python_parametric_term",
+    "build_python_cc_term",
     "build_python_ps_term",
     "ps_term_basis",
     "build_python_re_term",
@@ -306,6 +308,35 @@ def build_python_ps_term(x: np.ndarray, term: TermSpec) -> TermExtract:
     design = design_u @ z
     s_c = z.T @ s_u @ z
     s = (s_c + s_c.T) / 2.0
+    return TermExtract(
+        label=term.label,
+        index_start=0,
+        index_end=design.shape[1],
+        design=design,
+        s=(s,),
+        rank=(int(np.linalg.matrix_rank(s)),),
+        knots=tuple(float(v) for v in knots),
+    )
+
+
+def build_python_cc_term(x: np.ndarray, term: TermSpec) -> TermExtract:
+    """mgcv counterpart: ``smoothCon`` (smooth.r) over ``smooth.construct.cc.smooth.spec``, mgcv 1.9-4, with
+    ``absorb.cons = TRUE``: the cyclic cubic design and scaled penalty of
+    :func:`~hgam.engine.gam_basis_cc.cc_basis`, with the ``colMeans(X)`` constraint absorbed as for cr.
+
+    Inside a :func:`~hgam.engine.gam_basis_cr.constraint_frame` (``bam(discrete = TRUE)``) mgcv builds the
+    basis on ``discrete.mf``'s padded frame; that is not ported yet, so it is refused.
+    """
+    if term.basis != "cc":
+        raise HgamValidationError(
+            f"build_python_cc_term only handles basis='cc'; {term.label!r} is {term.basis!r}."
+        )
+    if frame_column(term.variables[0]) is not None:
+        raise HgamNotImplementedError(
+            f"{term.label!r}: a cyclic cubic spline (bs='cc') in bam(discrete=TRUE) is not ported."
+        )
+    design_u, s_u, knots, _ = cc_basis(np.asarray(x, dtype=np.float64), term.k[0])
+    design, s = absorb_sum_to_zero_constraint(design_u, s_u)
     return TermExtract(
         label=term.label,
         index_start=0,

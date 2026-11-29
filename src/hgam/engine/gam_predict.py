@@ -32,6 +32,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from hgam.engine.gam_basis_cc import cc_basis, cc_bd, cc_predict_design
 from hgam.engine.gam_basis_cr import (
     by_factor_mask_design,
     by_scale_design,
@@ -116,6 +117,11 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
             return TermState(term=term, knots=(knots,))
         z = sum_to_zero_null_space(cr_basis(x, knots)[0], constraint_rows(term.variables[0], knots))
         return TermState(term=term, knots=(knots,), constraint=(z,))
+    if term.basis == "cc":
+        # As build_python_cc_term builds it: place.knots and the colMeans constraint over the training rows.
+        x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
+        design_u, _, knots, _ = cc_basis(x, term.k[0])
+        return TermState(term=term, knots=(knots,), constraint=(sum_to_zero_null_space(design_u),))
     if term.basis == "ps":
         # As build_python_ps_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
@@ -202,6 +208,11 @@ def predict_term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.
         if term.by is not None:
             return by_scale_design(design, np.asarray(_column(data, term.by, term)))
         return np.asarray(design @ state.constraint[0], dtype=np.float64)
+    if term.basis == "cc":
+        # Predict.matrix.cyclic.smooth: BD is a function of the knots alone (getBD, solve), so it is rebuilt.
+        x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
+        bd = cc_bd(state.knots[0])[2]
+        return np.asarray(cc_predict_design(x, state.knots[0], bd) @ state.constraint[0], dtype=np.float64)
     if term.basis == "ps":
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
         return np.asarray(ps_predict_design(x, state.knots[0]) @ state.constraint[0], dtype=np.float64)

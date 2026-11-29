@@ -1101,11 +1101,6 @@ def gam(
                 f"gam(): the response divides by column {parsed.response_denominator!r}, which has zeros."
             )
         y = y / denominator
-    if discrete and any(t.basis == "ps" for t in model.terms):
-        raise HgamNotImplementedError(
-            "bam(discrete=True) with a P-spline (bs='ps') is not ported: mgcv places its knots over "
-            "discrete.mf's padded frame."
-        )
     if discrete:
         fit = fit_engine_bam(model, arrays, y)
     else:

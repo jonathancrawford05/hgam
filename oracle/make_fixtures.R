@@ -1084,4 +1084,19 @@ for (sel in c(FALSE, TRUE)) {
       c(gam_case(m34, d28, f34, "binomial(link='cloglog')"), by_extra(m34, nd28, sel),
         list(n_penalties = length(m34$sp))))
 }
+# 34d: 34b as bam(method = "fREML", discrete = TRUE). A one-covariate ps is not tensor.possible, so discrete.mf bins x
+# as one group; gam.setup builds the basis on the padded frame mf0, so the knots come from mf0's range (the binned
+# values) and scale.penalty and the colMeans constraint from its rows; the design at the binned data rows is
+# Predict.matrix.pspline.smooth. The knots and the unit constraint direction (con_dir, section 17) are recorded: B-spline
+# rows sum to one, so the knots and scale.penalty are the same over mf0 and the data rows, and only the constraint
+# holds the frame (eta does not see it). 34e: 34d with select = TRUE.
+for (sel in c(FALSE, TRUE)) {
+  b34 <- bam(as.formula(f34), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",
+             discrete = TRUE, select = sel)
+  put(paste0("bam_discrete_binomial_cloglog_ps", if (sel) "_select" else ""),
+      bam_disc_case(b34, d28, f34, "binomial(link='cloglog')",
+                    c(by_extra(b34, nd28, sel), list(ps_knots = b34$smooth[[1]]$knots,
+                                                     ps_constraint = con_dir(b34$smooth[[1]]),
+                                                     n_penalties = length(b34$sp)))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -53,7 +53,6 @@ _TI_DEFAULT_K = 5
 _COVERAGE = "docs/MGCV_FEATURE_COVERAGE.md"
 
 _REFUSED_BASES: dict[str, str] = {
-    "ts": f"{_COVERAGE} §2.1 / ladder rung L7 (shrinkage thin-plate; only plain tp is verified)",
     "cs": f"{_COVERAGE} §2.1 (shrinkage cr; not in the target form)",
     "cc": f"{_COVERAGE} §2.1 (cyclic cubic; not in the target form)",
     "cp": f"{_COVERAGE} §2.1 (cyclic P-spline; not in the target form)",
@@ -353,14 +352,17 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     basis = _string(keyword["bs"], "bs", text) if "bs" in keyword else "tp"
     if basis in _REFUSED_BASES:
         raise _refuse(f"bs={basis!r} in {text}", _REFUSED_BASES[basis])
-    if basis not in ("cr", "re", "tp"):
+    if basis not in ("cr", "re", "tp", "ts"):
         raise _refuse(f"bs={basis!r} in {text}", f"unknown or unverified basis ({_COVERAGE} §2.1)")
     by = None
     if "by" in keyword:
         by = _identifier(keyword["by"], "by", text)
-    if basis == "tp":
+    if basis == "ts" and by is not None:
+        raise _refuse(f"by= on a shrinkage thin-plate smooth {text}", f"not verified ({_COVERAGE} §2.1)")
+    if basis in ("tp", "ts"):
+        # smooth.construct.ts.smooth.spec calls the tp constructor, so ts takes tp's default k.
         k_tp = _int_k(keyword["k"], text) if "k" in keyword else _TP_DEFAULT_K
-        return SmoothCall(variable=variable, basis="tp", k=k_tp, by=by)
+        return SmoothCall(variable=variable, basis=basis, k=k_tp, by=by)
     if basis == "re":
         if "k" in keyword:
             raise HgamNotImplementedError(

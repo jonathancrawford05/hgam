@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-28, by the development run's forty-seventh slice: `by=` on tp (section 31); PR #58 (tp in discrete
-bam) auto-merged in the same run. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's forty-eighth slice: `ts`, the shrinkage thin-plate smooth
+(section 32). Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -352,17 +352,29 @@ of the gate, predict on new data 9.7e-12 / se 5.2e-4, structure, rank, names exa
 `k_check` still refuses a factor-by smooth; the select refusal for a factor-by smooth beside another smooth of its
 covariate (ADR-261 amendment 2) is unchanged. Tests: 899 pass.
 
-## Next slice: `ts` (PLAN step 3, the bases)
+`ts` (2026-11-29, this run; section 32, `tests/test_ts_fit.py`): `s(x, bs="ts", k=)` is accepted.
+`smooth.construct.ts.smooth.spec` (smooth.r 1.9-4) sets `attr(object, "shrink") <- 0.1` and calls the tp constructor,
+which sets the penalty's M = 2 null eigenvalues to 0.1 times `es$values[k-M]` (the smallest positive one) before
+smoothCon's `scale.penalty`; `null.space.dim` 0, rank k. hgam: `gam_basis_tp.shrink_penalty`, `tp_construct` /
+`tp_basis(..., shrink=)`, `TermSpec(basis="tp", shrink=TS_SHRINK)` (no new basis string; every tp path, including
+discrete bam's mf0 build and prediction, is shared); summary's `null_space_dim` is 0 for ts, so a discrete fit gets
+`reTest`. 32a basis 6.2e-14 and penalty 3.1e-14 in mgcv's basis; 32b (REML), 32c (REML, select: the ts term gains no
+penalty, three sp as mgcv) and 32d (discrete bam): eta at most 2.8e-12, se 3.2e-4, edf 6.4e-8 of the gate, predict
+4.2e-12 / se 2.7e-4, structure, rank, names exact; 32d shift/Xu 7e-16, summary Chi.sq 3.6e-14, p exact. Without the
+shrinkage eta misses by 5.3e-3. Refused by name: `by=` on ts. `k_check` takes a ts term on tp's path (k.check reads
+no penalty; not separately measured). Tests: 906 pass.
 
-- `bs="ts"` is refused in `formula.py` (`_REFUSED_BASES`). mgcv's `smooth.construct.ts.smooth.spec` (smooth.r 1.9-4)
-  is the tp construction with a shrinkage term added to the penalty: read it for the exact constant (`object$xt`'s
-  shrinkage default) and where it enters relative to `scale.penalty`. Add section 32 to `oracle/make_fixtures.R`:
-  `smoothCon(s(x, bs="ts"))` on section 28's data, and 28b's model with `s(x, bs="ts")` as REML gam and discrete
-  bam, with predict on new data. Reuse `tp_term_basis`; add only the penalty change. The gauge: the shrunk penalty is
-  full rank, so compare it in mgcv's basis as `test_tp_basis_matches_smoothcon_up_to_its_gauge` does.
+## Next slice: `cs` (PLAN step 3, the bases)
+
+- `bs="cs"` is refused in `formula.py` (`_REFUSED_BASES`). mgcv's `smooth.construct.cs.smooth.spec` (smooth.r
+  1.9-4) builds cr and then shrinks its penalty's null space; read it for the constant and where it enters (it may
+  differ from ts's: check whether it is applied before or after cr's own scaling). Add section 33: `smoothCon(s(x,
+  bs="cs"))` on section 28's data (no gauge: cr is element-wise), `p ~ s(x, bs="cs") + s(z, bs="cr", k=6)` as REML
+  gam (with and without select) and discrete bam, predict on new data, the discrete summary. Follow this run's ts
+  shape: a `shrink` on the cr TermSpec, not a new basis string, if mgcv's construction is cr plus a penalty change.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that, in order: the remaining bases (`cs`, `ps`, `cc`).
+- After that, in order: the remaining bases (`ps`, `cc`); `by=` on ts if wanted (same shape as section 31).
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

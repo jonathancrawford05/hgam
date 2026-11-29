@@ -60,8 +60,10 @@ from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValid
 __all__ = [
     "TP_MAX_KNOTS",
     "TP_NULL_DIM",
+    "TS_SHRINK",
     "TprsState",
     "eigenspace_rounding_bound",
+    "shrink_penalty",
     "subspace_distance",
     "tp_basis",
     "tp_construct",
@@ -74,6 +76,11 @@ TP_NULL_DIM = 2
 
 TP_MAX_KNOTS = 2000
 """``mgcv``'s ``max.knots`` default: above it (rows AND distinct values) it subsamples."""
+
+TS_SHRINK = 0.1
+"""``smooth.construct.ts.smooth.spec``'s ``attr(object, "shrink") <- 1e-1`` (smooth.r, mgcv 1.9-4): a
+``bs="ts"`` smooth is the tp construction with its penalty's null-space eigenvalues set to this times the
+smallest positive one."""
 
 _ETA_CONST = gamma(-1.5) / (2.0**4 * sqrt(pi))
 """``Γ(d/2 - m) / (2^{2m} π^{d/2} (m-1)!)`` at ``m = 2, d = 1`` (``mgcv``'s ``eta.const``
@@ -164,9 +171,35 @@ def _check_inputs(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, np.nda
     return xs, xu, inverse.reshape(-1), counts
 
 
-def tp_construct(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, TprsState]:
+def shrink_penalty(s: np.ndarray, shrink: float) -> np.ndarray:
+    """mgcv counterpart: the ``if (!is.null(shrink))`` block of ``smooth.construct.tp.smooth.spec``
+    (smooth.r), mgcv 1.9-4, which ``smooth.construct.ts.smooth.spec`` reaches by setting ``attr(object,
+    "shrink")``.
+
+    ``es <- eigen(S, symmetric = TRUE)``; the last ``M`` eigenvalues (the null space, ``M`` =
+    :data:`TP_NULL_DIM`) become ``es$values[k - M] * shrink``, the smallest positive one times ``shrink``;
+    ``S`` is rebuilt as ``V diag(values) V'``. LAPACK's ``dsyevd`` (NumPy's ``eigh``) replaces R's ``dsyevr``:
+    the null eigenvalues are all set to one value, so the result does not depend on how the solver rotates the
+    null pair. mgcv does not re-symmetrise the rebuilt matrix, and neither does this.
+    """
+    k = s.shape[0]
+    m = TP_NULL_DIM
+    # Ascending: values[:m] are the null space and values[m] is es$values[k - M].
+    values, vectors = np.linalg.eigh(s)
+    if k <= m or not values[m] > 0.0:
+        raise HgamComputationError("tp_basis: the penalty has no positive eigenvalue to shrink from.")
+    values = values.copy()
+    values[:m] = values[m] * shrink
+    return np.asarray(vectors @ (values[:, None] * vectors.T), dtype=np.float64)
+
+
+def tp_construct(
+    x: np.ndarray, k: int, shrink: float | None = None
+) -> tuple[np.ndarray, np.ndarray, TprsState]:
     """mgcv counterpart: ``smooth.construct.tp.smooth.spec`` (smooth.r), ``construct_tprs`` (tprs.c),
-    mgcv 1.9-4, as ``smooth.construct`` returns it: before ``smoothCon``'s ``scale.penalty``.
+    mgcv 1.9-4, as ``smooth.construct`` returns it: before ``smoothCon``'s ``scale.penalty``. With ``shrink``
+    set (:data:`TS_SHRINK` for ``smooth.construct.ts.smooth.spec``) the penalty goes through
+    :func:`shrink_penalty` and has full rank ``k``.
 
     The unconstrained design ``(n, k)`` with ``construct_tprs``'s column scaling, its penalty ``(k, k)``
     and the :class:`TprsState`. ``fs`` builds its base smooth this way (``smooth.construct.fs.smooth.spec``
@@ -201,12 +234,14 @@ def tp_construct(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, TprsSta
     uz = uz * col_scale
     s_scaled = s_raw * np.outer(col_scale, col_scale)
     s_scaled = (s_scaled + s_scaled.T) / 2.0
+    if shrink is not None:
+        s_scaled = shrink_penalty(s_scaled, shrink)
     return design_u[inverse], s_scaled, TprsState(shift=state.shift, xu=xu, uz=uz)
 
 
-def tp_basis(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, TprsState]:
+def tp_basis(x: np.ndarray, k: int, shrink: float | None = None) -> tuple[np.ndarray, np.ndarray, TprsState]:
     """mgcv counterpart: ``smooth.construct.tp.smooth.spec`` (smooth.r), ``construct_tprs`` (tprs.c),
-    mgcv 1.9-4.
+    mgcv 1.9-4; with ``shrink`` (:data:`TS_SHRINK`), ``smooth.construct.ts.smooth.spec`` (smooth.r).
 
     The **unconstrained** ``tp`` design ``(n, k)``, the (``scale.penalty``-rescaled)
     penalty ``(k, k)`` and the :class:`TprsState` — ``smoothCon(..., absorb.cons=FALSE)``.
@@ -217,7 +252,7 @@ def tp_basis(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, TprsState]:
             more than 2000 distinct values), which is not ported.
         HgamComputationError: a degenerate (zero) column or penalty.
     """
-    design, s_scaled, state = tp_construct(x, k)
+    design, s_scaled, state = tp_construct(x, k, shrink)
     x_inf_sq = _r_norm_inf(design) ** 2
     scale = _r_norm_one(s_scaled) / x_inf_sq
     if scale == 0.0:

@@ -159,6 +159,10 @@ class TermSpec:
     by_factor: str | None = None
     by_level: int | None = None
     levels: tuple[int, ...] | None = None
+    shrink: float | None = None
+    """``basis="tp"`` only: ``smooth.construct.ts.smooth.spec``'s ``attr(object, "shrink")`` (``0.1``), which
+    makes the term mgcv's ``bs="ts"``: the tp construction with the penalty's null space shrunk. ``None`` is
+    plain tp."""
     margin_order: tuple[str, ...] | None = None
     """``basis="fs"`` only: :attr:`variables` as written (mgcv's ``object$term``), which is the order
     ``bam(discrete = TRUE)`` gives the term's margins and so the order ``discrete.mf`` compresses them in.
@@ -181,6 +185,11 @@ class TermSpec:
         if self.basis not in SUPPORTED_BASES:
             raise HgamValidationError(
                 f"TermSpec {self.label!r} has basis {self.basis!r}; supported bases are {SUPPORTED_BASES}."
+            )
+        if self.shrink is not None and (self.basis != "tp" or not self.shrink > 0.0):
+            raise HgamValidationError(
+                f"TermSpec {self.label!r}: shrink={self.shrink!r} is only for a basis='tp' term "
+                "(mgcv's bs='ts'), and must be positive."
             )
         if self.basis == "raw":
             if self.k:

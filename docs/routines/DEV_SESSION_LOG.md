@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-29 (forty-eighth slice): `ts`, the shrinkage thin-plate smooth (PLAN step 3, bases)
+
+Ported `smooth.construct.ts.smooth.spec`: `shrink_penalty` sets the tp penalty's two null eigenvalues to 0.1 times its smallest positive one before `scale.penalty`; `TermSpec(basis="tp", shrink=0.1)`; the parser accepts `bs="ts"` (by= refused); summary's `null_space_dim` is 0 for ts. Section 32 (smoothCon, REML gam with and without select, discrete bam).
+Tests: 899 → 906 (+8 in `tests/test_ts_fit.py`; the `bs="ts"` case of `test_every_refused_construct_is_refused_by_name` retired, SETTINGS condition 5, replaced by `test_ts_fit_meets_the_gates`). `make lint` clean. Tier 1: basis 6.2e-14 / penalty 3.1e-14 in mgcv's basis, eta 2.8e-12, se 3.2e-4, edf 6.4e-8 of the gate, predict 4.2e-12 / 2.7e-4, summary Chi.sq 3.6e-14, p exact.
+Without the shrinkage eta misses by 5.3e-3 (gate 1e-3), so the eta gate holds the port. Nothing deferred. Next: `cs`. Review of `005bf02`: PLAN.md updated (should fix); the REML-gam smooth table nit is a later slice.
+
 ## 2026-11-28 (forty-seventh slice): `by=` on tp (PLAN step 3, bases)
 
 Same run: PR #58 (tp in discrete bam) auto-merged after the Ready review of `db26679` (six conditions posted). Ported `by=` on tp: `build_python_tp_term(by=, group=)` (numeric by: no constraint, rows scaled; factor by: constraint on the whole column, one masked copy per level), the parser and `TermSpec` accept it, predict applies it. Section 31: 31a numeric by, 31b factor by, each as REML gam and discrete bam, with and without select.

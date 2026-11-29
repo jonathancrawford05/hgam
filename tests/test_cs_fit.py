@@ -12,12 +12,12 @@ returns first; two eigenvalues near 1e-15 decide it, and a 1e-15 relative change
 40 perturbations in hgam). hgam's default knots give local mgcv's order on 33a; the fixture's knots, 4e-15 off
 them, give the other. The basis test checks what does not depend on that order (the cr part, the shrinkage's
 subspace and eigenvalues, smoothCon's scaling and constraint on mgcv's own S) and that hgam's S is mgcv's in
-one of the two orders. ``gam()`` still refuses ``bs="cs"`` (question on the pull request,
-``docs/DEFERRED.md``); the fit tests lift that one refusal (``_accept_cs``) and hold the fit to the gates of
-``docs/PRIORITIES.md``: structure exact; eta 1e-3 absolute; per-term edf 0.05 absolute or 1%, whichever is
-larger; se of eta 1% relative, on the data and on new data. Measured in R with the pair swapped (``csswap``):
-33b-33d still meet every gate (eta 3.3e-4, se 3.7e-4, edf 4.4e-2 of the gate), so the order CI's LAPACK picks
-cannot fail them. 33e records the order dependence on a linear truth, where it exceeds the eta gate."""
+one of the two orders: "S in either order" is the basis gate (Jonathan, PR #61 Q1, option a;
+``docs/DEFERRED.md``). The fits are held to the gates of ``docs/PRIORITIES.md``: structure exact; eta 1e-3
+absolute; per-term edf 0.05 absolute or 1%, whichever is larger; se of eta 1% relative, on the data and on new
+data. Measured in R with the pair swapped (``csswap``): 33b-33d still meet every gate (eta 3.3e-4, se 3.7e-4,
+edf 4.4e-2 of the gate), so the order CI's LAPACK picks cannot fail them. 33e records the order dependence on
+a linear truth, where it exceeds the eta gate."""
 
 import numpy as np
 import pytest
@@ -32,7 +32,6 @@ from hgam.engine.gam_basis_cr import (
 )
 from hgam.engine.gam_term_spec import TermSpec
 from hgam.errors import HgamNotImplementedError
-from hgam.frontend import formula
 from hgam.frontend.api import gam
 
 DETERMINISTIC_RTOL = 1e-8
@@ -45,13 +44,6 @@ CASES = {
     # 33d: 33b as bam(method="fREML", discrete=TRUE).
     "bam_discrete_binomial_cloglog_cs": dict(method="fREML", select=False),
 }
-
-
-@pytest.fixture
-def _accept_cs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Lift the front end's one ``bs="cs"`` refusal for this test only (the open question on the pull
-    request)."""
-    monkeypatch.delitem(formula._REFUSED_BASES, "cs")
 
 
 def _columns(rows: list[dict]) -> dict[str, np.ndarray]:
@@ -137,7 +129,6 @@ def test_cs_basis_matches_smoothcon(load_fixture, margin) -> None:
     assert np.linalg.matrix_rank(s_cs) == k
 
 
-@pytest.mark.usefixtures("_accept_cs")
 @pytest.mark.parametrize("name", list(CASES))
 def test_cs_fit_meets_the_gates(name: str, load_fixture, margin) -> None:
     fx = load_fixture(name)
@@ -177,7 +168,6 @@ def test_cs_fit_meets_the_gates(name: str, load_fixture, margin) -> None:
     assert cs_term.basis == "cr" and cs_term.shrink == CS_SHRINK
 
 
-@pytest.mark.usefixtures("_accept_cs")
 def test_cs_select_adds_no_penalty_to_the_cs_term(load_fixture) -> None:
     """33c: smoothCon's ``null.space.penalty`` finds no unpenalised space in a cs term, so ``select=TRUE``
     adds
@@ -188,7 +178,6 @@ def test_cs_select_adds_no_penalty_to_the_cs_term(load_fixture) -> None:
     assert len(fit.lambda_) == 3
 
 
-@pytest.mark.usefixtures("_accept_cs")
 def test_discrete_cs_summary_meets_the_smooth_test_gates(load_fixture, margin) -> None:
     """33d: a cs term has ``null.space.dim`` 0, so ``summary`` gives it ``reTest``'s Ref.df, Chi.sq and
     p-value (gates from PR #21: Ref.df exact; Chi.sq 1% relative; p 1e-3 absolute or 1%, whichever is larger).
@@ -209,7 +198,6 @@ def test_discrete_cs_summary_meets_the_smooth_test_gates(load_fixture, margin) -
     assert cr_row.chi_sq is None and cr_row.p_value is None
 
 
-@pytest.mark.usefixtures("_accept_cs")
 def test_the_null_pair_order_moves_a_linear_fit_past_the_eta_gate(load_fixture, margin) -> None:
     """33e, recorded for ``docs/DEFERRED.md``: on a linear truth in x, mgcv's own fit moves by more than the
     eta gate when the null pair's order is swapped, so which order LAPACK returns decides agreement. hgam
@@ -230,16 +218,6 @@ def test_the_null_pair_order_moves_a_linear_fit_past_the_eta_gate(load_fixture, 
     assert min(vs_default, vs_swapped) < 1e-3
 
 
-def test_cs_is_refused_until_decided() -> None:
-    """``bs="cs"`` is refused by name in ``gam()`` (the question on the pull request)."""
-    rng = np.random.default_rng(33)
-    x = rng.uniform(0.0, 1.0, 200)
-    data = {"x": x, "y": np.sin(6.0 * x) + rng.normal(0.0, 0.1, 200)}
-    with pytest.raises(HgamNotImplementedError, match="shrinkage cr"):
-        gam('y ~ s(x, bs="cs")', data, "gaussian", method="REML")
-
-
-@pytest.mark.usefixtures("_accept_cs")
 def test_by_on_cs_is_refused() -> None:
     """``by=`` on a cs smooth is not measured, so it is refused by name, in the parser and in ``TermSpec``."""
     rng = np.random.default_rng(33)

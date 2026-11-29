@@ -53,12 +53,6 @@ _TI_DEFAULT_K = 5
 _COVERAGE = "docs/MGCV_FEATURE_COVERAGE.md"
 
 _REFUSED_BASES: dict[str, str] = {
-    "cs": (
-        "the shrinkage cr penalty (smooth.construct.cr.smooth.spec with shrink) is ported but not yet "
-        "accepted: "
-        "its two null eigenvalues get different values, so the fit depends on the order LAPACK returns two "
-        "rounding-level eigenvalues in (docs/DEFERRED.md; question on the cs pull request)"
-    ),
     "cc": f"{_COVERAGE} §2.1 (cyclic cubic; not in the target form)",
     "cp": f"{_COVERAGE} §2.1 (cyclic P-spline; not in the target form)",
     "ps": f"{_COVERAGE} §2.1 (P-spline; not in the target form)",

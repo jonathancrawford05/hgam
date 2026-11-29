@@ -29,6 +29,7 @@ from hgam.engine.gam_basis_cr import (
 )
 from hgam.engine.gam_basis_fs import fs_basis
 from hgam.engine.gam_basis_parametric import parametric_design
+from hgam.engine.gam_basis_ps import ps_basis
 from hgam.engine.gam_basis_re import re_basis
 from hgam.engine.gam_basis_t2 import T2Basis, t2_basis
 from hgam.engine.gam_basis_te import te_basis
@@ -41,6 +42,7 @@ __all__ = [
     "build_python_cr_by_factor_term",
     "build_python_cr_term",
     "build_python_parametric_term",
+    "build_python_ps_term",
     "build_python_re_term",
     "build_python_sz_term",
     "build_python_fs_term",
@@ -262,6 +264,36 @@ def build_python_tp_term(
         design=design,
         s=(s,),
         rank=(int(np.linalg.matrix_rank(s)),),
+    )
+
+
+def build_python_ps_term(x: np.ndarray, term: TermSpec) -> TermExtract:
+    """mgcv counterpart: ``smoothCon`` (smooth.r) over ``smooth.construct.ps.smooth.spec``, mgcv 1.9-4, with
+    ``absorb.cons = TRUE``: the cubic P-spline basis and scaled second-difference penalty of
+    :func:`~hgam.engine.gam_basis_ps.ps_basis`, with the ``colMeans(X)`` constraint absorbed as for cr.
+
+    Inside a :func:`~hgam.engine.gam_basis_cr.constraint_frame` (``bam(discrete = TRUE)``) mgcv builds the
+    basis on ``discrete.mf``'s padded frame, whose range sets the knots; that is not ported, so it is refused.
+    """
+    if term.basis != "ps":
+        raise HgamValidationError(
+            f"build_python_ps_term only handles basis='ps'; {term.label!r} is {term.basis!r}."
+        )
+    if frame_column(term.variables[0]) is not None:
+        raise HgamNotImplementedError(
+            f"{term.label!r}: a P-spline (bs='ps') in bam(discrete=TRUE) is not ported "
+            "(mgcv places its knots over discrete.mf's padded frame)."
+        )
+    design_unc, s_unc, knots = ps_basis(np.asarray(x, dtype=np.float64), term.k[0])
+    design, s = absorb_sum_to_zero_constraint(design_unc, s_unc)
+    return TermExtract(
+        label=term.label,
+        index_start=0,
+        index_end=design.shape[1],
+        design=design,
+        s=(s,),
+        rank=(int(np.linalg.matrix_rank(s)),),
+        knots=tuple(float(v) for v in knots),
     )
 
 

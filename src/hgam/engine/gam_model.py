@@ -106,6 +106,7 @@ from hgam.engine.gam_term_build import (
     build_python_cr_term,
     build_python_fs_term,
     build_python_parametric_term,
+    build_python_ps_term,
     build_python_re_term,
     build_python_sz_term,
     build_python_t2_term,
@@ -264,6 +265,8 @@ def _build_term_extract(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermE
             return build_python_cr_by_factor_term(x, group, term)
         by = None if term.by is None else np.asarray(data[term.by], dtype=np.float64)
         return build_python_cr_term(x, term, by=by)
+    if term.basis == "ps":
+        return build_python_ps_term(np.asarray(data[term.variables[0]], dtype=np.float64), term)
     if term.basis == "tp":
         return build_python_tp_term(
             np.asarray(data[term.variables[0]], dtype=np.float64),

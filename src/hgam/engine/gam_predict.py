@@ -43,6 +43,7 @@ from hgam.engine.gam_basis_cr import (
 )
 from hgam.engine.gam_basis_fs import fs_basis, fs_predict_design
 from hgam.engine.gam_basis_parametric import parametric_design
+from hgam.engine.gam_basis_ps import ps_basis, ps_predict_design
 from hgam.engine.gam_basis_re import re_basis
 from hgam.engine.gam_basis_t2 import t2_raw_design
 from hgam.engine.gam_basis_te import te_basis, tensor_prod_model_matrix
@@ -115,6 +116,11 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
             return TermState(term=term, knots=(knots,))
         z = sum_to_zero_null_space(cr_basis(x, knots)[0], constraint_rows(term.variables[0], knots))
         return TermState(term=term, knots=(knots,), constraint=(z,))
+    if term.basis == "ps":
+        # As build_python_ps_term builds it: the knots and the colMeans constraint over the training rows.
+        x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
+        design_u, _, knots = ps_basis(x, term.k[0])
+        return TermState(term=term, knots=(knots,), constraint=(sum_to_zero_null_space(design_u),))
     if term.basis == "tp":
         # As build_python_tp_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
@@ -196,6 +202,9 @@ def predict_term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.
         if term.by is not None:
             return by_scale_design(design, np.asarray(_column(data, term.by, term)))
         return np.asarray(design @ state.constraint[0], dtype=np.float64)
+    if term.basis == "ps":
+        x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
+        return np.asarray(ps_predict_design(x, state.knots[0]) @ state.constraint[0], dtype=np.float64)
     if term.basis == "tp":
         if state.tp is None:
             raise HgamValidationError(

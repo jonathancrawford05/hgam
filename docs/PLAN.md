@@ -40,7 +40,9 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    numeric and factor `by=` on tp (section 31, 2026-11-28).
    `ts`: REML gam (with and without select) and discrete bam (section 32, 2026-11-29).
    `cs`: REML gam (with and without select) and discrete bam (section 33, 2026-11-29, PR #61; the basis is gated
-   in either order of its null pair, Jonathan's Q1 option (a)). Next: `ps`.
+   in either order of its null pair, Jonathan's Q1 option (a)).
+   `ps`: REML gam (with and without select) at m = c(2, 2) (section 34, 2026-11-29). Discrete bam, supplied knots,
+   `m=` and `by=` are refused. Next: `ps` in discrete bam, then `cc`.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

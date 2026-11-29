@@ -72,7 +72,7 @@ def test_a_thin_plate_smooth_takes_a_by() -> None:
     ("formula", "needle"),
     [
         ('y ~ s(x, bs="cc")', "bs='cc'"),
-        ('y ~ s(x, bs="ps")', "bs='ps'"),
+        ('y ~ s(x, bs="cp")', "bs='cp'"),
         ('y ~ s(f, x, bs="fs")', "without xt="),
         ('y ~ s(x, f, bs="fs", xt="tp")', 'xt="tp"'),
         ('y ~ s(f, x, bs="sz", k=8)', "without xt="),
@@ -126,7 +126,7 @@ def test_malformed_formulas_raise(formula: str) -> None:
         parse_formula(formula)
 
 
-@pytest.mark.parametrize("formula", ['y ~ s(x, bs="ps")', "y ~ t2(x, x2, full=TRUE)"])
+@pytest.mark.parametrize("formula", ['y ~ s(x, bs="cc")', "y ~ t2(x, x2, full=TRUE)"])
 def test_an_unported_construct_raises_not_implemented(formula: str) -> None:
     """CLAUDE.md: a term, family or option that is not ported raises NotImplementedError naming it."""
     with pytest.raises(NotImplementedError):

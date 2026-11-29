@@ -1,10 +1,16 @@
 # Development session log
 
+## 2026-11-29 (fiftieth slice): `ps`, the P-spline in a REML gam (PLAN step 3, bases)
+
+Same run: PR #61 (cs) squash-merged after the Ready review of `1e25b0e` (six conditions posted; the branch could not be deleted, the proxy refused the push). Ported `smooth.construct.ps.smooth.spec` at m = c(2, 2) and `Predict.matrix.pspline.smooth` (`hgam.engine.gam_basis_ps`), wired through TermSpec, the builder, predict, parser and api. Section 34 (34a basis, 34b REML, 34c select).
+Tests: 914 → 918 (+4 in `tests/test_ps_fit.py`; three refusal cases moved from `bs="ps"` to `cc`/`cp`). `make lint` clean. Tier 1: basis element-wise at 3.1e-15 or better (PredictMat outside the knots 9.3e-16), eta 1.1e-12, se 3.0e-4, edf 1.1e-11 of the gate, predict 7.4e-13 / 1.6e-4.
+Deferred: one line (ps refusals: discrete bam, knots, m=, by=, mono). Next: ps in discrete bam.
+
 ## 2026-11-29 (forty-ninth slice): `cs`, the shrinkage cubic regression spline (PLAN step 3, bases)
 
 Ported `smooth.construct.cs.smooth.spec`: `cs_shrink_penalty` (null eigenvalues 0.1 and 0.01 times the smallest positive one, dsyevr), `cr_basis(shrink=)`, `TermSpec(basis="cr", shrink=0.1)`, parser and api; `gam()` still refuses `bs="cs"` pending Jonathan (the shrunk S depends on the order of two 1e-15 eigenvalues, flipped by a 1e-15 knot change). Section 33 (33a-33e).
 Tests: 906 → 915 (+9 in `tests/test_cs_fit.py`, none removed), then 914. `make lint` clean. Tier 1, refusal lifted in tests: eta 1.6e-12, se 3.2e-4, edf 8.2e-7 of the gate, predict 1.4e-12 / 2.7e-4, summary Chi.sq 1.7e-14; with mgcv's pair swapped 33b-d still meet every gate (eta 3.3e-4).
-Deferred: one DEFERRED line on the order dependence (33e: the swap moves mgcv's eta 1.6e-3 on a linear truth). Question for Jonathan on the PR. Next: the answer, then `ps`. Review of `eee1274`: PLAN.md updated (should fix); Q1 now names the basis gate too. Jonathan chose option (a): refusal removed, `test_cs_is_refused_until_decided` retired (SETTINGS condition 5), replaced by `test_cs_fit_meets_the_gates`; 914 pass.
+Deferred: one DEFERRED line on the order dependence (33e: the swap moves mgcv's eta 1.6e-3 on a linear truth). Asked Jonathan on the PR (Q1); review of `eee1274`: PLAN.md updated (should fix); Q1 now names the basis gate too. Jonathan chose option (a): refusal removed, `test_cs_is_refused_until_decided` retired (SETTINGS condition 5), replaced by `test_cs_fit_meets_the_gates`; 914 pass.
 
 ## 2026-11-29 (forty-eighth slice): `ts`, the shrinkage thin-plate smooth (PLAN step 3, bases)
 

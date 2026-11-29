@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's fiftieth slice: `ps`, the P-spline in a REML gam (section 34).
-The forty-ninth, `cs` (section 33), merged as PR #61 after Jonathan chose its Q1 option (a). Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's fifty-first slice: `ps` in discrete bam (sections 34d-e).
+The fiftieth, `ps` in a REML gam (section 34), merged as PR #62. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -384,20 +384,29 @@ widened 0.1% each side, `nk + 2 m[1] + 2` evenly spaced; cubic B-splines by SciP
 `build_python_ps_term`, `fit_term_state` / `predict_term_design`, parser (k default 10) and api. 34a basis element-wise:
 knots 3.1e-15, X 8.3e-16, S 4.4e-16, absorbed X/S 1.7e-15, PredictMat outside the knots 9.3e-16. 34b (REML) and 34c
 (select): eta 1.1e-12, se 3.0e-4, edf 1.1e-11 of the gate, predict 7.4e-13 / se 1.6e-4, structure, rank, names exact.
-Refused by name: discrete bam (knots over `mf0`), supplied knots, `m=`, `by=`. Three refusal-test cases that used
+Refused by name: supplied knots, `m=`, `by=`. Three refusal-test cases that used
 `bs="ps"` as their unported example now use `cc` / `cp` (still refused). Tests: 918 pass.
+
+`ps` in discrete bam (2026-11-29, fifty-first slice; sections 34d-e, `tests/test_ps_fit.py`):
+`gam_term_build.ps_term_basis` builds the term as `tp_term_basis` does: inside `constraint_frame(mf0)` the knots,
+`scale.penalty` and colMeans constraint come from `mf0`'s column and the design at the binned rows is
+`Predict.matrix.pspline.smooth`; `fit_term_state` uses it; `discrete_model_frame` bins ps as one group. B-spline rows
+sum to one, so knots and scaling are the same over `mf0` and the data rows; only the constraint holds the frame, so
+the fixture records mgcv's unit constraint direction (`con_dir`, section 17) and the test checks C Z = 0. Tier 1: knots
+3.1e-15, C Z 4.8e-16 (data rows: 1.4e-2), eta 2.8e-8, se 1.2e-11, edf 1.2e-6 of the gate, predict 4.0e-8 / 1.9e-11,
+structure exact, with and without select. The discrete case of `test_ps_refusals_name_what_is_missing` is retired
+(SETTINGS condition 5; replaced by `test_discrete_ps_meets_the_gates`). Tests: 920 pass.
 
 ## Next slice
 
-- `ps` in discrete bam (PLAN step 3, bases): `gam.setup` builds the term on `discrete.mf`'s `mf0`, so the knots come
-  from `mf0`'s range (the binned values) and the scaling and constraint from its rows; follow tp's
-  `tp_term_basis` / `constraint_frame` shape (section 30). Section 34d: 34b as `bam(discrete=TRUE)`, with the
-  knots recorded so the test holds the frame. Then retire the discrete case in `test_ps_refusals_name_what_is_missing`
-  (SETTINGS condition 5).
-- Carried PR #61 review nit: done in this run (the session log's cs entry now reads as history).
+- `cc`, the cyclic cubic regression spline (PLAN step 3, bases): `smooth.construct.cc.smooth.spec` and
+  `Predict.matrix.cyclic.smooth` (smooth.r 1.9-4, lines ~1580-1684; `place.knots`, `getBD`-style cyclic band matrices).
+  First step: a REML gam `p ~ s(x, bs="cc") + s(z, bs="cr", k=6)` on section 28's data as section 35 (basis via
+  `smoothCon` element-wise, REML fit, select); discrete bam next, on the ps/tp shape. Three refusal tests use `cc` /
+  `cp` as their unported example: move them to another unported basis (`cp`, `ad`) when cc lands.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that, in order: `cc`; `by=` on ts, cs or ps if wanted (same shape as section 31).
+- After that: `by=` on ts, cs or ps if wanted (same shape as section 31).
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

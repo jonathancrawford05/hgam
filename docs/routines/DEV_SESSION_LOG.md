@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-29 (fifty-first slice): `ps` in discrete bam (PLAN step 3, bases)
+
+`hgam.engine.gam_term_build.ps_term_basis` (smoothCon over smooth.construct.ps.smooth.spec on `discrete.mf`'s `mf0`, then Predict.matrix.pspline.smooth at the binned rows), used by the builder and `fit_term_state`; `discrete_model_frame` bins ps as one group; the api refusal is gone. Section 34d (34b as a discrete bam) and 34e (select=TRUE), recording knots and mgcv's unit constraint direction.
+Tests: 918 → 920 (+2 in `tests/test_ps_fit.py`; the discrete case of `test_ps_refusals_name_what_is_missing` retired, replaced by `test_discrete_ps_meets_the_gates`). `make lint` clean. Tier 1: knots 3.1e-15, C Z 4.8e-16 (data rows instead: 1.4e-2), eta 2.8e-8 (gate 1e-3), se 1.2e-11, edf 1.2e-6 of the gate, predict 4.0e-8 / 1.9e-11.
+Deferred: nothing new (the DEFERRED ps line now lists discrete bam as ported). Next: `cc`.
+
 ## 2026-11-29 (fiftieth slice): `ps`, the P-spline in a REML gam (PLAN step 3, bases)
 
 Same run: PR #61 (cs) squash-merged after the Ready review of `1e25b0e` (six conditions posted; the branch could not be deleted, the proxy refused the push). Ported `smooth.construct.ps.smooth.spec` at m = c(2, 2) and `Predict.matrix.pspline.smooth` (`hgam.engine.gam_basis_ps`), wired through TermSpec, the builder, predict, parser and api. Section 34 (34a basis, 34b REML, 34c select).

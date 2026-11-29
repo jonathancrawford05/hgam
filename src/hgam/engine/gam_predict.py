@@ -43,12 +43,12 @@ from hgam.engine.gam_basis_cr import (
 )
 from hgam.engine.gam_basis_fs import fs_basis, fs_predict_design
 from hgam.engine.gam_basis_parametric import parametric_design
-from hgam.engine.gam_basis_ps import ps_basis, ps_predict_design
+from hgam.engine.gam_basis_ps import ps_predict_design
 from hgam.engine.gam_basis_re import re_basis
 from hgam.engine.gam_basis_t2 import t2_raw_design
 from hgam.engine.gam_basis_te import te_basis, tensor_prod_model_matrix
 from hgam.engine.gam_basis_tp import TprsState, tp_predict
-from hgam.engine.gam_term_build import fs_frame, t2_term_basis, te_frame, tp_term_basis
+from hgam.engine.gam_term_build import fs_frame, ps_term_basis, t2_term_basis, te_frame, tp_term_basis
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 
@@ -117,10 +117,10 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
         z = sum_to_zero_null_space(cr_basis(x, knots)[0], constraint_rows(term.variables[0], knots))
         return TermState(term=term, knots=(knots,), constraint=(z,))
     if term.basis == "ps":
-        # As build_python_ps_term builds it: the knots and the colMeans constraint over the training rows.
+        # As build_python_ps_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
-        design_u, _, knots = ps_basis(x, term.k[0])
-        return TermState(term=term, knots=(knots,), constraint=(sum_to_zero_null_space(design_u),))
+        _, _, knots, z = ps_term_basis(x, term)
+        return TermState(term=term, knots=(knots,), constraint=(z,))
     if term.basis == "tp":
         # As build_python_tp_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)

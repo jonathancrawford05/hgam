@@ -994,4 +994,26 @@ for (f31 in list(list("a", f31a), list("b", f31b))) {
         bam_disc_case(b31, d31, f31[[2]], "binomial(link='cloglog')", by_extra(b31, nd31, sel)))
   }
 }
+# 32. the shrinkage thin-plate smooth, bs = "ts" (smooth.construct.ts.smooth.spec, smooth.r): the tp construction with
+# attr(object, "shrink") <- 0.1, which replaces the M = 2 zero eigenvalues of construct_tprs's penalty by 0.1 times its
+# smallest positive one (before smoothCon's scale.penalty), so null.space.dim is 0 and rank k. Prediction is
+# Predict.matrix.tprs.smooth. On section 28's data. 32a: smoothCon(s(x, bs = "ts", k = 8), absorb.cons = TRUE), X and S
+# (up to tp's eigenvector gauge). 32b: p ~ s(x, bs = "ts") + s(z, bs = "cr", k = 6) as a REML gam, predict on new data
+# with se. 32c: 32b with select = TRUE (smoothCon's null.space.penalty finds no unpenalised space in a ts term, so
+# only the cr term gains a penalty). 32d: 32b as a discrete bam, with the shift, Xu and the summary s.table.
+sc32 <- smoothCon(s(x, bs = "ts", k = 8), d28, absorb.cons = TRUE)[[1]]
+put("smoothcon_ts_k8", list(x = d28$x, k = 8, X = sc32$X, S = sc32$S[[1]], null_space_dim = sc32$null.space.dim,
+                            rank = sc32$rank))
+f32 <- "p ~ s(x, bs='ts') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m32 <- gam(as.formula(f32), family = binomial(link = "cloglog"), weights = n, data = d28, method = "REML",
+             select = sel)
+  put(paste0("gam_binomial_cloglog_ts", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m32, d28, f32, "binomial(link='cloglog')"), by_extra(m32, nd28, sel),
+        list(n_penalties = length(m32$sp))))
+}
+b32d <- bam(as.formula(f32), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",
+            discrete = TRUE)
+put("bam_discrete_binomial_cloglog_ts", bam_disc_case(b32d, d28, f32, "binomial(link='cloglog')",
+                                                      tp_disc_extra(b32d, nd28)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

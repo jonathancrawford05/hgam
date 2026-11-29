@@ -44,6 +44,7 @@ from typing import Literal, overload
 
 import numpy as np
 
+from hgam.engine.gam_basis_tp import TS_SHRINK
 from hgam.engine.gam_model import EngineGAMFit, fit_engine_gam, resolve_family
 from hgam.engine.gam_rank_pivot import unidentified_directions
 from hgam.engine.gam_reml_newton import MGCV_NEWTON_CONV_TOL
@@ -843,9 +844,18 @@ def _build_model(
         else:
             assert call.k is not None
             need_numeric(call.variable, call.text)
-            if call.basis == "tp":
+            if call.basis in ("tp", "ts"):
                 refuse_knots(call.variable, call.text)
-            if call.basis == "tp" and call.by is None:
+            if call.basis == "ts":
+                # smooth.construct.ts.smooth.spec (smooth.r): the tp constructor with attr(object, "shrink").
+                # The parser refuses by= on ts.
+                smooth.append(
+                    TermSpec(
+                        label=call.text, variables=(call.variable,), basis="tp", k=(call.k,), shrink=TS_SHRINK
+                    )
+                )
+                smooth_meta.append((call.text, call.k))
+            elif call.basis == "tp" and call.by is None:
                 smooth.append(TermSpec(label=call.text, variables=(call.variable,), basis="tp", k=(call.k,)))
                 smooth_meta.append((call.text, call.k))
             elif call.by is None:

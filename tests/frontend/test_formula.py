@@ -71,7 +71,6 @@ def test_a_thin_plate_smooth_takes_a_by() -> None:
 @pytest.mark.parametrize(
     ("formula", "needle"),
     [
-        ('y ~ s(x, bs="ts")', "bs='ts'"),
         ('y ~ s(x, bs="cc")', "bs='cc'"),
         ('y ~ s(x, bs="ps")', "bs='ps'"),
         ('y ~ s(f, x, bs="fs")', "without xt="),

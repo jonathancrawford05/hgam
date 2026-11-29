@@ -193,15 +193,16 @@ def tp_term_basis(x: np.ndarray, term: TermSpec) -> tuple[np.ndarray, np.ndarray
     ``colMeans`` constraint are all taken over that frame's column, and the design at ``x`` (the binned
     data rows) is ``Predict.matrix.tprs.smooth`` with that state. ``discrete.mf`` bins one covariate to
     at most 1000 values, so the ``max.knots`` refusal of :func:`~hgam.engine.gam_basis_tp.tp_basis`
-    cannot fire there.
+    cannot fire there. A ``bs="ts"`` term (``term.shrink`` set) is the same construction with
+    ``smooth.construct.ts.smooth.spec``'s shrunk penalty; its design and constraint are tp's.
     """
     x = np.asarray(x, dtype=np.float64)
     x0 = frame_column(term.variables[0])
     if x0 is None:
-        design_u, s_u, state = tp_basis(x, term.k[0])
+        design_u, s_u, state = tp_basis(x, term.k[0], term.shrink)
         frame_design = design_u
     else:
-        frame_design, s_u, state = tp_basis(np.asarray(x0, dtype=np.float64), term.k[0])
+        frame_design, s_u, state = tp_basis(np.asarray(x0, dtype=np.float64), term.k[0], term.shrink)
         design_u = tp_predict(x, state)
     return design_u, s_u, state, sum_to_zero_null_space(frame_design)
 

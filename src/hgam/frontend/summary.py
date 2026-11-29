@@ -350,10 +350,11 @@ def _null_space_dim(fit: EngineGAMFit, label: str) -> int | None:
     where it is known without the constructors' own values: 0 under ``select=TRUE`` (``gam.setup``
     passes ``null.space.penalty = select``; ``smoothCon`` adds a penalty on any unpenalised space and
     sets the field to 0), and 0 for a ``bs="re"`` term (``smooth.construct.re.smooth.spec``) and a
-    ``bs="fs"`` term (``smooth.construct.fs.smooth.spec``). Other
+    ``bs="fs"`` term (``smooth.construct.fs.smooth.spec``), and 0 for a ``bs="ts"`` term
+    (``smooth.construct.tp.smooth.spec`` with ``shrink``: ``if (!is.null(shrink)) M <- 0``). Other
     terms carry their constructor's value, which is not ported: ``None``."""
     term = next(t for t in fit.model.terms if t.label == label)
-    if fit.model.select or term.basis in ("re", "fs"):
+    if fit.model.select or term.basis in ("re", "fs") or term.shrink is not None:
         return 0
     return None
 

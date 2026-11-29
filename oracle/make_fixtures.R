@@ -1099,4 +1099,26 @@ for (sel in c(FALSE, TRUE)) {
                                                      ps_constraint = con_dir(b34$smooth[[1]]),
                                                      n_penalties = length(b34$sp)))))
 }
+# 35. the cyclic cubic regression spline, bs = "cc" (smooth.construct.cc.smooth.spec, smooth.r): k knots by
+# place.knots (evenly through the sorted unique x, ends at the extremes), the getBD band matrices B and D with
+# BD = solve(B, D), the penalty t(D) %*% BD, k - 1 columns (the end knots share a coefficient); smoothCon's
+# scale.penalty and colMeans constraint as for cr. Prediction (Predict.matrix.cyclic.smooth) wraps x outside the
+# knots back into their range (cwrap). On section 28's data. 35a: smoothCon(s(x, bs = "cc")) with and without
+# absorb.cons, and PredictMat at points inside and outside the knots. 35b: p ~ s(x, bs = "cc") + s(z, bs = "cr", k = 6)
+# as a REML gam, predict on new data with se. 35c: 35b with select = TRUE.
+sc35r <- smoothCon(s(x, bs = "cc"), d28, absorb.cons = FALSE)[[1]]
+sc35 <- smoothCon(s(x, bs = "cc"), d28, absorb.cons = TRUE)[[1]]
+x35p <- c(-0.5, -0.01, 0, 3.3, 9.99, 10, 10.5, 12, 23.7)
+put("smoothcon_cc_k10", list(x = d28$x, k = 10, knots = sc35r$xp, BD = sc35r$BD, X_raw = sc35r$X,
+                             S_raw = sc35r$S[[1]], X = sc35$X, S = sc35$S[[1]], rank = sc35$rank,
+                             null_space_dim = sc35$null.space.dim, x_pred = x35p,
+                             X_pred = PredictMat(sc35, data.frame(x = x35p))))
+f35 <- "p ~ s(x, bs='cc') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m35 <- gam(as.formula(f35), family = binomial(link = "cloglog"), weights = n, data = d28, method = "REML",
+             select = sel)
+  put(paste0("gam_binomial_cloglog_cc", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m35, d28, f35, "binomial(link='cloglog')"), by_extra(m35, nd28, sel),
+        list(n_penalties = length(m35$sp))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

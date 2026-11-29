@@ -856,6 +856,11 @@ def _build_model(
                     )
                 )
                 smooth_meta.append((call.text, call.k))
+            elif call.basis == "cc":
+                # smooth.construct.cc.smooth.spec; the parser refuses by= on cc.
+                refuse_knots(call.variable, call.text)
+                smooth.append(TermSpec(label=call.text, variables=(call.variable,), basis="cc", k=(call.k,)))
+                smooth_meta.append((call.text, call.k))
             elif call.basis == "ps":
                 # smooth.construct.ps.smooth.spec at m = c(2, 2); the parser refuses by= on ps.
                 refuse_knots(call.variable, call.text)

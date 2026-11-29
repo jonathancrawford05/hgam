@@ -49,13 +49,15 @@ _TP_DEFAULT_K = 10
 dimension ``M = 2`` (``smooth.construct.tp.smooth.spec``'s ``def.k``)."""
 _PS_DEFAULT_K = 10
 """``mgcv``'s default ``k`` for a ``ps`` smooth: ``max(10, m[1] + 1)`` with ``m[1] = 2``."""
+_CC_DEFAULT_K = 10
+"""``mgcv``'s default ``k`` for a ``cc`` smooth (``smooth.construct.cc.smooth.spec``: ``bs.dim < 0``
+gives 10)."""
 _TI_DEFAULT_K = 5
 """``mgcv``'s default ``k`` per margin of a ``ti`` smooth (``k = 5``)."""
 
 _COVERAGE = "docs/MGCV_FEATURE_COVERAGE.md"
 
 _REFUSED_BASES: dict[str, str] = {
-    "cc": f"{_COVERAGE} §2.1 (cyclic cubic; not in the target form)",
     "cp": f"{_COVERAGE} §2.1 (cyclic P-spline; not in the target form)",
     "ds": f"{_COVERAGE} §2.1 (Duchon spline; not in the target form)",
     "gp": f"{_COVERAGE} §2.1 (Gaussian process; not in the target form)",
@@ -352,13 +354,18 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     basis = _string(keyword["bs"], "bs", text) if "bs" in keyword else "tp"
     if basis in _REFUSED_BASES:
         raise _refuse(f"bs={basis!r} in {text}", _REFUSED_BASES[basis])
-    if basis not in ("cr", "cs", "ps", "re", "tp", "ts"):
+    if basis not in ("cc", "cr", "cs", "ps", "re", "tp", "ts"):
         raise _refuse(f"bs={basis!r} in {text}", f"unknown or unverified basis ({_COVERAGE} §2.1)")
     by = None
     if "by" in keyword:
         by = _identifier(keyword["by"], "by", text)
     if basis == "ts" and by is not None:
         raise _refuse(f"by= on a shrinkage thin-plate smooth {text}", f"not verified ({_COVERAGE} §2.1)")
+    if basis == "cc" and by is not None:
+        raise _refuse(f"by= on a cyclic cubic smooth {text}", f"not verified ({_COVERAGE} §2.1)")
+    if basis == "cc":
+        k_cc = _int_k(keyword["k"], text) if "k" in keyword else _CC_DEFAULT_K
+        return SmoothCall(variable=variable, basis="cc", k=k_cc)
     if basis == "ps" and by is not None:
         raise _refuse(f"by= on a P-spline smooth {text}", f"not verified ({_COVERAGE} §2.1)")
     if basis == "ps":

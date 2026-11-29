@@ -37,13 +37,27 @@ __all__ = [
     "factor_by_terms",
 ]
 
-SUPPORTED_BASES: tuple[str, ...] = ("cr", "tp", "ps", "ti", "te", "t2", "sz", "fs", "re", "parametric", "raw")
+SUPPORTED_BASES: tuple[str, ...] = (
+    "cr",
+    "tp",
+    "ps",
+    "cc",
+    "ti",
+    "te",
+    "t2",
+    "sz",
+    "fs",
+    "re",
+    "parametric",
+    "raw",
+)
 """The basis kinds PLAN §3 puts in scope, plus ``"raw"``.
 
 ``"cr"`` — Wood's cubic regression spline (slice 2). ``"tp"`` — Wood's thin-plate
 regression spline of one covariate, ``mgcv``'s default basis (Slice R4, ADR-261; see
 :mod:`hgam.engine.gam_basis_tp`). ``"ps"`` — the cubic P-spline of one covariate at mgcv's default
-``m = c(2, 2)`` (:mod:`hgam.engine.gam_basis_ps`). ``"ti"`` — tensor interaction with
+``m = c(2, 2)`` (:mod:`hgam.engine.gam_basis_ps`). ``"cc"`` — the cyclic cubic regression spline of one
+covariate (:mod:`hgam.engine.gam_basis_cc`). ``"ti"`` — tensor interaction with
 marginal main effects excluded (slice 5). ``"te"`` — the full tensor product on cr margins, one
 sum-to-zero constraint on the whole product (:mod:`hgam.engine.gam_basis_te`). ``"t2"`` — the type 2
 tensor product on cr margins, one identity penalty per range/null block (:mod:`hgam.engine.gam_basis_t2`).
@@ -240,6 +254,19 @@ class TermSpec:
                 raise HgamNotImplementedError(
                     f"TermSpec {self.label!r}: supplied knots, factor=True or by= on a P-spline (bs='ps') "
                     "is not ported."
+                )
+        elif self.basis == "cc":
+            # smooth.construct.cc.smooth.spec: one covariate, one k, knots by place.knots (supplied knots are
+            # not ported), no by.
+            if len(self.variables) != 1 or len(self.k) != 1:
+                raise HgamValidationError(
+                    f"TermSpec {self.label!r} is basis='cc' with variables {self.variables!r} and "
+                    f"k={self.k!r}; only a single-covariate cyclic cubic spline with one k is built."
+                )
+            if self.knots is not None or self.factor or self.by is not None:
+                raise HgamNotImplementedError(
+                    f"TermSpec {self.label!r}: supplied knots, factor=True or by= on a cyclic cubic spline "
+                    "(bs='cc') is not ported."
                 )
         elif self.basis in ("ti", "te", "t2") and len(self.variables) < 2:
             raise HgamValidationError(

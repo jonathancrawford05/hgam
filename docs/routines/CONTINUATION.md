@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's fifty-first slice: `ps` in discrete bam (sections 34d-e).
-The fiftieth, `ps` in a REML gam (section 34), merged as PR #62. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's fifty-second slice: `cc` in a REML gam (section 35).
+The fifty-first, `ps` in discrete bam (sections 34d-e), merged as PR #63. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -397,13 +397,24 @@ the fixture records mgcv's unit constraint direction (`con_dir`, section 17) and
 structure exact, with and without select. The discrete case of `test_ps_refusals_name_what_is_missing` is retired
 (SETTINGS condition 5; replaced by `test_discrete_ps_meets_the_gates`). Tests: 920 pass.
 
+`cc` (2026-11-29, fifty-second slice; section 35, `tests/test_cc_fit.py`): `s(x, bs="cc", k=)` in a REML gam.
+`hgam.engine.gam_basis_cc` ports `place.knots`, `smooth.construct.cc.smooth.spec`'s `getBD` and `BD = solve(B, D)`,
+the penalty `t(D) %*% BD`, `cwrap` and `Predict.matrix.cyclic.smooth` (k - 1 columns; prediction wraps x outside the
+knots); smoothCon's scaling and colMeans constraint as for cr. After the constraint the term is full rank
+(null.space.dim 0), so `select=TRUE` adds no penalty to it. `TermSpec(basis="cc")`, `build_python_cc_term`,
+`fit_term_state` / `predict_term_design` (BD rebuilt from the knots), parser (k default 10) and api. 35a basis
+element-wise 4.9e-15 or better; 35b (REML) and 35c (select): eta 1.8e-12, se 3.0e-4, edf 4.3e-10 of the gate, predict
+1.6e-12 / se 1.5e-4, structure exact. Refused by name: discrete bam (`discrete_model_frame` does not bin cc yet; the
+builder refuses inside a constraint frame too), supplied knots, `by=`, k < 4. Tests: 924 pass.
+
 ## Next slice
 
-- `cc`, the cyclic cubic regression spline (PLAN step 3, bases): `smooth.construct.cc.smooth.spec` and
-  `Predict.matrix.cyclic.smooth` (smooth.r 1.9-4, lines ~1580-1684; `place.knots`, `getBD`-style cyclic band matrices).
-  First step: a REML gam `p ~ s(x, bs="cc") + s(z, bs="cr", k=6)` on section 28's data as section 35 (basis via
-  `smoothCon` element-wise, REML fit, select); discrete bam next, on the ps/tp shape. Three refusal tests use `cc` /
-  `cp` as their unported example: move them to another unported basis (`cp`, `ad`) when cc lands.
+- `cc` in discrete bam (PLAN step 3, bases): follow `ps_term_basis` (PR #63): a `cc_term_basis` that builds on
+  `frame_column` (mf0) inside `constraint_frame`, `place.knots` over mf0's unique values (the same as the data's when
+  nothing is binned, so check whether the knots or only the constraint hold the frame, as for ps), design at the binned
+  rows by `cc_predict_design`; add "cc" to `_smooth_groups` in `discrete.py`. Section 35d: 35b as
+  `bam(discrete=TRUE)` with knots and `con_dir` recorded; 35e with select. Then retire the discrete case of
+  `test_cc_refusals_name_what_is_missing` (SETTINGS condition 5).
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

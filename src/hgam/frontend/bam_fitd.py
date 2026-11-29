@@ -40,8 +40,11 @@ the step-halving cap ``30`` with ``stepr = 2``, the sp-step cap ``4`` (max absol
 deviance-change denominator.
 
 **Supported subset (refused by name otherwise).** Poisson/log and binomial families (the
-fixed-scale branch, ``scale > 0``); ``gamma = 1``; no ``rho`` (AR1), no linear map ``L``
-on ``sp``. Gaussian with free scale, quasi and extended families are different builds.
+fixed-scale branch, ``scale > 0``), and gaussian/identity with its scale estimated (the
+``scale <= 0`` branch with ``additive = TRUE``: ``log(phi)`` is appended to the ``log(sp)``
+vector and stepped by ``Sl.fitChol`` with the rest; mgcv 1.9-4, ``make_fixtures.R`` section
+36); ``gamma = 1``; no ``rho`` (AR1), no linear map ``L`` on ``sp``. Other free-scale
+families, quasi and extended families are different builds.
 """
 
 from dataclasses import dataclass, field
@@ -164,7 +167,7 @@ class BamFitdResult:
     edf: np.ndarray
     """``diag(PP %*% X'WX)``, per coefficient (``object$edf``)."""
     vp: np.ndarray
-    """``PP * scale`` (scale 1 for the supported families)."""
+    """``PP * scale``."""
     xwx: np.ndarray
     """``X'WX`` at the last working weights, ``crossprod(object$R)`` (``summary.gam``'s tests)."""
     grad: np.ndarray = field(default_factory=lambda: np.zeros(0))
@@ -173,6 +176,13 @@ class BamFitdResult:
     hess: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))
     """``object$outer.info$hess``: that ``prop``'s REML Hessian (before the step's eigen-fix)."""
     trace: tuple[BamFitdIteration, ...] = field(default_factory=tuple)
+    scale: float = 1.0
+    """``object$sig2``: 1 for a fixed-scale family, ``exp(log.phi)`` at the stop when it is estimated."""
+
+
+def _additive(family: Family) -> bool:
+    """``bgam.fitd``'s ``additive``: gaussian with the identity link."""
+    return family.name == "gaussian" and family.link.name == "identity"
 
 
 def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -180,15 +190,18 @@ def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarra
         return np.asarray(y + 0.1, dtype=np.float64)
     if family.name == "binomial":
         return np.asarray((weights * y + 0.5) / (weights + 1.0), dtype=np.float64)
+    if _additive(family):
+        return y.copy()  # gaussian()$initialize: mustart <- y
     raise HgamNotImplementedError(
-        f"bam_fitd: family {family.name!r} is not in the supported subset (poisson, binomial "
-        "with fixed scale); gaussian with free scale, quasi and extended families are "
-        "different builds (ADR-260 amendment 2)."
+        f"bam_fitd: family {family.name!r} is not in the supported subset (poisson, binomial, "
+        "gaussian/identity); quasi and extended families are different builds (ADR-260 amendment 2)."
     )
 
 
 def _linkfun(family: Family, mu: np.ndarray) -> np.ndarray:
     name = family.link.name
+    if name == "identity":
+        return mu.copy()
     if name == "log":
         return np.asarray(np.log(mu), dtype=np.float64)
     if name == "logit":
@@ -230,11 +243,22 @@ def _fit_chol(
     structure: PenaltyBlockStructure,
     rho: np.ndarray,
     tol: float,
+    *,
+    log_phi: float = 0.0,
+    phi_fixed: bool = True,
+    yy: float = 0.0,
+    nobs: int = 0,
+    mp: int = 0,
 ) -> _FitChol:
-    """mgcv counterpart: ``Sl.fitChol`` (fast-REML.r), read from mgcv 1.9-1.
+    """mgcv counterpart: ``Sl.fitChol`` (fast-REML.r), read from mgcv 1.9-1; the
+    ``phi.fixed = FALSE`` branch read from mgcv 1.9-4 (unchanged between the two).
 
-    ``Sl.fitChol`` for a fixed scale: ``beta``, the gradient and exact Hessian of the
-    fixed-weight working-model REML in ``rho = log(sp)``, and the capped Newton step."""
+    ``beta``, the gradient and exact Hessian of the fixed-weight working-model REML in
+    ``rho = log(sp)``, and the capped Newton step. With ``phi_fixed=False`` the scale is a
+    further coordinate ``log(phi)``: ``rss.bSb = yy - beta'f``, its gradient
+    ``(-rss.bSb/phi + nobs - Mp)/2``, its cross derivatives ``-(rss1 + bSb1)/(2 phi)`` and
+    its own second derivative ``rss.bSb/(2 phi)``; the step and its cap of 4 cover it too."""
+    phi = float(np.exp(log_phi))
     lam = np.exp(rho)
     p = xx.shape[0]
     n_sp = len(penalty_blocks)
@@ -302,12 +326,18 @@ def _fit_chol(
             tr_jk = float(np.sum(ps_cols[j][ck, :] * ps_cols[k][cj, :].T))
             d2[j, k] = (d1[j] if j == k else 0.0) - lam[j] * lam[k] * tr_jk
             r2[j, k] = (r1[j] if j == k else 0.0) - 2.0 * lam[j] * lam[k] * float(u_vec[j] @ pu[k])
-    grad = (d1 - ldet1 + r1) / 2.0
-    hess = (d2 - ldet2 + r2) / 2.0
+    grad = (d1 - ldet1 + r1 / phi) / 2.0
+    hess = (d2 - ldet2 + r2 / phi) / 2.0
+    if not phi_fixed:
+        rss_bsb = yy - float(beta @ f)  # ||y - Xb||^2 + b'Sb = y'y - b'X'y at the minimiser
+        grad = np.append(grad, (-rss_bsb / phi + nobs - mp) / 2.0)
+        dvec = np.append(-r1, rss_bsb) / (2.0 * phi)
+        hess = np.vstack([np.column_stack([hess, dvec[:n_sp]]), dvec])
 
+    n_par = grad.size
     unconv = (np.abs(grad) > tol) | (np.abs(np.diag(hess)) > tol)
-    step = np.zeros(n_sp)
-    if n_sp > 0 and bool(unconv.any()):
+    step = np.zeros(n_par)
+    if n_par > 0 and bool(unconv.any()):
         h = hess[np.ix_(unconv, unconv)]
         ev, vec = np.linalg.eigh(h)
         ev = np.abs(ev)
@@ -343,7 +373,7 @@ def bam_fitd(
             term's columns (:class:`~hgam.engine.gam_model.ModelDesign` layout).
         y: response (counts for Poisson; proportion for binomial with ``prior_weights``
             the trial counts).
-        family: Poisson or binomial (fixed scale).
+        family: Poisson or binomial (fixed scale), or gaussian/identity (scale estimated).
         offset: linear-predictor offset (default zero).
         prior_weights: prior weights (default one).
         maxit, epsilon: ``gam.control()`` defaults; exposed only so the iteration trace
@@ -360,35 +390,42 @@ def bam_fitd(
     n, p = x.shape
     off = np.zeros(n) if offset is None else np.asarray(offset, dtype=np.float64)
     wt = np.ones(n) if prior_weights is None else np.asarray(prior_weights, dtype=np.float64)
-    if not family.dispersion_fixed:
+    additive = _additive(family)
+    if not family.dispersion_fixed and not additive:
         raise HgamNotImplementedError(
-            f"bam_fitd: family {family.name!r} estimates its scale; the scale <= 0 branch adds "
-            "log(phi) to the sp vector and is a different build (ADR-260 amendment 2)."
+            f"bam_fitd: family {family.name!r} (link {family.link.name!r}) estimates its scale; the "
+            "scale <= 0 branch is ported only for gaussian/identity (ADR-260 amendment 2)."
         )
     if len(penalty_blocks) == 0:
         raise HgamValidationError("bam_fitd: no penalty blocks — nothing for bam to select.")
     st = structure if structure is not None else penalty_block_structure(penalty_blocks)
     n_sp = len(penalty_blocks)
+    free_scale = not family.dispersion_fixed
+    n_par = n_sp + 1 if free_scale else n_sp  # bgam.fitd's lsp0[n.sp + 1] holds log(phi)
+    mp = p - int(sum(st.ranks))  # Mp <- ncol(G$X) - rank, over Sl's blocks
 
     mu = family.link.linkinv(_linkfun(family, _initial_mu(family, y, wt)))
     eta = _linkfun(family, _initial_mu(family, y, wt))
     dev = family.deviance(y, mu, wt)
     coef = np.zeros(p)
     coef0 = eta0 = mu0 = b0 = None
-    nstep = np.zeros(n_sp)
-    lsp0 = np.zeros(n_sp)
-    lsp = np.zeros(n_sp)
+    nstep = np.zeros(n_par)
+    lsp0 = np.zeros(n_par)
+    lsp = np.zeros(n_par)
+    log_phi = 0.0
     pen_dev = dev  # `reml <- dev` at iteration 1 is the tolerance scale
     reml = dev
     trace: list[BamFitdIteration] = []
     prop: _FitChol | None = None
     converged = False
     xx = np.zeros((p, p))
+    f = np.zeros(p)
+    y_norm2 = 0.0
     n_iter = 0
 
     def s_lambda(log_sp: np.ndarray) -> np.ndarray:
         out = np.zeros((p, p))
-        for lj, s in zip(np.exp(log_sp), penalty_blocks, strict=True):
+        for lj, s in zip(np.exp(log_sp[:n_sp]), penalty_blocks, strict=True):
             out += lj * s
         return out
 
@@ -396,50 +433,77 @@ def bam_fitd(
         n_iter = it
         devold = pen_dev
         n_halv = 0
-        if it > 1:
-            eta = x @ coef + off
-            slam = s_lambda(lsp)
-            beta_cur = coef.copy()
-            if it > 2:
-                bsb0 = float(b0 @ slam @ b0)
-                dev0 = family.deviance(y, mu0, wt)
-        kk = 1
-        while True:
-            mu = family.link.linkinv(eta)
-            dev = family.deviance(y, mu, wt)
-            if it > 2:
-                bsb = float(beta_cur @ slam @ beta_cur)
-                if ((not np.isfinite(dev)) or dev0 + bsb0 < dev + bsb) and kk < _HALVING_CAP:
-                    istepr = 1.0 - 1.0 / _STEPR
-                    coef = coef0 * istepr + coef / _STEPR
-                    eta = eta0 * istepr + eta / _STEPR
-                    beta_cur = b0 * istepr + beta_cur / _STEPR
-                    kk += 1
-                    n_halv += 1
-                    continue
-            break
-        if it > 1:
-            coef0, eta0, mu0, b0 = coef.copy(), eta.copy(), mu.copy(), beta_cur.copy()
-            pen_dev = dev + float(beta_cur @ slam @ beta_cur)
+        if it == 1 or not additive:
+            if it > 1:
+                eta = x @ coef + off
+                slam = s_lambda(lsp)
+                beta_cur = coef.copy()
+                if it > 2:
+                    bsb0 = float(b0 @ slam @ b0)
+                    dev0 = family.deviance(y, mu0, wt)
+            kk = 1
+            while True:
+                mu = family.link.linkinv(eta)
+                dev = family.deviance(y, mu, wt)
+                if it > 2:
+                    bsb = float(beta_cur @ slam @ beta_cur)
+                    if ((not np.isfinite(dev)) or dev0 + bsb0 < dev + bsb) and kk < _HALVING_CAP:
+                        istepr = 1.0 - 1.0 / _STEPR
+                        coef = coef0 * istepr + coef / _STEPR
+                        eta = eta0 * istepr + eta / _STEPR
+                        beta_cur = b0 * istepr + beta_cur / _STEPR
+                        kk += 1
+                        n_halv += 1
+                        continue
+                break
+            if it > 1:
+                coef0, eta0, mu0, b0 = coef.copy(), eta.copy(), mu.copy(), beta_cur.copy()
+                pen_dev = dev + float(beta_cur @ slam @ beta_cur)
+            else:
+                pen_dev = dev
+                reml = dev
+            mu_eta = family.link.mu_eta(eta)
+            good = mu_eta != 0.0
+            mu_eta = np.where(good, mu_eta, 0.1)
+            z = (eta - off) + (y - mu) / mu_eta
+            w = (wt * mu_eta**2) / family.variance(mu)
+            y_norm2 = float(np.sum(w * z**2))
+            xx, f = _weighted_cross_products(x, w, w * z)
         else:
-            pen_dev = dev
-            reml = dev
-        mu_eta = family.link.mu_eta(eta)
-        good = mu_eta != 0.0
-        mu_eta = np.where(good, mu_eta, 0.1)
-        z = (eta - off) + (y - mu) / mu_eta
-        w = (wt * mu_eta**2) / family.variance(mu)
-        xx, f = _weighted_cross_products(x, w, w * z)
+            # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
+            # is the penalised deviance at the current coefficients (no step control on beta).
+            pen_dev = y_norm2 - float(coef @ f)
         if not np.isfinite(pen_dev):
             raise HgamComputationError("bam_fitd: non-finite deviance.")
-        if it > 2 and abs(pen_dev - devold) / (_DEV_FLOOR + abs(pen_dev)) < epsilon:
+        if (
+            it > 2
+            and abs(pen_dev - devold) / (_DEV_FLOOR + abs(pen_dev)) < epsilon
+            and (not free_scale or abs(float(nstep[n_sp])) < epsilon * (abs(log_phi) + 1.0))
+        ):
             converged = True
             break
         if it == 1:
             lsp0 = np.log(10.0) * initial_log10_lambda_from_xx_diag(np.diag(xx).copy(), penalty_blocks)
+            if free_scale:
+                # coef is NULL, so lsp0[n.sp+1] <- log(var(as.numeric(G$y)) * .05)
+                lsp0 = np.append(lsp0, np.log(float(np.var(y, ddof=1)) * 0.05))
         while True:
             lsp = lsp0 + nstep
-            prop = _fit_chol(xx, f, penalty_blocks, st, lsp, tol=abs(reml) * np.sqrt(_EPS))
+            if free_scale:
+                log_phi = float(lsp[n_sp])
+            prop = _fit_chol(
+                xx,
+                f,
+                penalty_blocks,
+                st,
+                lsp[:n_sp],
+                tol=abs(reml) * np.sqrt(_EPS),
+                log_phi=log_phi,
+                phi_fixed=not free_scale,
+                yy=y_norm2,
+                nobs=n,
+                mp=mp,
+            )
             if float(np.max(nstep)) == 0.0:
                 nstep, lsp0 = prop.step, lsp
                 break
@@ -451,11 +515,11 @@ def bam_fitd(
         coef = prop.beta.copy()
         if not np.all(np.isfinite(coef)):
             raise HgamComputationError(f"bam_fitd: non-finite coefficients at iteration {it}.")
-        reml = (pen_dev - prop.ldet_s + prop.ldet_xxs) / 2.0
+        reml = (pen_dev / np.exp(log_phi) - prop.ldet_s + prop.ldet_xxs) / 2.0
         trace.append(
             BamFitdIteration(
                 iteration=it,
-                log_sp=lsp.copy(),
+                log_sp=lsp[:n_sp].copy(),
                 coef=coef.copy(),
                 penalised_deviance=float(pen_dev),
                 n_halvings=n_halv,
@@ -465,18 +529,20 @@ def bam_fitd(
         raise HgamComputationError("bam_fitd: converged before any smoothing step.")
     eta_out = x @ coef + off
     f_mat = prop.pp @ xx
+    scale = float(np.exp(log_phi))
     return BamFitdResult(
         coef=coef,
         eta=eta_out,
         mu=family.link.linkinv(eta_out),
-        log_sp=lsp,
+        log_sp=lsp[:n_sp].copy(),
         n_iter=n_iter,
         converged=converged,
-        deviance=float(dev),
+        deviance=float(family.deviance(y, family.link.linkinv(eta_out), wt)) if additive else float(dev),
         edf=np.diag(f_mat).copy(),
-        vp=prop.pp.copy(),
+        vp=prop.pp * scale,
         xwx=xx.copy(),
         grad=prop.grad.copy(),
         hess=prop.hess.copy(),
         trace=tuple(trace),
+        scale=scale,
     )

@@ -9,7 +9,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from hgam.engine.gam_family import gaussian_identity, poisson_log, quasipoisson_log
+from hgam.engine.gam_family import poisson_log, quasipoisson_log
 from hgam.engine.gam_initial_sp import (
     initial_log10_lambda,
     initial_log10_lambda_from_xx_diag,
@@ -165,7 +165,7 @@ class TestBamFitd:
         assert len(res.trace) == res.n_iter - 1
         assert [t.iteration for t in res.trace] == list(range(1, res.n_iter))
 
-    @pytest.mark.parametrize("family", [gaussian_identity(), quasipoisson_log()])
+    @pytest.mark.parametrize("family", [quasipoisson_log()])
     def test_unsupported_families_are_refused_by_name(self, family) -> None:  # type: ignore[no-untyped-def]
         x, blocks, y = _two_term_cell()
         with pytest.raises(HgamNotImplementedError, match=r"scale|supported"):
@@ -229,11 +229,6 @@ class TestGamEntryPoint:
             fit.vcov(unconditional=True)
         _, se = fit.predict(_frame(), se_fit=True)
         assert np.all(np.isfinite(se)) and np.all(se > 0)
-
-    def test_gaussian_is_refused_by_name(self) -> None:
-        df = {**_frame(), "y": _frame()["y"].astype(np.float64)}
-        with pytest.raises(HgamNotImplementedError, match="not supported"):
-            gam('y ~ s(age, bs="cr", k=8)', df, "gaussian", method="fREML", discrete=True)
 
 
 class TestConstraintFrame:

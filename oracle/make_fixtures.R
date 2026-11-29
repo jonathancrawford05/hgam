@@ -1135,4 +1135,24 @@ for (sel in c(FALSE, TRUE)) {
                                                      cc_constraint = con_dir(b35$smooth[[1]]),
                                                      n_penalties = length(b35$sp)))))
 }
+# 36. the gaussian family with the identity link (free scale). On section 28's data with a gaussian response y.
+# gam(method = "REML") profiles the scale out of the REML score (gam.fit3.r; Fletcher's scale.est is reported
+# as sig2); bam(method = "fREML", discrete = TRUE) estimates it inside Sl.fitChol (bgam.fitd, bam.r), with
+# log(phi) appended to the log(sp) vector. se uses the estimated scale. 36a: y ~ s(x, bs = "cr") + s(z, bs = "cr",
+# k = 6) as a REML gam, predict on new data with se; 36b: 36a with select = TRUE; 36c, 36d: 36a and 36b as
+# bam(discrete = TRUE), with vcov's Vp and Ve. sig2 is recorded beside each.
+set.seed(36)
+d28$y <- 2 + sin(d28$x / 1.6) + 0.5 * d28$z^2 + rnorm(nrow(d28), sd = 0.4)
+f36 <- "y ~ s(x, bs='cr') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m36 <- gam(as.formula(f36), family = gaussian, data = d28, method = "REML", select = sel)
+  put(paste0("gam_gaussian_cr", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m36, d28, f36, "gaussian"), by_extra(m36, nd28, sel),
+        list(n_penalties = length(m36$sp), sig2 = m36$sig2, scale_est = m36$scale.estimated)))
+  b36 <- bam(as.formula(f36), family = gaussian, data = d28, method = "fREML", discrete = TRUE, select = sel)
+  put(paste0("bam_discrete_gaussian_cr", if (sel) "_select" else ""),
+      bam_disc_case(b36, d28, f36, "gaussian",
+                    c(by_extra(b36, nd28, sel), list(n_penalties = length(b36$sp), sig2 = b36$sig2,
+                                                     Vp = unname(vcov(b36)), Ve = unname(vcov(b36, freq = TRUE))))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

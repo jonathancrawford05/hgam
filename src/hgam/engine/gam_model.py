@@ -617,6 +617,18 @@ class EngineGAMFit:
     are the iteration's end state). A fit with the second value refuses the quantities that
     are defined by the exact REML (``vcov(unconditional=True)``), and its ``reml_score`` is
     NaN (not ported): check this field before reading ``reml_score``."""
+    scale_override: float | None = None
+    """The scale the fitter estimated (``object$sig2``), when it is not Fletcher's estimate from the
+    fit. Set only by the ``bam`` path for a free-scale family (gaussian): ``bgam.fitd`` estimates
+    ``log(phi)`` by fREML with the smoothing parameters. ``None`` everywhere else."""
+
+    def estimated_scale(self) -> float:
+        """``object$sig2``: 1 for a fixed-scale family; the fitter's own estimate when it made one
+        (:attr:`scale_override`); otherwise Fletcher's estimate (``gam.fit3``'s ``scale.est``)."""
+        if self.scale_override is not None:
+            return float(self.scale_override)
+        family = resolve_family(self.model.family, self.model.link)
+        return 1.0 if family.dispersion_fixed else float(self.dispersion.fletcher)
 
     def vcov(self, unconditional: bool = False) -> np.ndarray:
         """The coefficient covariance (``mgcv``'s ``vcov(m)``), ``(p, p)``.
@@ -671,9 +683,10 @@ class EngineGAMFit:
                 "unconditional=False (Vp)."
             )
         if self.vp_override is not None:
-            # scale=1.0 is right only because the bam path is restricted to fixed-scale
-            # families (poisson, binomial); a free-scale port must carry its own scale here.
-            return CoefficientCovariance(vp=self.vp_override, first_order=None, second_order=None, scale=1.0)
+            # bgam.fitd's Vp = PP * scale already carries the scale (1, or the estimated sig2).
+            return CoefficientCovariance(
+                vp=self.vp_override, first_order=None, second_order=None, scale=self.estimated_scale()
+            )
         if self.y is None:
             raise HgamValidationError(
                 "EngineGAMFit.vcov: this fit carries no training response "

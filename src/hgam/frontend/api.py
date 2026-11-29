@@ -46,7 +46,7 @@ import numpy as np
 
 from hgam.engine.gam_basis_cr import CS_SHRINK
 from hgam.engine.gam_basis_tp import TS_SHRINK
-from hgam.engine.gam_model import EngineGAMFit, fit_engine_gam, resolve_family
+from hgam.engine.gam_model import EngineGAMFit, fit_engine_gam
 from hgam.engine.gam_rank_pivot import unidentified_directions
 from hgam.engine.gam_reml_newton import MGCV_NEWTON_CONV_TOL
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec, factor_by_terms
@@ -267,8 +267,7 @@ class GamFit(EngineGAMFit):
                 "vcov(): freq=True with unconditional=True is not ported as a combination "
                 "(vcov.gam ignores unconditional when freq=True); pass one of them."
             )
-        family = resolve_family(self.model.family, self.model.link)
-        sig2 = 1.0 if family.dispersion_fixed else float(self.dispersion.fletcher)
+        sig2 = self.estimated_scale()
         if freq:
             if self.xwx is None or self.vp_override is None:
                 raise HgamNotImplementedError(
@@ -1050,8 +1049,8 @@ def gam(
             performance iteration (``hgam.frontend.bam_fitd``, ADR-260 amendments 2-4) on the
             covariates binned as ``discrete.mf`` bins them (``make_fixtures.R`` section 12; ``predict``
             re-bins new data as ``predict.bam`` does, section 15),
-            for poisson and binomial only; the smoothing parameters are the iteration's end
-            state, so they differ from ``method="REML"``'s by design. The pair is accepted
+            for poisson, binomial and gaussian/identity (section 36); the smoothing parameters are
+            the iteration's end state, so they differ from ``method="REML"``'s by design. The pair is accepted
             only together; every other combination is refused by name.
         knots: ``mgcv``'s ``knots = list(x = c(...))``: knot locations per variable, used as given by
             every ``bs="cr"`` smooth of that variable, every ``ti`` margin on it and every ``sz`` or ``fs``

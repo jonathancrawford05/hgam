@@ -200,15 +200,21 @@ def tp_term_basis(x: np.ndarray, term: TermSpec) -> tuple[np.ndarray, np.ndarray
     data rows) is ``Predict.matrix.tprs.smooth`` with that state. ``discrete.mf`` bins one covariate to
     at most 1000 values, so the ``max.knots`` refusal of :func:`~hgam.engine.gam_basis_tp.tp_basis`
     cannot fire there. A ``bs="ts"`` term (``term.shrink`` set) is the same construction with
-    ``smooth.construct.ts.smooth.spec``'s shrunk penalty; its design and constraint are tp's.
+    ``smooth.construct.ts.smooth.spec``'s shrunk penalty; its design and constraint are tp's. Supplied knots
+    (``term.knots``) are shifted by the mean of the column the basis is built on (the data, or ``mf0``'s) and
+    carry the basis in place of its distinct values (:func:`~hgam.engine.gam_basis_tp.tp_construct`).
     """
     x = np.asarray(x, dtype=np.float64)
     x0 = frame_column(term.variables[0])
+    supplied = term.knots_by_variable().get(term.variables[0])
+    knots_in = None if supplied is None else np.asarray(supplied, dtype=np.float64)
     if x0 is None:
-        design_u, s_u, state = tp_basis(x, term.k[0], term.shrink)
+        design_u, s_u, state = tp_basis(x, term.k[0], term.shrink, knots_in)
         frame_design = design_u
     else:
-        frame_design, s_u, state = tp_basis(np.asarray(x0, dtype=np.float64), term.k[0], term.shrink)
+        frame_design, s_u, state = tp_basis(
+            np.asarray(x0, dtype=np.float64), term.k[0], term.shrink, knots_in
+        )
         design_u = tp_predict(x, state)
     return design_u, s_u, state, sum_to_zero_null_space(frame_design)
 

@@ -220,18 +220,18 @@ class TermSpec:
                     f"recipe for mgcv to place them against."
                 )
         elif self.basis == "tp":
-            # one covariate, one k, no knots (mgcv's tp places none), no by / factor:
-            # only the plain one-covariate thin-plate smooth is built (ADR-261).
+            # one covariate, one k, knots from the data or supplied (tp_construct), no factor=True:
+            # only the one-covariate thin-plate smooth is built (ADR-261).
             if len(self.variables) != 1 or len(self.k) != 1:
                 raise HgamValidationError(
                     f"TermSpec {self.label!r} is basis='tp' with variables "
                     f"{self.variables!r} and k={self.k!r}; only a single-covariate tp "
                     "smooth with one k is built."
                 )
-            if self.knots is not None or self.factor:
+            if self.factor:
                 raise HgamValidationError(
-                    f"TermSpec {self.label!r} is basis='tp' and must not carry knots "
-                    "or factor=True — a thin-plate smooth takes neither."
+                    f"TermSpec {self.label!r} is basis='tp' and must not set factor=True — a "
+                    "thin-plate smooth does not take it."
                 )
         elif self.basis == "ps":
             # smooth.construct.ps.smooth.spec at m = c(2, 2): one covariate, one k, knots placed from the data

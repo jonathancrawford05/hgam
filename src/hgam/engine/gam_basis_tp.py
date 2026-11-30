@@ -46,7 +46,9 @@ between the two column spaces, and ``S`` in the basis that maps one design to th
 **Refused, by name** (:class:`~hgam.errors.HgamNotImplementedError`): ``mgcv`` randomly subsamples
 ``max.knots = 2000`` of the distinct covariate values when there are more than 2000 data rows *and* more
 than 2000 distinct values (``temp.seed(1)`` and ``sample()``); that stream is not ported, so :func:`tp_basis`
-raises rather than return a different basis.
+raises rather than return a different basis. Supplied knots (``knots=``, which mgcv then builds on instead)
+are ported (:func:`tp_construct`); knots that mgcv ignores (more than the data rows, or fewer than ``k``) are
+refused.
 """
 
 from dataclasses import dataclass
@@ -143,7 +145,40 @@ def _eigen_truncation(xu: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, n
     return e, lam, u, values
 
 
-def _check_inputs(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _qt_full(a: np.ndarray) -> np.ndarray:
+    """mgcv counterpart: ``QT`` (matrix.c) with ``fullQ != 0``, mgcv 1.9-4.
+
+    For ``A`` (``r x c``, ``r <= c``) returns the orthogonal ``Q`` (``c x c``) with ``AQ = [0, T]``, ``T``
+    reverse lower triangular: row ``i`` of ``A`` (as rotated so far) has its elements ``0 .. c-i-1`` rotated
+    into element ``c-i-1`` by a Householder reflection, with mgcv's scaling and sign choice. The null space of
+    ``A`` is then the first ``c - r`` columns of ``Q``."""
+    a = np.array(a, dtype=np.float64)
+    r, c = a.shape
+    q = np.eye(c, dtype=np.float64)
+    for i in range(r):
+        n_i = c - i
+        u = a[i, :n_i].copy()
+        scale = float(np.max(np.abs(u)))
+        if scale:
+            u /= scale
+        lsq = float(np.sqrt(u @ u))
+        if u[n_i - 1] < 0.0:
+            lsq = -lsq
+        u[n_i - 1] += lsq
+        g = 1.0 / (lsq * u[n_i - 1]) if lsq else 0.0
+        a[i + 1 :, :n_i] -= g * np.outer(a[i + 1 :, :n_i] @ u, u)
+        q[:, :n_i] -= g * np.outer(q[:, :n_i] @ u, u)
+        a[i, n_i - 1] = -lsq * scale
+        a[i, : n_i - 1] = 0.0
+    return q
+
+
+def _check_inputs(
+    x: np.ndarray, k: int, knots: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``(xs, xu, xd, inverse, counts)``: the shifted data ``xs``, the distinct shifted values ``xu`` that
+    carry the basis (the data's, or the supplied knots' as ``Xd_strip`` leaves them), the distinct shifted
+    data values ``xd`` with ``xs = xd[inverse]`` and their counts."""
     x = np.asarray(x, dtype=np.float64)
     if x.ndim != 1 or x.shape[0] == 0 or not np.all(np.isfinite(x)):
         raise HgamValidationError("tp_basis: x must be a non-empty finite 1-D array.")
@@ -153,22 +188,42 @@ def _check_inputs(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, np.nda
             "plus one wiggly column); mgcv would silently raise it, so it is refused instead."
         )
     xs = x - float(np.mean(x))
-    xu, inverse, counts = np.unique(xs, return_inverse=True, return_counts=True)
-    if x.shape[0] > TP_MAX_KNOTS and xu.shape[0] > TP_MAX_KNOTS:
-        raise HgamNotImplementedError(
-            f"tp_basis: {x.shape[0]} rows and {xu.shape[0]} distinct values both exceed mgcv's "
-            f"max.knots={TP_MAX_KNOTS}, where mgcv draws a RANDOM subsample of the distinct "
-            "values (set.seed(1) then sample()); that stream is not reproduced, so a different "
-            "basis would be returned silently. Aggregate the covariate to <= 2000 distinct "
-            "values (e.g. a banded or integer age) or use bs='cr'."
-        )
+    xd, inverse, counts = np.unique(xs, return_inverse=True, return_counts=True)
+    if knots is None:
+        if x.shape[0] > TP_MAX_KNOTS and xd.shape[0] > TP_MAX_KNOTS:
+            raise HgamNotImplementedError(
+                f"tp_basis: {x.shape[0]} rows and {xd.shape[0]} distinct values both exceed mgcv's "
+                f"max.knots={TP_MAX_KNOTS}, where mgcv draws a RANDOM subsample of the distinct "
+                "values (set.seed(1) then sample()); that stream is not reproduced, so a different "
+                "basis would be returned silently. Aggregate the covariate to <= 2000 distinct "
+                "values (e.g. a banded or integer age), supply knots= or use bs='cr'."
+            )
+        xu = xd
+    else:
+        kn = np.asarray(knots, dtype=np.float64)
+        if kn.ndim != 1 or not np.all(np.isfinite(kn)):
+            raise HgamValidationError("tp_basis: supplied knots must be a finite 1-D array.")
+        # smooth.construct.tp.smooth.spec: more knots than data warns and drops them; tprs_setup: fewer knots
+        # than k silently uses the data instead. Both ignore the supplied knots, so both are refused.
+        if kn.shape[0] > x.shape[0]:
+            raise HgamNotImplementedError(
+                f"tp_basis: {kn.shape[0]} supplied knots for {x.shape[0]} data rows; mgcv warns 'more knots "
+                "than data in a tp term: knots ignored.' and builds on the data. Ignoring knots= is not "
+                "ported: supply at most as many knots as rows, or none."
+            )
+        if kn.shape[0] < k:
+            raise HgamNotImplementedError(
+                f"tp_basis: {kn.shape[0]} supplied knots for k={k}; mgcv's tprs_setup then silently builds "
+                "on the data instead. Ignoring knots= is not ported: supply at least k knots, or none."
+            )
+        xu = np.unique(kn - float(np.mean(x)))
     if xu.shape[0] < k:
         raise HgamValidationError(
-            f"tp_basis: only {xu.shape[0]} distinct covariate value(s) for k={k}; mgcv refuses "
-            "this too ('a term has fewer unique covariate combinations than specified maximum "
-            "degrees of freedom')."
+            f"tp_basis: only {xu.shape[0]} distinct {'knot' if knots is not None else 'covariate'} value(s) "
+            f"for k={k}; mgcv refuses this too ('A term has fewer unique covariate combinations than "
+            "specified maximum degrees of freedom')."
         )
-    return xs, xu, inverse.reshape(-1), counts
+    return xs, xu, xd, inverse.reshape(-1), counts
 
 
 def shrink_penalty(s: np.ndarray, shrink: float) -> np.ndarray:
@@ -194,7 +249,7 @@ def shrink_penalty(s: np.ndarray, shrink: float) -> np.ndarray:
 
 
 def tp_construct(
-    x: np.ndarray, k: int, shrink: float | None = None
+    x: np.ndarray, k: int, shrink: float | None = None, knots: np.ndarray | None = None
 ) -> tuple[np.ndarray, np.ndarray, TprsState]:
     """mgcv counterpart: ``smooth.construct.tp.smooth.spec`` (smooth.r), ``construct_tprs`` (tprs.c),
     mgcv 1.9-4, as ``smooth.construct`` returns it: before ``smoothCon``'s ``scale.penalty``. With ``shrink``
@@ -205,27 +260,46 @@ def tp_construct(
     and the :class:`TprsState`. ``fs`` builds its base smooth this way (``smooth.construct.fs.smooth.spec``
     calls ``smooth.construct``, not ``smoothCon``); :func:`tp_basis` adds the penalty scaling.
 
+    Supplied ``knots`` (``knots[[term]]``, the ``n_knots >= k`` branch of ``tprs_setup``): shifted by the
+    data mean and stripped of ties (``Xd_strip``), they replace the distinct data values as the points the
+    kernel matrix ``E``, its eigen-truncation and ``T`` are built on; the design is ``tps_g``'s
+    ``[E(x, knots), T(x)]`` times ``UZ`` at every data row, and the column norms are over the data rows. With
+    exactly ``k`` distinct knots ``tprs_setup`` skips the eigen step (``pure_knot``): ``UZ`` is the null space
+    of ``T'`` by mgcv's ``QT`` (:func:`_qt_full`) and the penalty ``Z'EZ``, as here (with or without supplied
+    knots). The gauge matters there: ``scale.penalty``'s ``norm(S, "1")`` is not invariant to it, and the
+    eigen route gives the same penalty shape at another scale (measured: 0.99 relative on section 48b).
+
     Raises:
-        HgamValidationError: ``k < 3``; fewer than ``k`` distinct values.
-        HgamNotImplementedError: the ``max.knots`` subsampling regime (module docstring).
+        HgamValidationError: ``k < 3``; fewer than ``k`` distinct values (or distinct knots).
+        HgamNotImplementedError: the ``max.knots`` subsampling regime (module docstring); supplied knots that
+            mgcv ignores (more than the data rows, or fewer than ``k``).
         HgamComputationError: a degenerate (zero) column.
     """
-    xs, xu, inverse, counts = _check_inputs(x, k)
+    xs, xu, xd, inverse, counts = _check_inputs(x, k, knots)
     n = xs.shape[0]
     nu = xu.shape[0]
     m = TP_NULL_DIM
-    _, lam, u, _ = _eigen_truncation(xu, k)
     t = np.column_stack([np.ones(nu), xu])
-    q, _ = np.linalg.qr((t.T @ u).T, mode="complete")
-    z = q[:, m:]
+    if nu == k:
+        # tprs_setup's pure_knot branch (Xu->r == k): no eigen step; Z is the null space of T' by QT and the
+        # penalty Z'EZ. scale.penalty's norms depend on this gauge, so mgcv's QT is followed, not LAPACK's QR.
+        e = _kernel(xu, xu)
+        u = np.eye(nu)
+        z = _qt_full(t.T)[:, : nu - m]
+        core = z.T @ e @ z
+    else:
+        _, lam, u, _ = _eigen_truncation(xu, k)
+        q, _ = np.linalg.qr((t.T @ u).T, mode="complete")
+        z = q[:, m:]
+        core = z.T @ (lam[:, None] * z)
     uz = np.zeros((nu + m, k), dtype=np.float64)
     uz[:nu, : k - m] = u @ z
     uz[nu:, k - m :] = np.eye(m)
     s_raw = np.zeros((k, k), dtype=np.float64)
-    s_raw[: k - m, : k - m] = z.T @ (lam[:, None] * z)
+    s_raw[: k - m, : k - m] = core
     state = TprsState(shift=float(np.mean(np.asarray(x, dtype=np.float64))), xu=xu, uz=uz)
 
-    design_u = _eval_unique(xu, state)
+    design_u = _eval_unique(xd, state)
     column_norm = np.sqrt(counts @ design_u**2)
     if np.any(column_norm == 0.0):
         raise HgamComputationError("tp_basis: a design column is identically zero.")
@@ -239,20 +313,24 @@ def tp_construct(
     return design_u[inverse], s_scaled, TprsState(shift=state.shift, xu=xu, uz=uz)
 
 
-def tp_basis(x: np.ndarray, k: int, shrink: float | None = None) -> tuple[np.ndarray, np.ndarray, TprsState]:
+def tp_basis(
+    x: np.ndarray, k: int, shrink: float | None = None, knots: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, TprsState]:
     """mgcv counterpart: ``smooth.construct.tp.smooth.spec`` (smooth.r), ``construct_tprs`` (tprs.c),
     mgcv 1.9-4; with ``shrink`` (:data:`TS_SHRINK`), ``smooth.construct.ts.smooth.spec`` (smooth.r).
 
     The **unconstrained** ``tp`` design ``(n, k)``, the (``scale.penalty``-rescaled)
-    penalty ``(k, k)`` and the :class:`TprsState` — ``smoothCon(..., absorb.cons=FALSE)``.
+    penalty ``(k, k)`` and the :class:`TprsState` — ``smoothCon(..., absorb.cons=FALSE)``. ``knots``: the
+    supplied knots, as :func:`tp_construct` takes them.
 
     Raises:
-        HgamValidationError: ``k < 3``; fewer than ``k`` distinct values.
+        HgamValidationError: ``k < 3``; fewer than ``k`` distinct values (or distinct knots).
         HgamNotImplementedError: the ``max.knots`` subsampling regime (smooth.r: more than 2000 rows and
-            more than 2000 distinct values), which is not ported.
+            more than 2000 distinct values, with no knots supplied), which is not ported; supplied knots that
+            mgcv ignores (:func:`tp_construct`).
         HgamComputationError: a degenerate (zero) column or penalty.
     """
-    design, s_scaled, state = tp_construct(x, k, shrink)
+    design, s_scaled, state = tp_construct(x, k, shrink, knots)
     x_inf_sq = _r_norm_inf(design) ** 2
     scale = _r_norm_one(s_scaled) / x_inf_sq
     if scale == 0.0:
@@ -274,7 +352,7 @@ def eigenspace_rounding_bound(x: np.ndarray, k: int) -> float:
     eigenspace of the kernel matrix ``E``: ``nu · eps · ‖E‖₂ / gap`` (Davis-Kahan, with the LAPACK
     backward-error constant ``nu``), ``gap`` the smallest distance between a kept and a dropped
     eigenvalue. Computed from Polaris's own spectrum; it reads no ``mgcv`` output."""
-    _, xu, _, _ = _check_inputs(x, k)
+    _, xu, _, _, _ = _check_inputs(x, k)
     values = np.linalg.eigvalsh(_kernel(xu, xu))
     keep = np.zeros(values.shape[0], dtype=bool)
     keep[np.argsort(-np.abs(values), kind="stable")[:k]] = True

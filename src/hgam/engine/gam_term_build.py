@@ -746,7 +746,8 @@ def build_python_cr_by_factor_term(x: np.ndarray, group: np.ndarray, term: TermS
     supplied = term.knots_by_variable().get(term.variables[0])
     knots = np.asarray(supplied, dtype=np.float64) if supplied is not None else cr_default_knots(x, k)
 
-    design_unc, s_unc = cr_basis(x, knots)
+    # term.shrink set is mgcv's bs="cs" (smooth.construct.cs.smooth.spec); its factor by is expanded as cr's.
+    design_unc, s_unc = cr_basis(x, knots, term.shrink)
     rows = constraint_rows(term.variables[0], knots)
     design_shared, s = absorb_sum_to_zero_constraint(design_unc, s_unc, rows)
     design = by_factor_mask_design(design_shared, group, term.by_level)

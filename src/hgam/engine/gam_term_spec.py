@@ -206,15 +206,6 @@ class TermSpec:
                 f"TermSpec {self.label!r}: shrink={self.shrink!r} is only for a basis='tp' term "
                 "(mgcv's bs='ts') or a basis='cr' term (mgcv's bs='cs'), and must be positive."
             )
-        if (
-            self.shrink is not None
-            and self.basis == "cr"
-            and (self.by is not None or self.by_factor is not None)
-        ):
-            raise HgamNotImplementedError(
-                f"TermSpec {self.label!r}: a by= variable on a shrinkage cr smooth (mgcv's bs='cs') "
-                "is not ported."
-            )
         if self.basis == "raw":
             if self.k:
                 raise HgamValidationError(
@@ -568,7 +559,8 @@ def factor_by_terms(
             way for every basis.
         shrink: :attr:`TermSpec.shrink` for every level: ``TS_SHRINK`` on a ``"tp"`` basis is mgcv's
             ``bs="ts"`` (``smooth.construct.ts.smooth.spec``), whose factor ``by`` ``smoothCon`` expands as
-            tp's.
+            tp's; ``CS_SHRINK`` on a ``"cr"`` basis is ``bs="cs"`` (``smooth.construct.cs.smooth.spec``),
+            expanded as cr's.
 
     Returns:
         ``n_levels`` :class:`TermSpec` objects, ``by_level`` running ``0`` to

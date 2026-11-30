@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-second slice): `by=` on cs, REML gam and discrete bam (PLAN step 3)
+
+Lifted the parser's and `TermSpec`'s refusals of `by=` on cs; `api` builds it on cr's by branches with `shrink=CS_SHRINK`; `build_python_cr_by_factor_term` now carries `term.shrink`. Section 43 (43a numeric by, 43b factor by; REML gam and discrete bam, with and without select; REML gams also record mgcv's null-pair-swapped refit).
+Tests: 977 → 990 (+14 in `tests/test_cs_by.py`; `test_by_on_cs_is_refused` retired under SETTINGS condition 5, replaced by `test_cs_by_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): eta 1.1e-11, se 1.2e-11, edf 3.4e-7 of the gate, predict 1.2e-11 / se 1.2e-11; mgcv's own order shift 5.4e-4 (gate 1e-3).
+Deferred: nothing new (DEFERRED's cs line gains the section 43 number). Next: `by=` on ps.
+
 ## 2026-11-30 (sixty-first slice): `by=` on ts, REML gam and discrete bam (PLAN step 3)
 
 Merged PR #72 after checking all six SETTINGS conditions (branch delete refused by the proxy). Lifted the parser's refusal of `by=` on ts; `api` builds it on tp's by branches with `shrink=TS_SHRINK` (`factor_by_terms(shrink=)`). No engine change. Section 42 (42a numeric by, 42b factor by; REML gam and discrete bam, with and without select).

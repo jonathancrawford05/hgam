@@ -30,8 +30,6 @@ from hgam.engine.gam_basis_cr import (
     cs_shrink_penalty,
     sum_to_zero_null_space,
 )
-from hgam.engine.gam_term_spec import TermSpec
-from hgam.errors import HgamNotImplementedError
 from hgam.frontend.api import gam
 
 DETERMINISTIC_RTOL = 1e-8
@@ -216,14 +214,3 @@ def test_the_null_pair_order_moves_a_linear_fit_past_the_eta_gate(load_fixture, 
     margin("cs order (33e)", "hgam eta vs mgcv swapped (reported)", vs_swapped, "not gated", name)
     assert mgcv_shift > 1e-3
     assert min(vs_default, vs_swapped) < 1e-3
-
-
-def test_by_on_cs_is_refused() -> None:
-    """``by=`` on a cs smooth is not measured, so it is refused by name, in the parser and in ``TermSpec``."""
-    rng = np.random.default_rng(33)
-    x = rng.uniform(0.0, 1.0, 200)
-    data = {"x": x, "z": rng.uniform(0.5, 2.0, 200), "y": np.sin(6.0 * x) + rng.normal(0.0, 0.1, 200)}
-    with pytest.raises(HgamNotImplementedError, match="shrinkage cubic regression"):
-        gam('y ~ s(x, bs="cs", by=z)', data, "gaussian", method="REML")
-    with pytest.raises(HgamNotImplementedError, match="bs='cs'"):
-        TermSpec(label="s(x):z", variables=("x",), basis="cr", k=(10,), by="z", shrink=CS_SHRINK)

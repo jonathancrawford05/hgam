@@ -9,7 +9,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from hgam.engine.gam_family import poisson_log, quasipoisson_log
+from hgam.engine.gam_family import Family, binomial_logit, poisson_log
 from hgam.engine.gam_initial_sp import (
     initial_log10_lambda,
     initial_log10_lambda_from_xx_diag,
@@ -165,8 +165,19 @@ class TestBamFitd:
         assert len(res.trace) == res.n_iter - 1
         assert [t.iteration for t in res.trace] == list(range(1, res.n_iter))
 
-    @pytest.mark.parametrize("family", [quasipoisson_log()])
-    def test_unsupported_families_are_refused_by_name(self, family) -> None:  # type: ignore[no-untyped-def]
+    def test_unsupported_families_are_refused_by_name(self) -> None:
+        """A free-scale family whose ``scale <= 0`` branch is not ported is refused by name. Every free-scale
+        family the front end constructs is ported (quasipoisson since section 38), so the case is a
+        hand-built quasibinomial."""
+        logit = binomial_logit()
+        family = Family(
+            "quasibinomial",
+            logit.link,
+            lambda mu: mu * (1.0 - mu),
+            lambda mu: 1.0 - 2.0 * mu,
+            dispersion_fixed=False,
+            deviance_terms=logit._deviance_terms,
+        )
         x, blocks, y = _two_term_cell()
         with pytest.raises(HgamNotImplementedError, match=r"scale|supported"):
             bam_fitd(x, blocks, y, family)

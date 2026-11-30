@@ -1177,4 +1177,25 @@ for (sel in c(FALSE, TRUE)) {
                     c(by_extra(b37, nd28, sel), list(n_penalties = length(b37$sp), sig2 = b37$sig2,
                                                      Vp = unname(vcov(b37)), Ve = unname(vcov(b37, freq = TRUE))))))
 }
+# 38. the quasipoisson family (log link, free scale). On section 28's data with an overdispersed count response
+# y38 (negative binomial, size 3). gam(method = "REML") estimates log(phi) as one more coordinate of the outer
+# Newton search with fix.family.ls's quasi ls (extended quasi-likelihood, -nobs/2 log(phi) + const); bam's
+# bgam.fitd takes its scale <= 0 branch with additive = FALSE. 38a: y38 ~ s(x, bs = "cr") + s(z, bs = "cr", k = 6)
+# as a REML gam, predict on new data with se; 38b: 38a with select = TRUE; 38c, 38d: 38a and 38b as
+# bam(method = "fREML", discrete = TRUE), with vcov's Vp and Ve. sig2 is recorded beside each.
+set.seed(38)
+d28$y38 <- rnbinom(nrow(d28), size = 3, mu = exp(1 + 0.6 * sin(d28$x / 1.6) + 0.4 * d28$z^2))
+f38 <- "y38 ~ s(x, bs='cr') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m38 <- gam(as.formula(f38), family = quasipoisson, data = d28, method = "REML", select = sel)
+  put(paste0("gam_quasipoisson_cr", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m38, d28, f38, "quasipoisson"), by_extra(m38, nd28, sel),
+        list(n_penalties = length(m38$sp), sig2 = m38$sig2, reml_scale = m38$reml.scale,
+             scale_est = m38$scale.estimated)))
+  b38 <- bam(as.formula(f38), family = quasipoisson, data = d28, method = "fREML", discrete = TRUE, select = sel)
+  put(paste0("bam_discrete_quasipoisson_cr", if (sel) "_select" else ""),
+      bam_disc_case(b38, d28, f38, "quasipoisson",
+                    c(by_extra(b38, nd28, sel), list(n_penalties = length(b38$sp), sig2 = b38$sig2,
+                                                     Vp = unname(vcov(b38)), Ve = unname(vcov(b38, freq = TRUE))))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

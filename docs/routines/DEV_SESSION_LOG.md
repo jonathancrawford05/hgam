@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (fifty-seventh slice): quasipoisson, REML gam and discrete bam (PLAN step 3, families)
+
+Merged PR #68 after checking all six SETTINGS conditions (branch delete refused by the proxy). Measured quasipoisson's REML gam first: every gate met with no change. Lifted `bam_fitd`'s refusal for quasipoisson/log (non-additive, scale-estimated branch, `mustart <- y + 0.1`); PR #68's nit (Gamma named in `_initial_mu`) done. Section 38 (38a-b REML, 38c-d discrete).
+Tests: 942 → 947 (+6 in `tests/test_quasipoisson_fit.py`; `test_discrete_bam_refuses_other_free_scale_families` retired (its only assertion was the quasipoisson refusal), replaced by `test_quasipoisson_fit_meets_the_gates` on 38c-d; the engine refusal test now uses a hand-built quasibinomial). `make lint` clean. Tier 1: REML eta 1.6e-7, se 1.6e-7, edf 1.7e-5 of the gate, sig2 2.7e-9; discrete eta 8.4e-15, se 9.3e-15, Vp 1.4e-14, Ve 2.0e-14.
+Deferred: one line (quasipoisson: REML score constant, negative response not refused by name). Next: quasibinomial.
+
 ## 2026-11-30 (fifty-sixth slice): Gamma(link="log") in discrete bam (PLAN step 3, families)
 
 Lifted `bam_fitd`/`fit_engine_bam`'s refusal for Gamma/log: `bgam.fitd`'s `scale <= 0`, `additive = FALSE` branch was already the loop `bam_fitd` runs; added `mustart <- y` and the `y <= 0` refusal. Sections 37c, 37d.

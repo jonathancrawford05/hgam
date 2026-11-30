@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (fifty-eighth slice): quasibinomial/logit, REML gam and discrete bam (PLAN step 3, families)
+
+Added `quasibinomial_logit` (binomial's link, variance, deviance and `mustart`, free scale) to `resolve_family`, `_DEFAULT_LINK` and every binomial name dispatch (variance derivatives, REML Hessian series, initial sp, `bam_fitd`'s `mustart`); lifted `bam_fitd`/`fit_engine_bam`'s refusal for quasibinomial/logit. No algorithm change. Section 39 (39a-b REML, 39c-d discrete; beta-binomial proportions, weights n).
+Tests: 947 → 953 (+6 in `tests/test_quasibinomial_fit.py`; the engine refusal test's hand-built family is now quasibinomial/cloglog). `make lint` clean. Tier 1 (mgcv 1.9.1): REML eta 1.5e-4, se 8.0e-4, edf 4.6e-2 of the gate (39b), sig2 3.8e-7; discrete eta 5.4e-13, se 2.4e-12, Vp 1.1e-11, Ve 2.4e-12.
+Deferred: one line (quasibinomial: logit only; a response outside [0, 1] not refused by name). Next: Gamma's other links.
+
 ## 2026-11-30 (fifty-seventh slice): quasipoisson, REML gam and discrete bam (PLAN step 3, families)
 
 Merged PR #68 after checking all six SETTINGS conditions (branch delete refused by the proxy). Measured quasipoisson's REML gam first: every gate met with no change. Lifted `bam_fitd`'s refusal for quasipoisson/log (non-additive, scale-estimated branch, `mustart <- y + 0.1`); PR #68's nit (Gamma named in `_initial_mu`) done. Section 38 (38a-b REML, 38c-d discrete).

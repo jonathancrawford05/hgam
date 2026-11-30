@@ -84,6 +84,7 @@ _DEFAULT_LINK = {
     "gaussian": "identity",
     "poisson": "log",
     "quasipoisson": "log",
+    "quasibinomial": "logit",
     "binomial": "logit",
     "Gamma": "inverse",  # R's default; only link="log" resolves (resolve_family refuses the rest by name)
 }
@@ -1031,7 +1032,7 @@ def gam(
             name (:class:`~hgam.errors.HgamValidationError`).
         data: a mapping from column name to a 1-D array. String arrays and
             :class:`Factor` columns are factors; no nulls.
-        family: ``"gaussian"``, ``"poisson"``, ``"quasipoisson"``, ``"binomial"``,
+        family: ``"gaussian"``, ``"poisson"``, ``"quasipoisson"``, ``"quasibinomial"``, ``"binomial"``,
             optionally with ``link=`` (``'binomial(link="cloglog")'``).
         weights: name of a prior-weights column.
         offset: name of an offset column (alternative to ``offset(col)`` in the
@@ -1051,7 +1052,7 @@ def gam(
             covariates binned as ``discrete.mf`` bins them (``make_fixtures.R`` section 12; ``predict``
             re-bins new data as ``predict.bam`` does, section 15),
             for poisson, binomial, gaussian/identity (section 36), Gamma/log (section 37) and
-            quasipoisson (section 38); the
+            quasipoisson (section 38) and quasibinomial (section 39); the
             smoothing parameters are the iteration's end state, so they differ from ``method="REML"``'s
             by design. The pair is accepted only together; every other combination is refused by name.
         knots: ``mgcv``'s ``knots = list(x = c(...))``: knot locations per variable, used as given by

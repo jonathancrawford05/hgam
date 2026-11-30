@@ -231,7 +231,7 @@ def variance_deriv(family_name: str, mu: np.ndarray) -> np.ndarray:
 
     - ``gaussian``: ``V = 1`` is constant, so ``V' = 0``.
     - ``poisson`` / ``quasipoisson``: ``V = μ`` so ``V' = 1``.
-    - ``binomial``: ``V = μ(1-μ)`` so ``V' = 1 - 2μ``.
+    - ``binomial`` / ``quasibinomial``: ``V = μ(1-μ)`` so ``V' = 1 - 2μ``.
 
     Quasi-Poisson shares Poisson's variance *function*; the dispersion ``φ`` scales
     ``V`` by a constant and so cancels out of Appendix D's ``V'/V`` ratio, which is
@@ -242,7 +242,7 @@ def variance_deriv(family_name: str, mu: np.ndarray) -> np.ndarray:
         return np.zeros_like(mu)
     if family_name in ("poisson", "quasipoisson"):
         return np.ones_like(mu)
-    if family_name == "binomial":
+    if family_name in ("binomial", "quasibinomial"):
         return 1.0 - 2.0 * mu
     if family_name == "Gamma":
         return 2.0 * mu  # V = mu^2
@@ -308,7 +308,7 @@ def variance_second_deriv(family_name: str, mu: np.ndarray) -> np.ndarray:
     mu = np.asarray(mu, dtype=np.float64)
     if family_name in ("gaussian", "poisson", "quasipoisson"):
         return np.zeros_like(mu)
-    if family_name == "binomial":
+    if family_name in ("binomial", "quasibinomial"):
         return np.full_like(mu, -2.0)
     if family_name == "Gamma":
         return np.full_like(mu, 2.0)  # V = mu^2

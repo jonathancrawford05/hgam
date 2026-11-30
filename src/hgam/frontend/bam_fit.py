@@ -14,8 +14,8 @@ The covariates are first discretised as ``discrete.mf`` (bam.r) does
 takes it there. Without the binning the fit is mgcv's
 ``bam(discrete=FALSE)`` instead (``make_fixtures.R`` section 12 records both).
 
-Gaussian/identity, Gamma/log and quasipoisson/log estimate their scale inside the iteration
-(``bgam.fitd``'s ``scale <= 0`` branch, additive and not); the fit carries it as
+Gaussian/identity, Gamma/log, quasipoisson/log and quasibinomial/logit estimate their scale inside the
+iteration (``bgam.fitd``'s ``scale <= 0`` branch, additive and not); the fit carries it as
 :attr:`~hgam.engine.gam_model.EngineGAMFit.scale_override` (``object$sig2``).
 
 **Not ported (refused by name).** Other free-scale families, other quasi families, ``gamma != 1``, and
@@ -49,8 +49,8 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     """Fit ``model`` by the ``bgam.fitd`` performance iteration.
 
     Args:
-        model: Poisson, binomial, gaussian/identity, Gamma/log or quasipoisson/log; terms ``cr`` /
-            ``tp`` / ``ti`` / ``sz`` / ``re`` / parametric (``select`` as set on the model).
+        model: Poisson, binomial, gaussian/identity, Gamma/log, quasipoisson/log or quasibinomial/logit;
+            terms ``cr`` / ``tp`` / ``ti`` / ``sz`` / ``re`` / parametric (``select`` as set on the model).
         data: covariate arrays keyed by name, plus the weights/offset columns if named.
         y: the response.
 
@@ -61,7 +61,11 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     """
     family = resolve_family(model.family, model.link)
     gaussian_identity = family.name == "gaussian" and family.link.name == "identity"
-    free_scale = (family.name, family.link.name) in (("Gamma", "log"), ("quasipoisson", "log"))
+    free_scale = (family.name, family.link.name) in (
+        ("Gamma", "log"),
+        ("quasipoisson", "log"),
+        ("quasibinomial", "logit"),
+    )
     if not (
         gaussian_identity
         or free_scale
@@ -70,7 +74,8 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         raise HgamNotImplementedError(
             f"gam(method='fREML', discrete=True): family {model.family!r} with link {family.link.name!r} "
             "is not supported — only poisson, binomial (the fixed-scale branch of bgam.fitd) and "
-            "gaussian/identity (its additive, scale-estimated branch), Gamma/log and quasipoisson/log "
+            "gaussian/identity (its additive, scale-estimated branch), Gamma/log, quasipoisson/log and "
+            "quasibinomial/logit "
             "(its non-additive, scale-estimated branch). Other free-scale, quasi and "
             "extended families are different builds (ADR-260 amendment 2)."
         )

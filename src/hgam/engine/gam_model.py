@@ -89,6 +89,7 @@ from hgam.engine.gam_family import (
     gamma_log,
     gaussian_identity,
     poisson_log,
+    quasibinomial_logit,
     quasipoisson_log,
 )
 from hgam.engine.gam_initial_sp import initial_log10_lambda
@@ -144,6 +145,7 @@ _FAMILY_LINKS: dict[tuple[str, str], Callable[[], Family]] = {
     ("gaussian", "identity"): gaussian_identity,
     ("poisson", "log"): poisson_log,
     ("quasipoisson", "log"): quasipoisson_log,
+    ("quasibinomial", "logit"): quasibinomial_logit,
     ("binomial", "logit"): binomial_logit,
     ("binomial", "cloglog"): binomial_cloglog,
     ("Gamma", "log"): gamma_log,

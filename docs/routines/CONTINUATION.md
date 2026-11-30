@@ -438,8 +438,9 @@ envelope-theorem gradient and the Schur-complement Hessian use the Gamma profile
 closed form `Dp/(n - Mp)`). `gam_vcov` now forms Vp from the Fisher weights, as `gdi1`'s `rV` does ("using E(W)"):
 the se gate failed at 2.5% with the Newton weights, and every cloglog se moved from 2e-4..2.6e-3 to about 1e-10.
 `test_the_served_vp_is_the_iterations_own_pp`'s last assertion now says that the REML rebuild equals bam's PP
-(it said they differed). Tier 1: 37a eta 1.2e-6, se 3.8e-6, scale 1.1e-8, REML 6e-12; 37b eta 7.7e-5, se 6.9e-4,
-edf 4.6e-2 of the gate. Tests: 936 pass.
+(it said they differed). Tier 1: 37a eta 1.2e-6, se 3.8e-6, scale 1.1e-8, REML 6.3e-9; 37b eta 7.7e-5, se 6.9e-4,
+edf 4.6e-2 of the gate. `fit_engine_gam` refuses a Gamma response <= 0 by name, as `Gamma()$initialize` does
+(PR #67 review). Tests: 938 pass.
 
 ## Next slice
 

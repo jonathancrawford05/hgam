@@ -3,7 +3,7 @@
 ## 2026-11-30 (fifty-fifth slice): Gamma(link="log") in a REML gam (PLAN step 3, families)
 
 Merged PR #66 after checking all six SETTINGS conditions. Ported `Gamma()` (log link), `fix.family.ls`'s Gamma `ls` (`free_scale_ls`), and its use in the profiled REML (`profiled_scale`: score, gradient and Hessian). Vp now uses the Fisher weights, as gdi1's `rV` does. Section 37 (37a, 37b select).
-Tests: 931 → 936 (+5 in `tests/test_gamma_fit.py`; one assertion of `test_the_served_vp_is_the_iterations_own_pp` restated: the REML rebuild now equals bam's PP). `make lint` clean. Tier 1: 37a eta 1.2e-6, se 3.8e-6, sig2 1.1e-8, REML 6e-12; 37b eta 7.7e-5, se 6.9e-4, edf 4.6e-2 of the gate. Every cloglog se fell from at most 2.6e-3 to about 1e-10.
+Tests: 931 → 938 (+7 in `tests/test_gamma_fit.py`, two from the review of `6d0a527`: y <= 0 refused by name; one assertion of `test_the_served_vp_is_the_iterations_own_pp` restated: the REML rebuild now equals bam's PP). `make lint` clean. Tier 1: 37a eta 1.2e-6, se 3.8e-6, sig2 1.1e-8, REML 6.3e-9; 37b eta 7.7e-5, se 6.9e-4, edf 4.6e-2 of the gate. Every cloglog se fell from at most 2.6e-3 to about 1e-10.
 Deferred: one line (Gamma: links other than log, discrete bam, 37b's null-space sp ridge). Next: Gamma in discrete bam.
 
 ## 2026-11-29 (fifty-fourth slice): gaussian, REML gam and discrete bam (PLAN step 3, families)

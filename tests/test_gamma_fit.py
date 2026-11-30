@@ -18,7 +18,7 @@ from scipy.special import gammaln
 
 from hgam.engine.gam_family import gamma_log, gaussian_identity
 from hgam.engine.gam_reml import free_scale_ls, profiled_scale
-from hgam.errors import HgamNotImplementedError
+from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.api import gam
 
 CASES = {
@@ -123,3 +123,15 @@ def test_other_gamma_links_and_paths_are_refused_by_name() -> None:
         gam('y ~ s(x, bs="cr")', data, FAMILY, method="fREML", discrete=True)
     with pytest.raises(HgamNotImplementedError, match="fix.family.ls"):
         free_scale_ls(gaussian_identity(), data["y"], np.ones(200), 1.0)
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0])
+def test_a_non_positive_response_is_refused_by_name(bad: float) -> None:
+    """``stats::Gamma()$initialize`` stops on ``y <= 0`` ("non-positive values not allowed for the 'Gamma'
+    family"); hgam refuses the same input by name before fitting."""
+    rng = np.random.default_rng(371)
+    x = rng.uniform(0.0, 10.0, 200)
+    y = rng.gamma(4.0, np.exp(0.3 * np.sin(x)) / 4.0)
+    y[17] = bad
+    with pytest.raises(HgamValidationError, match="non-positive values not allowed for the 'Gamma' family"):
+        gam('y ~ s(x, bs="cr")', {"x": x, "y": y}, FAMILY, method="REML")

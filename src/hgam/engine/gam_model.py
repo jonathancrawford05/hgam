@@ -1029,6 +1029,12 @@ def fit_engine_gam(
     )
     offset = None if model.offset_column is None else np.asarray(data[model.offset_column], dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
+    if family.name == "Gamma" and bool(np.any(y <= 0.0)):
+        # stats::Gamma()$initialize: stop("non-positive values not allowed for the 'Gamma' family")
+        raise HgamValidationError(
+            f"fit_engine_gam: non-positive values not allowed for the 'Gamma' family "
+            f"({int(np.sum(y <= 0.0))} response value(s) <= 0)."
+        )
     if initial_sp_start:
         x0 = np.clip(
             initial_log10_lambda(y, design["x"], family, design["penalty_blocks"], weights=weights),

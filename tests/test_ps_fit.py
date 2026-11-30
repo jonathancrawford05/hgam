@@ -190,12 +190,11 @@ def _toy() -> dict[str, np.ndarray]:
 
 
 def test_ps_refusals_name_what_is_missing() -> None:
-    """Not measured, so refused by name: supplied knots and ``m=``. (``bam(discrete=True)`` is held to section
-    34d/34e by ``test_discrete_ps_meets_the_gates``; ``by=`` to section 44 by ``tests/test_ps_by.py``.)"""
+    """Not measured, so refused by name: ``m=`` and ``factor=True``. (``bam(discrete=True)`` is held to
+    section 34d/34e by ``test_discrete_ps_meets_the_gates``; ``by=`` to section 44 by ``tests/test_ps_by.py``;
+    supplied knots to section 47 by ``tests/test_ps_knots.py``.)"""
     data = _toy()
-    with pytest.raises(HgamNotImplementedError, match="knots="):
-        gam('y ~ s(x, bs="ps")', data, "gaussian", method="REML", knots={"x": [0.0, 1.0]})
     with pytest.raises(HgamNotImplementedError, match="m="):
         gam('y ~ s(x, bs="ps", m=3)', data, "gaussian", method="REML")
     with pytest.raises(HgamNotImplementedError, match="bs='ps'"):
-        TermSpec(label="s(x)", variables=("x",), basis="ps", k=(10,), knots=(("x", (0.0, 1.0)),))
+        TermSpec(label="s(x)", variables=("x",), basis="ps", k=(10,), factor=True)

@@ -1386,4 +1386,49 @@ for (f46c in list(list("numeric", f45a), list("factor", f46cb))) {
                       c(by_extra(b46c, nd31), list(knots_in = kn$x, cc_knots = b46c$smooth[[1]]$xp))))
   }
 }
+# 47. supplied knots on ps (smooth.construct.ps.smooth.spec, smooth.r): k <- knots[[term]]; two values are a range
+# (it must include the data) widened by 0.1% each side, over which nk + 2 * m[1] + 2 evenly spaced knots are laid as
+# for the data range; otherwise the vector is used as it is and must have nk + 2 * m[1] + 2 values (k + 4 at
+# m = c(2, 2)), or it stops. 47a: a range wider than the data, c(-0.5, 10.5); 47b: a full, uneven vector of k + 4 = 12
+# knots whose inner range [-0.05, 10.05] covers the data. On section 28's data, p ~ s(x, bs = "ps", k = 8) +
+# s(z, bs = "cr", k = 6). For each: smoothCon's knots, X and S (absorbed), a REML gam and a discrete bam, predict on
+# new data with se (nd28 has x outside the inner knots), the knots used.
+f47 <- "p ~ s(x, bs='ps', k=8) + s(z, bs='cr', k=6)"
+k47 <- list(range = c(-0.5, 10.5), full = c(-3.3, -2.1, -1, -0.05, 1.8, 3.9, 5.2, 7.4, 10.05, 11.2, 12.5, 13.6))
+for (tag in names(k47)) {
+  kn <- list(x = k47[[tag]])
+  sc47 <- smoothCon(s(x, bs = "ps", k = 8), d28, knots = kn, absorb.cons = TRUE)[[1]]
+  put(paste0("smoothcon_ps_k8_knots_", tag), list(x = d28$x, k = 8, knots_in = kn$x, knots = sc47$knots, X = sc47$X,
+                                                 S = sc47$S[[1]]))
+  m47 <- gam(as.formula(f47), family = binomial(link = "cloglog"), weights = n, data = d28, method = "REML",
+             knots = kn)
+  put(paste0("gam_binomial_cloglog_ps_knots_", tag, "_reml"),
+      c(gam_case(m47, d28, f47, "binomial(link='cloglog')"), by_extra(m47, nd28),
+        list(knots_in = kn$x, ps_knots = m47$smooth[[1]]$knots)))
+  b47 <- bam(as.formula(f47), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",
+             discrete = TRUE, knots = kn)
+  put(paste0("bam_discrete_binomial_cloglog_ps_knots_", tag),
+      bam_disc_case(b47, d28, f47, "binomial(link='cloglog')",
+                    c(by_extra(b47, nd28), list(knots_in = kn$x, ps_knots = b47$smooth[[1]]$knots))))
+}
+# 47c: the same knots on a ps smooth with by= (on section 31's data): smoothCon handles by after the constructor, so
+# the knots are the constructor's. Numeric by (44a's formula, k = 8) and factor by (44b's with k = 8, so the full
+# vector fits), each with the range and the full vector, as a REML gam and a discrete bam. The knots used (of the
+# first ps smooth) are recorded.
+f47cb <- "p ~ g + s(x, bs='ps', by=g, k=8)"
+for (f47c in list(list("numeric", f44a), list("factor", f47cb))) {
+  for (tag in names(k47)) {
+    kn <- list(x = k47[[tag]])
+    m47c <- gam(as.formula(f47c[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "REML",
+                knots = kn)
+    put(paste0("gam_binomial_cloglog_ps_by_", f47c[[1]], "_knots_", tag, "_reml"),
+        c(gam_case(m47c, d31, f47c[[2]], "binomial(link='cloglog')"), by_extra(m47c, nd31),
+          list(knots_in = kn$x, ps_knots = m47c$smooth[[1]]$knots)))
+    b47c <- bam(as.formula(f47c[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31,
+                method = "fREML", discrete = TRUE, knots = kn)
+    put(paste0("bam_discrete_binomial_cloglog_ps_by_", f47c[[1]], "_knots_", tag),
+        bam_disc_case(b47c, d31, f47c[[2]], "binomial(link='cloglog')",
+                      c(by_extra(b47c, nd31), list(knots_in = kn$x, ps_knots = b47c$smooth[[1]]$knots))))
+  }
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

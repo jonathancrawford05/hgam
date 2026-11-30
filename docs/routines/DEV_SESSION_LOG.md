@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-sixth slice): supplied knots on ps, REML gam and discrete bam (PLAN step 3)
+
+Ported `smooth.construct.ps.smooth.spec`'s knot branch as `ps_knots` (a two-value range, which must include the data, spaced over as the data range is; or k + 4 values as given; with mgcv's "no information" warning); `ps_basis` / `ps_term_basis` / `api` carry it, and `TermSpec` and `api` no longer refuse knots on ps. Section 47 (47a range, 47b uneven full vector, 47c both with numeric and factor `by`; smoothCon basis, REML gam and discrete bam).
+Tests: 1023 → 1039 (+16 in `tests/test_ps_knots.py`; the knots assertions in `test_ps_refusals_name_what_is_missing` replaced by `test_ps_knots_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): knots/X/S 1.7e-15, knots used 1.0e-16, eta 2.5e-9, se 6.2e-10, edf 2.9e-6 of the gate, predict 4.1e-9 / se 9.8e-10.
+Deferred: nothing new (DEFERRED's ps line no longer lists supplied knots). Next: supplied knots on tp.
+
 ## 2026-11-30 (sixty-fifth slice): supplied knots on cc, REML gam and discrete bam (PLAN step 3)
 
 Merged PR #76 after checking all six SETTINGS conditions (branch delete refused by the proxy). Ported `smooth.construct.cc.smooth.spec`'s knot branch as `cc_knots` (a two-value range placed with the data, or k values as given); `cc_basis` / `cc_term_basis` / `api` carry it, and `TermSpec` and `api` no longer refuse knots on cc. Section 46 (46a range, 46b full vector, 46c both with numeric and factor `by`; smoothCon basis, REML gam and discrete bam; 46c added on the PR #77 review).

@@ -194,14 +194,15 @@ def _toy() -> dict[str, np.ndarray]:
 
 
 def test_cc_refusals_name_what_is_missing() -> None:
-    """Not measured, so refused by name: ``by=``, supplied knots and k below 4. (``bam(discrete=True)`` is
-    held to section 35d/35e by ``test_discrete_cc_meets_the_gates``.)"""
+    """Not measured, so refused by name: supplied knots and k below 4. (``bam(discrete=True)`` is held to
+    section 35d/35e by ``test_discrete_cc_meets_the_gates``; ``by=`` to section 45 by
+    ``tests/test_cc_by.py``.)"""
     data = _toy()
-    with pytest.raises(HgamNotImplementedError, match="cyclic cubic"):
-        gam('y ~ s(x, bs="cc", by=z)', data, "gaussian", method="REML")
     with pytest.raises(HgamNotImplementedError, match="knots="):
         gam('y ~ s(x, bs="cc")', data, "gaussian", method="REML", knots={"x": [0.0, 1.0]})
+    with pytest.raises(HgamNotImplementedError, match="knots="):
+        gam('y ~ s(x, bs="cc", by=z)', data, "gaussian", method="REML", knots={"x": [0.0, 1.0]})
     with pytest.raises(HgamNotImplementedError, match="bs='cc'"):
-        TermSpec(label="s(x):z", variables=("x",), basis="cc", k=(10,), by="z")
+        TermSpec(label="s(x)", variables=("x",), basis="cc", k=(10,), knots=(("x", (0.0, 1.0)),))
     with pytest.raises(HgamValidationError, match="k >= 4"):
         gam('y ~ s(x, bs="cc", k=3)', data, "gaussian", method="REML")

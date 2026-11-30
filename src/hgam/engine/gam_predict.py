@@ -128,7 +128,8 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
         # As build_python_cc_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
         _, _, knots, _, z = cc_term_basis(x, term)
-        return TermState(term=term, knots=(knots,), constraint=(z,))
+        # A numeric by drops the constraint (smoothCon), as for cr, tp and ps.
+        return TermState(term=term, knots=(knots,), constraint=() if term.by is not None else (z,))
     if term.basis == "ps":
         # As build_python_ps_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
@@ -219,8 +220,18 @@ def predict_term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.
     if term.basis == "cc":
         # Predict.matrix.cyclic.smooth: BD is a function of the knots alone (getBD, solve), so it is rebuilt.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)
+        # Then smoothCon's by handling, as for ps.
         bd = cc_bd(state.knots[0])[2]
-        return np.asarray(cc_predict_design(x, state.knots[0], bd) @ state.constraint[0], dtype=np.float64)
+        design = cc_predict_design(x, state.knots[0], bd)
+        if term.by is not None:
+            return by_scale_design(design, np.asarray(_column(data, term.by, term)))
+        design = design @ state.constraint[0]
+        if term.by_factor is not None:
+            assert term.n_levels is not None and term.by_level is not None
+            return by_factor_mask_design(
+                design, _codes(data, term.by_factor, term.n_levels, term), term.by_level
+            )
+        return np.asarray(design, dtype=np.float64)
     if term.basis == "ps":
         # Predict.matrix.pspline.smooth, then smoothCon's by handling as for tp.
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)

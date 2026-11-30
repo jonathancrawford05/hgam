@@ -359,11 +359,9 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     by = None
     if "by" in keyword:
         by = _identifier(keyword["by"], "by", text)
-    if basis == "cc" and by is not None:
-        raise _refuse(f"by= on a cyclic cubic smooth {text}", f"not verified ({_COVERAGE} §2.1)")
     if basis == "cc":
         k_cc = _int_k(keyword["k"], text) if "k" in keyword else _CC_DEFAULT_K
-        return SmoothCall(variable=variable, basis="cc", k=k_cc)
+        return SmoothCall(variable=variable, basis="cc", k=k_cc, by=by)
     if basis == "ps":
         # smooth.construct.ps.smooth.spec: bs.dim defaults to max(10, m[1] + 1), 10 at m = c(2, 2).
         k_ps = _int_k(keyword["k"], text) if "k" in keyword else _PS_DEFAULT_K

@@ -1,8 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-third slice: `by=` on ps (section 44). The sixty-second,
-`by=` on cs (section 43), merged as PR #74. Read `docs/PRIORITIES.md` before choosing work.
-
+Last updated: 2026-11-30, by the development run's sixty-fourth slice: `by=` on cc (section 45). The sixty-third,
+`by=` on ps (section 44), merged as PR #75. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -500,12 +499,23 @@ bs="cr", k=6)`, 44b `p ~ g + s(x, bs="ps", by=g, k=6)`, REML gam and discrete ba
 fixtures, tier 1 mgcv 1.9.1): eta 1.0e-11, se 4.5e-11, edf 4.9e-5 of the gate, predict 1.5e-11 / se 5.9e-11. The
 `by=` assertions of `test_ps_refusals_name_what_is_missing` are replaced by `test_ps_by_meets_the_gates`. Tests: 999.
 
+`by=` on cc (2026-11-30, sixty-fourth slice; section 45, `tests/test_cc_by.py`): the parser and `TermSpec` no longer
+refuse `by=` / `by_factor` on cc (smoothCon, smooth.r, 1.9-4: the numeric-by constraint drop is basis-free);
+`build_python_cc_term(x, term, by=, group=)` gains ps's by handling, and `fit_term_state` / `predict_term_design`
+follow (`Predict.matrix.cyclic.smooth`, then the by). The select guard counts cc smooths too. 45a `p ~ s(x, bs="cc",
+by=z2, k=8) + s(z, bs="cr", k=6)`, 45b `p ~ g + s(x, bs="cc", by=g, k=6)`, REML gam and discrete bam, with and without
+select (8 fixtures, tier 1 mgcv 1.9.1): eta 6.3e-9, se 7.9e-12, edf 1.6e-4 of the gate, predict 4.7e-9 / se 7.7e-12.
+The `by=` assertions of `test_cc_refusals_name_what_is_missing` are replaced by `test_cc_by_meets_the_gates`. `by=` is
+now ported on every basis in scope (cr, cs, tp, ts, ps, cc). Tests: 1008.
+
 ## Next slice
 
-- `by=` on cc (same shape as sections 42-44, `tests/test_ps_by.py`): the parser and `TermSpec` refuse `by=` on cc;
-  `build_python_cc_term(x, term)` takes no `by` / `group`. Port as ps was (section 44): `cc_term_basis` already
-  returns the unconstrained design and Z; check what `smoothCon` does with a cyclic smooth's constraint under a
-  numeric by in mgcv 1.9-4 before porting. Section 45 on section 31's data.
+- Supplied knots on cc (SCOPE: user-supplied `knots`): `smooth.construct.cc.smooth.spec` (smooth.r, 1.9-4) takes
+  `k <- knots[[term]]`; a two-value range becomes `place.knots(c(k, x), nk)`, a full vector of length k is used as is,
+  any other length is an error. Today `api` refuses `knots=` on cc (`refuse_knots`) and `TermSpec` refuses `knots` on
+  cc. Port both branches into `cc_basis` / `cc_term_basis` (in discrete bam the knots are placed over `mf0`'s column
+  as now, with the range prepended), and lift the refusals. Section 46 on section 35's data (d28): 46a a two-value
+  range wider than the data, 46b a full knot vector; REML gam and discrete bam. After that: supplied knots on ps.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;

@@ -248,15 +248,15 @@ class TermSpec:
                 )
         elif self.basis == "cc":
             # smooth.construct.cc.smooth.spec: one covariate, one k, knots by place.knots (supplied knots are
-            # not ported), no by.
+            # not ported); smoothCon expands a numeric or factor by as for ps.
             if len(self.variables) != 1 or len(self.k) != 1:
                 raise HgamValidationError(
                     f"TermSpec {self.label!r} is basis='cc' with variables {self.variables!r} and "
                     f"k={self.k!r}; only a single-covariate cyclic cubic spline with one k is built."
                 )
-            if self.knots is not None or self.factor or self.by is not None:
+            if self.knots is not None or self.factor:
                 raise HgamNotImplementedError(
-                    f"TermSpec {self.label!r}: supplied knots, factor=True or by= on a cyclic cubic spline "
+                    f"TermSpec {self.label!r}: supplied knots or factor=True on a cyclic cubic spline "
                     "(bs='cc') is not ported."
                 )
         elif self.basis in ("ti", "te", "t2") and len(self.variables) < 2:
@@ -409,11 +409,11 @@ class TermSpec:
                 f"by_level={self.by_level!r} — a factor-by term needs both or neither."
             )
         if self.by_factor is not None:
-            if self.basis not in ("cr", "tp", "ps"):
+            if self.basis not in ("cr", "tp", "ps", "cc"):
                 raise HgamValidationError(
                     f"TermSpec {self.label!r} sets by_factor={self.by_factor!r} with "
                     f"basis={self.basis!r} — a factor-by smooth is only built for "
-                    f"basis='cr', 'tp' or 'ps'."
+                    f"basis='cr', 'tp', 'ps' or 'cc'."
                 )
             if self.by is not None:
                 raise HgamValidationError(
@@ -443,13 +443,13 @@ class TermSpec:
                 )
         if (
             self.basis not in ("sz", "fs", "re")
-            and not (self.basis in ("cr", "tp", "ps") and self.by_factor is not None)
+            and not (self.basis in ("cr", "tp", "ps", "cc") and self.by_factor is not None)
             and self.n_levels is not None
         ):
             raise HgamValidationError(
                 f"TermSpec {self.label!r} has basis={self.basis!r} but sets "
                 f"n_levels={self.n_levels!r} — only a basis='sz'/'re' term, or a "
-                f"basis='cr' factor-by term, has a factor-level count (or a basis='tp' or 'ps' one)."
+                f"basis='cr' factor-by term, has a factor-level count (or a basis='tp', 'ps' or 'cc' one)."
             )
         if self.basis != "fs" and self.margin_order is not None:
             raise HgamValidationError(
@@ -555,8 +555,8 @@ def factor_by_terms(
         level_labels: One label per level for the generated terms' own suffix, or
             ``None`` to use the level's own index as a string (``"0"``, ``"1"``,
             ...). Must have length ``n_levels`` when supplied.
-        basis: ``"cr"`` (default), ``"tp"`` or ``"ps"``; ``smoothCon`` (smooth.r) expands a factor ``by``
-            the same way for every basis.
+        basis: ``"cr"`` (default), ``"tp"``, ``"ps"`` or ``"cc"``; ``smoothCon`` (smooth.r) expands a factor
+            ``by`` the same way for every basis.
         shrink: :attr:`TermSpec.shrink` for every level: ``TS_SHRINK`` on a ``"tp"`` basis is mgcv's
             ``bs="ts"`` (``smooth.construct.ts.smooth.spec``), whose factor ``by`` ``smoothCon`` expands as
             tp's; ``CS_SHRINK`` on a ``"cr"`` basis is ``bs="cs"`` (``smooth.construct.cs.smooth.spec``),

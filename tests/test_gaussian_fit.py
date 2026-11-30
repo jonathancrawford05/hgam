@@ -17,7 +17,6 @@ scale-free factor."""
 import numpy as np
 import pytest
 
-from hgam.errors import HgamNotImplementedError
 from hgam.frontend.api import gam
 
 CASES = {
@@ -94,13 +93,3 @@ def test_discrete_gaussian_vcov_and_scale(name: str, load_fixture, margin) -> No
     assert vp_rel < 1e-2
     assert ve_rel < 1e-2
     assert summary_scale_rel < 1e-2
-
-
-def test_discrete_bam_refuses_other_free_scale_families() -> None:
-    """Only gaussian with the identity link has its scale-estimated branch ported in discrete bam;
-    quasipoisson (free scale, not additive) stays refused by name."""
-    rng = np.random.default_rng(36)
-    x = rng.uniform(0.0, 10.0, 300)
-    data = {"x": x, "y": np.exp(0.2 * np.sin(x)) + rng.uniform(0.0, 0.1, 300)}
-    with pytest.raises(HgamNotImplementedError, match="gaussian/identity"):
-        gam('y ~ s(x, bs="cr")', data, "quasipoisson", method="fREML", discrete=True)

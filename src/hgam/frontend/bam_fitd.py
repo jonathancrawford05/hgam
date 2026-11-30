@@ -46,8 +46,9 @@ vector and stepped by ``Sl.fitChol`` with the rest; mgcv 1.9-4, ``make_fixtures.
 36); Gamma/log with its scale estimated (the same branch with ``additive = FALSE``: the beta
 step control is kept and ``X'WX``, ``X'Wz`` and ``qrx$y.norm2`` are re-formed at every
 iteration, so ``Sl.fitChol``'s ``rss.bSb`` is the weighted working-response norm less
-``beta'f``; mgcv 1.9-4, section 37); ``gamma = 1``; no ``rho`` (AR1), no linear map ``L`` on
-``sp``. Other free-scale families, quasi and extended families are different builds.
+``beta'f``; mgcv 1.9-4, section 37), and quasipoisson/log on the same branch (``mustart <- y +
+0.1`` as for poisson; section 38); ``gamma = 1``; no ``rho`` (AR1), no linear map ``L`` on
+``sp``. Other free-scale families, other quasi families and extended families are different builds.
 """
 
 from dataclasses import dataclass, field
@@ -188,20 +189,24 @@ def _additive(family: Family) -> bool:
     return family.name == "gaussian" and family.link.name == "identity"
 
 
+_FREE_SCALE_PORTED = (("gaussian", "identity"), ("Gamma", "log"), ("quasipoisson", "log"))
+"""The free-scale (family, link) pairs whose ``scale <= 0`` branch of ``bgam.fitd`` is ported:
+gaussian/identity (additive), Gamma/log and quasipoisson/log (not additive)."""
+
+
 def _free_scale_ported(family: Family) -> bool:
-    """The free-scale families whose ``scale <= 0`` branch of ``bgam.fitd`` is ported:
-    gaussian/identity (additive) and Gamma/log (not additive)."""
-    return _additive(family) or (family.name == "Gamma" and family.link.name == "log")
+    """Whether ``family`` is one of :data:`_FREE_SCALE_PORTED`."""
+    return (family.name, family.link.name) in _FREE_SCALE_PORTED
 
 
 def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
-    if family.name == "poisson":
-        return np.asarray(y + 0.1, dtype=np.float64)
+    if family.name in ("poisson", "quasipoisson"):
+        return np.asarray(y + 0.1, dtype=np.float64)  # poisson()/quasipoisson()$initialize
     if family.name == "binomial":
         return np.asarray((weights * y + 0.5) / (weights + 1.0), dtype=np.float64)
     if _additive(family):
         return y.copy()  # gaussian()$initialize: mustart <- y
-    if _free_scale_ported(family):
+    if family.name == "Gamma":
         # stats::Gamma()$initialize: stop on y <= 0, then mustart <- y
         if np.any(y <= 0.0):
             raise HgamValidationError(
@@ -211,8 +216,8 @@ def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarra
         return y.copy()
     raise HgamNotImplementedError(
         f"bam_fitd: family {family.name!r} is not in the supported subset (poisson, binomial, "
-        "gaussian/identity, Gamma/log); quasi and extended families are different builds "
-        "(ADR-260 amendment 2)."
+        "gaussian/identity, Gamma/log, quasipoisson/log); other quasi and extended families are "
+        "different builds (ADR-260 amendment 2)."
     )
 
 
@@ -392,8 +397,8 @@ def bam_fitd(
             term's columns (:class:`~hgam.engine.gam_model.ModelDesign` layout).
         y: response (counts for Poisson; proportion for binomial with ``prior_weights``
             the trial counts).
-        family: Poisson or binomial (fixed scale), or gaussian/identity or Gamma/log (scale
-            estimated).
+        family: Poisson or binomial (fixed scale), or gaussian/identity, Gamma/log or
+            quasipoisson/log (scale estimated).
         offset: linear-predictor offset (default zero).
         prior_weights: prior weights (default one).
         maxit, epsilon: ``gam.control()`` defaults; exposed only so the iteration trace
@@ -414,7 +419,8 @@ def bam_fitd(
     if not family.dispersion_fixed and not _free_scale_ported(family):
         raise HgamNotImplementedError(
             f"bam_fitd: family {family.name!r} (link {family.link.name!r}) estimates its scale; the "
-            "scale <= 0 branch is ported only for gaussian/identity and Gamma/log (ADR-260 amendment 2)."
+            "scale <= 0 branch is ported only for gaussian/identity, Gamma/log and quasipoisson/log "
+            "(ADR-260 amendment 2)."
         )
     if len(penalty_blocks) == 0:
         raise HgamValidationError("bam_fitd: no penalty blocks — nothing for bam to select.")

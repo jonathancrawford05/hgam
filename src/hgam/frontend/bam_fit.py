@@ -14,12 +14,12 @@ The covariates are first discretised as ``discrete.mf`` (bam.r) does
 takes it there. Without the binning the fit is mgcv's
 ``bam(discrete=FALSE)`` instead (``make_fixtures.R`` section 12 records both).
 
-Gaussian/identity and Gamma/log estimate their scale inside the iteration (``bgam.fitd``'s ``scale <= 0``
-branch, additive and not);
-the fit carries it as :attr:`~hgam.engine.gam_model.EngineGAMFit.scale_override` (``object$sig2``).
+Gaussian/identity, Gamma/log and quasipoisson/log estimate their scale inside the iteration
+(``bgam.fitd``'s ``scale <= 0`` branch, additive and not); the fit carries it as
+:attr:`~hgam.engine.gam_model.EngineGAMFit.scale_override` (``object$sig2``).
 
-**Not ported (refused by name).** Other free-scale families, quasi families, ``gamma != 1``, and anything
-needing the exact-REML Hessian (``vcov(unconditional=True)``); ``summary()`` reports no REML score.
+**Not ported (refused by name).** Other free-scale families, other quasi families, ``gamma != 1``, and
+anything needing the exact-REML Hessian (``vcov(unconditional=True)``); ``summary()`` reports no REML score.
 """
 
 from collections.abc import Mapping
@@ -49,8 +49,8 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     """Fit ``model`` by the ``bgam.fitd`` performance iteration.
 
     Args:
-        model: Poisson, binomial, gaussian/identity or Gamma/log; terms ``cr`` / ``tp`` / ``ti`` /
-            ``sz`` / ``re`` / parametric (``select`` as set on the model).
+        model: Poisson, binomial, gaussian/identity, Gamma/log or quasipoisson/log; terms ``cr`` /
+            ``tp`` / ``ti`` / ``sz`` / ``re`` / parametric (``select`` as set on the model).
         data: covariate arrays keyed by name, plus the weights/offset columns if named.
         y: the response.
 
@@ -61,15 +61,17 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     """
     family = resolve_family(model.family, model.link)
     gaussian_identity = family.name == "gaussian" and family.link.name == "identity"
-    gamma_log = family.name == "Gamma" and family.link.name == "log"
+    free_scale = (family.name, family.link.name) in (("Gamma", "log"), ("quasipoisson", "log"))
     if not (
-        gaussian_identity or gamma_log or (family.dispersion_fixed and family.name in ("poisson", "binomial"))
+        gaussian_identity
+        or free_scale
+        or (family.dispersion_fixed and family.name in ("poisson", "binomial"))
     ):
         raise HgamNotImplementedError(
             f"gam(method='fREML', discrete=True): family {model.family!r} with link {family.link.name!r} "
             "is not supported — only poisson, binomial (the fixed-scale branch of bgam.fitd) and "
-            "gaussian/identity (its additive, scale-estimated branch) and Gamma/log (its non-additive, "
-            "scale-estimated branch). Other free-scale, quasi and "
+            "gaussian/identity (its additive, scale-estimated branch), Gamma/log and quasipoisson/log "
+            "(its non-additive, scale-estimated branch). Other free-scale, quasi and "
             "extended families are different builds (ADR-260 amendment 2)."
         )
     # discrete.mf (bam.r): every numeric covariate is binned before the design is built, so the

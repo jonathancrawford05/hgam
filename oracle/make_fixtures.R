@@ -1276,4 +1276,29 @@ for (f42 in list(list("a", f42a), list("b", f42b))) {
         bam_disc_case(b42, d31, f42[[2]], "binomial(link='cloglog')", by_extra(b42, nd31, sel)))
   }
 }
+# 43. by= on cs. smooth.construct.cs.smooth.spec is the cr constructor with attr(object, "shrink") (section 33), and
+# smoothCon (smooth.r) handles by for it exactly as for cr: a numeric by drops the sum-to-zero constraint and multiplies
+# each row; a factor by keeps the constraint on the whole X and makes one copy per level. On section 31's data (a
+# curved truth in x). 43a: p ~ s(x, bs = "cs", by = z2, k = 8) + s(z, bs = "cr", k = 6); 43b: p ~ g + s(x, bs = "cs",
+# by = g, k = 6); each as a REML gam and a discrete bam, with and without select = TRUE, predict on new data with se.
+# The REML gams also record the same fit with the null pair's order swapped (section 33's csswap), so the test can
+# report how far the order moves mgcv's own fit (docs/DEFERRED.md's cs line).
+f43a <- "p ~ s(x, bs='cs', by=z2, k=8) + s(z, bs='cr', k=6)"
+f43b <- "p ~ g + s(x, bs='cs', by=g, k=6)"
+for (f43 in list(list("a", f43a), list("b", f43b))) {
+  tag <- if (f43[[1]] == "a") "cs_by_numeric" else "cs_by_factor"
+  for (sel in c(FALSE, TRUE)) {
+    m43 <- gam(as.formula(f43[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "REML",
+               select = sel)
+    m43s <- gam(as.formula(sub("'cs'", "'csswap'", f43[[2]])), family = binomial(link = "cloglog"), weights = n,
+                data = d31, method = "REML", select = sel)
+    put(paste0("gam_binomial_cloglog_", tag, if (sel) "_select" else "", "_reml"),
+        c(gam_case(m43, d31, f43[[2]], "binomial(link='cloglog')"), by_extra(m43, nd31, sel),
+          list(eta_swapped = as.numeric(m43s$linear.predictors))))
+    b43 <- bam(as.formula(f43[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "fREML",
+               discrete = TRUE, select = sel)
+    put(paste0("bam_discrete_binomial_cloglog_", tag, if (sel) "_select" else ""),
+        bam_disc_case(b43, d31, f43[[2]], "binomial(link='cloglog')", by_extra(b43, nd31, sel)))
+  }
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

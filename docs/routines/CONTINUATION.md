@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-first slice: `by=` on ts (section 42). The sixtieth,
-Gamma(link="identity") (section 41), merged as PR #72. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-second slice: `by=` on cs (section 43). The sixty-first,
+`by=` on ts (section 42), merged as PR #73. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -482,16 +482,24 @@ and discrete bam, with and without select (8 fixtures): eta 7.0e-11, se 1.4e-10,
 7.4e-11 / se 1.2e-10, structure, rank, names and sp count exact (select adds no penalty to a ts by smooth).
 `test_by_on_ts_is_refused` is retired (SETTINGS condition 5), replaced by `test_ts_by_meets_the_gates`. Tests: 977 pass.
 
+`by=` on cs (2026-11-30, sixty-second slice; section 43, `tests/test_cs_by.py`): the parser and `TermSpec` no longer
+refuse `by=` / `by_factor` with `shrink` on cr; `api` builds a cs by smooth on cr's by branches with
+`shrink=CS_SHRINK`, and `build_python_cr_by_factor_term` now passes `term.shrink` to `cr_basis`. Measured first: mgcv
+refitted with the null pair swapped (section 33's `csswap`) moves its own eta by at most 5.4e-4 on section 31's
+curved truth (gate 1e-3), so either LAPACK order is inside the gate. 43a `p ~ s(x, bs="cs", by=z2, k=8) + s(z,
+bs="cr", k=6)`, 43b `p ~ g + s(x, bs="cs", by=g, k=6)`, REML gam and discrete bam, with and without select (8
+fixtures, tier 1 mgcv 1.9.1): eta 1.1e-11, se 1.2e-11, edf 3.4e-7 of the gate, predict 1.2e-11 / se 1.2e-11.
+`test_by_on_cs_is_refused` is retired (SETTINGS condition 5), replaced by `test_cs_by_meets_the_gates`. Tests: 990 pass.
+
 ## Next slice
 
-- `by=` on cs (same shape as section 42, `tests/test_ts_by.py`): `TermSpec.__post_init__` refuses `by` / `by_factor`
-  with `shrink` on cr, and the parser refuses `by=` on cs. cs's shrunk penalty depends on its null pair's order
-  (DEFERRED's cs line; Jonathan's PR #61 Q1 option (a)), so measure first whether a cs by fit can meet its gates in
-  either order, as section 33 did, before lifting the refusal. `cr_basis(..., shrink=)` and the cr by builders must
-  carry `term.shrink`. Section 43 on section 31's data.
+- `by=` on ps (same shape as sections 42-43, `tests/test_cs_by.py`): the parser refuses `by=` on ps, and
+  `build_python_ps_term(x, term)` takes no `by` / `group`. Port smoothCon's by handling for ps (numeric by: drop the
+  constraint, multiply rows; factor by: constrained copy per level), extend `api`'s by branches to `basis="ps"`, and
+  check `gam_predict`'s ps path (linear extrapolation) with a by. Section 44 on section 31's data, k=8 / k=6 as in
+  43. If the engine side passes about 600 lines, do numeric by first.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that: `by=` on ps.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

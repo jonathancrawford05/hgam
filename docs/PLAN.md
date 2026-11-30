@@ -54,7 +54,8 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    binomial's `mustart`. Gamma(inverse), R's default link (section 40, 2026-11-30): both paths; the REML P-IRLS
    starts from `mustart` for that link. Gamma(identity) (section 41, 2026-11-30): both paths, the same start; all of
    R's Gamma links are ported. Numeric and factor `by=` on ts (section 42, 2026-11-30): both paths, no engine
-   change. Next: `by=` on cs, then ps.
+   change. On cs (section 43, 2026-11-30): both paths; the null pair's order moves mgcv's own eta by 5.4e-4 there.
+   Next: `by=` on ps.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

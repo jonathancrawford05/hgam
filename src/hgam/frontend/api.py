@@ -849,8 +849,9 @@ def _build_model(
             if call.basis in ("tp", "ts"):
                 refuse_knots(call.variable, call.text)
             # the by= branches below build a ts smooth as tp with smooth.construct.ts.smooth.spec's shrink
-            by_basis = "tp" if call.basis == "ts" else call.basis
-            by_shrink = TS_SHRINK if call.basis == "ts" else None
+            # and a cs smooth as cr with smooth.construct.cs.smooth.spec's
+            by_basis = {"ts": "tp", "cs": "cr"}.get(call.basis, call.basis)
+            by_shrink = {"ts": TS_SHRINK, "cs": CS_SHRINK}.get(call.basis)
             if call.basis == "ts" and call.by is None:
                 # smooth.construct.ts.smooth.spec (smooth.r): the tp constructor with attr(object, "shrink").
                 # A ts smooth with by= takes the by branches below, as tp with shrink=TS_SHRINK.
@@ -870,9 +871,9 @@ def _build_model(
                 refuse_knots(call.variable, call.text)
                 smooth.append(TermSpec(label=call.text, variables=(call.variable,), basis="ps", k=(call.k,)))
                 smooth_meta.append((call.text, call.k))
-            elif call.basis == "cs":
+            elif call.basis == "cs" and call.by is None:
                 # smooth.construct.cs.smooth.spec (smooth.r): the cr constructor with attr(object, "shrink").
-                # The parser refuses by= on cs.
+                # A cs smooth with by= takes the by branches below, as cr with shrink=CS_SHRINK.
                 smooth.append(
                     TermSpec(
                         label=call.text,
@@ -899,7 +900,7 @@ def _build_model(
                 )
                 smooth_meta.append((call.text, call.k))
             elif _is_factor(_column(df, call.by)):
-                # smoothCon (smooth.r) expands by= alike for every basis; ts is tp with its shrunk penalty.
+                # smoothCon (smooth.r) expands by= alike for every basis; ts is tp and cs is cr, shrunk.
                 levels = need_factor(call.by).levels
                 for spec in factor_by_terms(
                     base_label=call.text,

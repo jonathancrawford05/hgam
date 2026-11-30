@@ -513,9 +513,11 @@ in `hgam.engine.gam_basis_cc` ports `smooth.construct.cc.smooth.spec`'s knot bra
 values: `place.knots(c(k, x), nk)`; else used as given, a length other than k stops). `cc_basis(knots=)` and
 `cc_term_basis` take `term.knots` (in discrete bam the range is placed with `mf0`'s values); `api`'s `cc_knots` feeds
 every cc smooth, by or not; `TermSpec` no longer refuses knots on cc. 46a range `c(-0.5, 10.5)`, 46b eight knots, on
-`p ~ s(x, bs="cc", k=8) + s(z, bs="cr", k=6)` (section 28's data), REML gam and discrete bam (tier 1 mgcv 1.9.1):
-knots, X, S 3.9e-15; eta 2.2e-8, se 4.2e-13, edf 7.6e-8 of the gate, predict 1.8e-8 / se 2.4e-13. The knots
-assertions of `test_cc_refusals_name_what_is_missing` are replaced by `test_cc_knots_meets_the_gates`. Tests: 1015.
+`p ~ s(x, bs="cc", k=8) + s(z, bs="cr", k=6)` (section 28's data); 46c the same knots with a numeric and a factor
+`by` (section 31's data, k = 8); REML gam and discrete bam (tier 1 mgcv 1.9.1): knots, X, S 3.9e-15, each fit's knots
+vs mgcv's `xp` 3.4e-16; eta 2.2e-8, se 2.3e-11, edf 5.4e-7 of the gate, predict 1.8e-8 / se 1.9e-11. The knots
+assertions of `test_cc_refusals_name_what_is_missing` are replaced by `test_cc_knots_meets_the_gates` (46c added on
+the PR #77 review). Tests: 1023.
 
 ## Next slice
 

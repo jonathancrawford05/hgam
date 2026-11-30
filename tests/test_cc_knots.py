@@ -5,10 +5,12 @@ mgcv counterpart: the knot branch of ``smooth.construct.cc.smooth.spec`` (smooth
 ``k <- knots[[object$term]]``; two values are a range, placed with the data by ``place.knots(c(k, x), nk)``;
 otherwise the vector is used as it is, and a length other than ``nk`` stops. In ``bam(discrete = TRUE)``
 ``gam.setup`` builds the smooth on ``discrete.mf``'s ``mf0``, so the range is placed with its (binned) values.
-hgam: :func:`hgam.engine.gam_basis_cc.cc_knots`, through ``cc_basis(knots=)`` and ``cc_term_basis``.
+``smoothCon`` handles ``by=`` after the constructor, so a cc smooth with a numeric or factor ``by`` takes the same
+knots (46c). hgam: :func:`hgam.engine.gam_basis_cc.cc_knots`, through ``cc_basis(knots=)`` and ``cc_term_basis``.
 
 Gates (``docs/PRIORITIES.md``): knots, X and S 1e-8 relative (deterministic pieces); structure exact; eta 1e-3
-absolute; se of eta 1% relative; per-term edf 0.05 absolute or 1%, whichever is larger; the same on new data.
+absolute; se of eta 1% relative; per-term edf 0.05 absolute or 1%, whichever is larger; the same on new data. The
+knots each fit used are a deterministic piece (1e-8 against mgcv's ``xp``).
 """
 
 import numpy as np
@@ -29,10 +31,23 @@ CASES = {
     "gam_binomial_cloglog_cc_knots_full_reml": {"method": "REML"},
     "bam_discrete_binomial_cloglog_cc_knots_full": {"method": "fREML", "discrete": True},
 }
+# 46c: the same knots with by= (section 31's data): p ~ s(x, bs="cc", by=z2, k=8) + s(z, bs="cr", k=6) and
+# p ~ g + s(x, bs="cc", by=g, k=8)
+for _by in ("numeric", "factor"):
+    for _tag in ("range", "full"):
+        CASES[f"gam_binomial_cloglog_cc_by_{_by}_knots_{_tag}_reml"] = {"method": "REML"}
+        CASES[f"bam_discrete_binomial_cloglog_cc_by_{_by}_knots_{_tag}"] = {
+            "method": "fREML",
+            "discrete": True,
+        }
 
 
 def _columns(rows: list[dict]) -> dict[str, np.ndarray]:
-    return {name: np.asarray([r[name] for r in rows], dtype=np.float64) for name in rows[0]}
+    out: dict[str, np.ndarray] = {}
+    for name in rows[0]:
+        values = [r[name] for r in rows]
+        out[name] = np.asarray(values) if isinstance(values[0], str) else np.asarray(values, dtype=np.float64)
+    return out
 
 
 def _rel(a: np.ndarray, b: np.ndarray) -> float:
@@ -72,6 +87,8 @@ def test_cc_knots_meets_the_gates(name: str, load_fixture, margin) -> None:
     assert not fit.pivoted_columns
     assert list(fit.coefficient_names) == fx["coef_names"]
     assert len(fit.lambda_) == len(fx["sp"])
+    cc_state = next(st for st in fit.term_states if st.term.basis == "cc")
+    knots_err = _rel(np.asarray(cc_state.knots[0]), np.asarray(fx["cc_knots"], dtype=np.float64))
 
     eta, se = fit.predict(data, se_fit=True)
     eta_err = float(np.max(np.abs(eta - np.asarray(fx["eta"]))))
@@ -83,11 +100,13 @@ def test_cc_knots_meets_the_gates(name: str, load_fixture, margin) -> None:
     eta_new_err = float(np.max(np.abs(eta_new - np.asarray(fx["fit_new"]))))
     se_new_err = float(np.max(np.abs(se_new / np.asarray(fx["se_new"]) - 1.0)))
 
+    margin("cc knots", "knots used, rel", knots_err, "1e-8 relative", name)
     margin("cc knots", "eta, max abs", eta_err, "1e-3 abs", name)
     margin("cc knots", "se, max rel", se_err, "1e-2 rel", name)
     margin("cc knots", "edf, fraction of gate", edf_ratio, "0.05 abs or 1%", name)
     margin("cc knots predict", "eta, max abs", eta_new_err, "1e-3 abs", name)
     margin("cc knots predict", "se, max rel", se_new_err, "1e-2 rel", name)
+    assert knots_err < DETERMINISTIC_RTOL
     assert eta_err < 1e-3
     assert se_err < 1e-2
     assert edf_ratio <= 1.0, (got_edf, ref_edf)

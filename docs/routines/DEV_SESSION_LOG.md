@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-eighth slice): carried nits, nthreads and section 30's tp frame (PLAN step 3 follow-up)
+
+PR #79 (sixty-seventh slice) was already merged. `resolve_nthreads` now follows `bam`'s order: a length-1 vector is a scalar (`rep(nthreads, 2)`), then non-finite or below 1 becomes 1 (0.5 → 1), then the whole-number check (PR #34 nits). Section 30's `tp_disc_extra` records `tp_terms` (shift and Xu of every tp/ts smooth) and `test_discrete_tp_is_built_on_the_padded_frame` checks each, both of 30b's (PR #58 nit).
+Tests: 1058 → 1058 (assertions added inside two existing tests). `make lint` clean. Tier 1 (mgcv 1.9.1): shift 2.9e-14, Xu 5.1e-15 relative, worst on 30b's second tp smooth s(z) (gate 1e-8).
+Deferred: nothing new. Next: refuse an unused factor level by name (PR #35 nit).
+
 ## 2026-11-30 (sixty-seventh slice): supplied knots on tp and ts, REML gam and discrete bam (PLAN step 3)
 
 Merged PR #78 after checking all six SETTINGS conditions (branch delete refused by the proxy). Ported `tprs_setup`'s knot branch (tprs.c) into `tp_construct(knots=)`, with its `pure_knot` branch and mgcv's `QT` (matrix.c) for exactly k knots; `tp_term_basis` / `api` carry it for tp and ts, by or not. Section 48 (48a 20 knots, 48b k knots, 48c ts, 48d numeric and factor `by`).

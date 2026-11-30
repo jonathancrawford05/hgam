@@ -88,20 +88,25 @@ def test_discrete_tp_meets_the_gates(name: str, load_fixture, margin) -> None:
 
 @pytest.mark.parametrize("name", list(CASES))
 def test_discrete_tp_is_built_on_the_padded_frame(name: str, load_fixture, margin) -> None:
-    """The first tp term's ``shift`` and unique shifted values ``Xu`` are mgcv's, taken over ``mf0``."""
+    """Every tp term's ``shift`` and unique shifted values ``Xu`` are mgcv's, taken over ``mf0``
+    (30b has two tp smooths; ``tp_terms`` records each, by label)."""
     fx = load_fixture(name)
     fit = _fit(fx, CASES[name])
-    state = next(s for s in fit.term_states if s.term.basis == "tp")
-    assert state.term.label == fx["labels"][0]
-    want_shift = float(np.asarray(fx["tp_shift"]).reshape(-1)[0])
-    shift_err = abs(state.tp.shift - want_shift) / abs(want_shift)
-    want_xu = np.sort(np.asarray(fx["tp_xu"], dtype=np.float64))
-    assert state.tp.xu.shape == want_xu.shape
-    xu_err = float(np.max(np.abs(np.sort(state.tp.xu) - want_xu)) / np.max(np.abs(want_xu)))
-    margin("tp discrete frame", "shift, rel", shift_err, "1e-8 rel", name)
-    margin("tp discrete frame", "Xu, max rel", xu_err, "1e-8 rel", name)
-    assert shift_err < 1e-8
-    assert xu_err < 1e-8
+    states = {s.term.label: s for s in fit.term_states if s.term.basis == "tp"}
+    want_terms = fx["tp_terms"]
+    assert sorted(states) == sorted(t["label"] for t in want_terms)
+    assert want_terms[0]["label"] == fx["labels"][0]
+    for want in want_terms:
+        state = states[want["label"]]
+        want_shift = float(np.asarray(want["shift"]).reshape(-1)[0])
+        shift_err = abs(state.tp.shift - want_shift) / abs(want_shift)
+        want_xu = np.sort(np.asarray(want["xu"], dtype=np.float64))
+        assert state.tp.xu.shape == want_xu.shape
+        xu_err = float(np.max(np.abs(np.sort(state.tp.xu) - want_xu)) / np.max(np.abs(want_xu)))
+        margin("tp discrete frame", "shift, rel", shift_err, "1e-8 rel", name)
+        margin("tp discrete frame", "Xu, max rel", xu_err, "1e-8 rel", name)
+        assert shift_err < 1e-8
+        assert xu_err < 1e-8
 
 
 def test_discrete_tp_select_summary_meets_the_smooth_test_gates(load_fixture, margin) -> None:

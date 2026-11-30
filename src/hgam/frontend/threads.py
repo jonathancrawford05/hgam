@@ -21,27 +21,36 @@ import math
 import numbers
 from collections.abc import Iterator
 
+import numpy as np
+
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 
 __all__ = ["blas_thread_limit", "resolve_nthreads"]
 
 
 def resolve_nthreads(nthreads: object) -> int:
-    """``bam``'s ``nthreads[1]`` for a scalar argument: an integer of at least 1 is kept; a non-finite
-    value or one below 1 becomes 1, as ``bam`` sets it to ``max(1, length(cluster))`` with no cluster.
+    """``bam``'s ``nthreads[1]`` for a scalar argument, in ``bam``'s order: a length-1 vector is a
+    scalar (``rep(nthreads, 2)``); then a non-finite value or one below 1 becomes 1, as ``bam`` sets it
+    to ``max(1, length(cluster))`` with no cluster; then a whole number of at least 1 is kept.
 
     The two-element form ``c(n1, n2)`` (``n2`` for ``pchol`` and ``bam``'s ``nt`` vectors) is refused:
-    hgam has one thread pool, so the second element would be accepted and ignored."""
+    hgam has one thread pool, so the second element would be accepted and ignored. A non-whole value
+    of at least 1 is refused rather than truncated."""
     if isinstance(nthreads, (bool, str, bytes)):
         raise HgamValidationError(f"bam(): nthreads must be a whole number, got {nthreads!r}.")
+    if isinstance(nthreads, np.ndarray) and nthreads.ndim == 0:
+        nthreads = nthreads.item()
     if hasattr(nthreads, "__len__"):
-        raise HgamNotImplementedError(
-            f"bam(): nthreads={nthreads!r}: the two-element form c(n1, n2) of mgcv's nthreads is not "
-            "ported; hgam caps one BLAS thread pool, so pass a single number."
-        )
+        values = list(nthreads)  # type: ignore[call-overload]
+        if len(values) != 1:
+            raise HgamNotImplementedError(
+                f"bam(): nthreads={nthreads!r}: the two-element form c(n1, n2) of mgcv's nthreads is not "
+                "ported; hgam caps one BLAS thread pool, so pass a single number."
+            )
+        return resolve_nthreads(values[0])
     if isinstance(nthreads, numbers.Real) and not isinstance(nthreads, numbers.Integral):
         value = float(nthreads)
-        if not math.isfinite(value):
+        if not math.isfinite(value) or value < 1:
             return 1
         if value.is_integer():
             nthreads = int(value)

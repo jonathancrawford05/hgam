@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (fifty-ninth slice): Gamma(link="inverse"), REML gam and discrete bam (PLAN step 3, families)
+
+Merged PR #70 after checking all six SETTINGS conditions (branch delete refused by the proxy). Added `gamma_inverse` (R's default Gamma link) with its link derivatives in `second_deriv_mu_eta`, `third_deriv_mu_eta`, the REML Hessian's `_mu_series` and both `_linkfun`s; discrete bam needed nothing else. The REML gam first failed (P-IRLS started at coef 0, eta 0, mu Inf); it now starts from `mustart <- y` for the inverse link, as gam.fit3 does. Section 40 (40a-b REML, 40c-d discrete, section 37's data).
+Tests: 953 → 960 (+6 in `tests/test_gamma_inverse_fit.py`, +1 inverse-link derivative test; the "Gamma" (inverse) refusal cases in `test_unsupported_families_are_refused` and `test_other_gamma_links_and_paths_are_refused_by_name` now use `Gamma(link="identity")`). `make lint` clean. Tier 1 (mgcv 1.9.1): REML eta 3.3e-6, se 7.6e-5, edf 4.2e-3 of the gate, sig2 3.3e-7; discrete eta 7.9e-13, se 1.7e-11, Vp 5.9e-11.
+Deferred: one line (`valideta` not ported; the mustart start only for the inverse link). Next: Gamma(identity) or `by=` on ts/cs/ps.
+
 ## 2026-11-30 (fifty-eighth slice): quasibinomial/logit, REML gam and discrete bam (PLAN step 3, families)
 
 Added `quasibinomial_logit` (binomial's link, variance, deviance and `mustart`, free scale) to `resolve_family`, `_DEFAULT_LINK` and every binomial name dispatch (variance derivatives, REML Hessian series, initial sp, `bam_fitd`'s `mustart`); lifted `bam_fitd`/`fit_engine_bam`'s refusal for quasibinomial/logit. No algorithm change. Section 39 (39a-b REML, 39c-d discrete; beta-binomial proportions, weights n).

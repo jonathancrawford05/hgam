@@ -63,6 +63,7 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     gaussian_identity = family.name == "gaussian" and family.link.name == "identity"
     free_scale = (family.name, family.link.name) in (
         ("Gamma", "log"),
+        ("Gamma", "inverse"),
         ("quasipoisson", "log"),
         ("quasibinomial", "logit"),
     )

@@ -193,6 +193,7 @@ def _additive(family: Family) -> bool:
 _FREE_SCALE_PORTED = (
     ("gaussian", "identity"),
     ("Gamma", "log"),
+    ("Gamma", "inverse"),
     ("quasipoisson", "log"),
     ("quasibinomial", "logit"),
 )
@@ -238,6 +239,8 @@ def _linkfun(family: Family, mu: np.ndarray) -> np.ndarray:
         return np.asarray(np.log(mu / (1.0 - mu)), dtype=np.float64)
     if name == "cloglog":
         return np.asarray(np.log(-np.log1p(-mu)), dtype=np.float64)
+    if name == "inverse":
+        return np.asarray(1.0 / mu, dtype=np.float64)
     raise HgamNotImplementedError(f"bam_fitd: no linkfun for link {name!r}.")
 
 

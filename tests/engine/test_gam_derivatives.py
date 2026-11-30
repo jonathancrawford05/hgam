@@ -33,6 +33,7 @@ from hgam.engine.gam_derivatives import (
 from hgam.engine.gam_family import (
     binomial_cloglog,
     binomial_logit,
+    gamma_inverse,
     gaussian_identity,
     poisson_log,
     quasipoisson_log,
@@ -544,3 +545,36 @@ def test_every_registered_family_link_has_its_derivative_entries() -> None:
         variance_second_deriv(family_name, mu)
         second_deriv_mu_eta(link_name, eta, mu)
         third_deriv_mu_eta(link_name, eta, mu)
+
+
+# --- the inverse link (Gamma's default, section 40) -------------------------------
+
+
+def test_inverse_link_derivatives_match_differences() -> None:
+    """``mu = 1/eta``: ``d2mu/deta2 = 2 mu^3`` and ``d3mu/deta3 = -6 mu^4`` against central differences of
+    the link's own ``mu_eta``, on ``eta > 0`` (the inverse link's valid region on a positive response);
+    ``alpha`` is 1 (the link is canonical for Gamma up to sign) and the REML Hessian's ``mu`` series has
+    ``mu``'s Taylor coefficients ``(-1)^k mu^(k+1)``."""
+    from hgam.engine.gam_reml_hessian import _mu_series
+
+    family = gamma_inverse()
+    eta = np.linspace(0.2, 2.0, 9)
+    mu = family.link.linkinv(eta)
+    fd2 = (family.link.mu_eta(eta + _FD) - family.link.mu_eta(eta - _FD)) / (2 * _FD)
+    np.testing.assert_allclose(second_deriv_mu_eta("inverse", eta, mu), fd2, rtol=1e-7)
+
+    def m_prime_of(e: np.ndarray) -> np.ndarray:
+        return second_deriv_mu_eta("inverse", e, family.link.linkinv(e))
+
+    fd3 = (m_prime_of(eta + _FD) - m_prime_of(eta - _FD)) / (2 * _FD)
+    np.testing.assert_allclose(third_deriv_mu_eta("inverse", eta, mu), fd3, rtol=1e-6)
+    np.testing.assert_allclose(
+        family.link.d2mu_deta2(eta), second_deriv_mu_eta("inverse", eta, mu), rtol=1e-14
+    )
+
+    rng = np.random.default_rng(40)
+    y = mu * rng.gamma(4.0, 0.25, size=9)
+    np.testing.assert_allclose(newton_alpha(family, y, eta, mu), 1.0, atol=1e-12)
+    series = _mu_series(family, eta)
+    for k in range(series.shape[0]):
+        np.testing.assert_allclose(series[k], (-1.0) ** k * mu ** (k + 1), rtol=1e-14)

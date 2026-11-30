@@ -51,7 +51,8 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    Vp now uses the Fisher weights, as gdi1's `rV` does. Gamma(log) in discrete bam (sections 37c-d, 2026-11-30):
    `bgam.fitd`'s non-additive, scale-estimated branch. quasipoisson (section 38, 2026-11-30): REML gam measured with
    no change; discrete bam on the same branch as Gamma. quasibinomial/logit (section 39, 2026-11-30): the same, with
-   binomial's `mustart`. Next: Gamma's other links.
+   binomial's `mustart`. Gamma(inverse), R's default link (section 40, 2026-11-30): both paths; the REML P-IRLS
+   starts from `mustart` for that link. Next: Gamma(identity) if wanted, then `by=` on ts/cs/ps.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

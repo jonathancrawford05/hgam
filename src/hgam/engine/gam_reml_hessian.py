@@ -119,6 +119,11 @@ def _mu_series(family: Family, eta: np.ndarray) -> np.ndarray:
             mu_sq_k = sum(c[i] * c[k - i] for i in range(k + 1))
             c[k + 1] = (c[k] - mu_sq_k) / (k + 1)
         return c
+    if name == "inverse":
+        # mu = 1/(eta_0 + t) = sum_k (-1)^k mu_0^(k+1) t^k
+        for k in range(1, _ORDER + 1):
+            c[k] = -c[k - 1] * mu0
+        return c
     if name == "cloglog":
         g = np.zeros((_ORDER + 1, n), dtype=np.float64)
         fact = 1.0

@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's fifty-eighth slice: quasibinomial/logit (section 39). The
-fifty-seventh, quasipoisson (section 38), merged as PR #69. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's fifty-ninth slice: Gamma(link="inverse") (section 40). The
+fifty-eighth, quasibinomial/logit (section 39), merged as PR #70. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -460,16 +460,21 @@ binomial/logit with a free scale; it joins every binomial name dispatch (`varian
 as quasipoisson did. Tier 1: REML eta 1.5e-4, se 8.0e-4, edf 4.6e-2 of the gate (39b, the null-space sp ridge), sig2
 3.8e-7; discrete eta 5.4e-13, Vp 1.1e-11. Tests: 953 pass.
 
+Gamma inverse (2026-11-30, fifty-ninth slice; section 40, `tests/test_gamma_inverse_fit.py`): `gamma_inverse` is R's
+default Gamma link; its derivatives are in `second_deriv_mu_eta`, `third_deriv_mu_eta`, `_mu_series` and both
+`_linkfun`s. `penalized_irls_general` starts from `mustart <- y` (gam.fit3's start) for the inverse link only; every
+other link keeps its zero-coefficient start. `valideta` is not ported (DEFERRED). Tier 1: REML eta 3.3e-6, se 7.6e-5,
+edf 4.2e-3 of the gate; discrete eta 7.9e-13, Vp 5.9e-11. Tests: 960 pass.
+
 ## Next slice
 
-- Gamma's other links (`inverse`, R's default; `identity`) in a REML gam and discrete bam (PLAN step 3). Add
-  `gamma_inverse`/`gamma_identity` to `gam_family` (the `inverse` link needs `linkinv = 1/eta`, `mu_eta = -1/eta^2`,
-  `d2mu_deta2`, and `third_deriv_mu_eta`/`_linkfun` cases), add them to `_FAMILY_LINKS` and `_FREE_SCALE_PORTED`,
-  and measure a section 40 fixture (section 37's data, `Gamma` default link, REML and discrete, with and without
-  select) before porting more. Watch the `inverse` link's sign: mgcv's Gamma `initialize` and `valideta`
-  (`all(eta != 0)`) apply. `tests/test_gamma_fit.py::test_other_gamma_links_and_paths_are_refused_by_name` holds the
-  refusals that slice would retire (SETTINGS condition 5's exception). The engine refusal test in
-  `tests/frontend/test_bam_fitd.py` now uses a hand-built quasibinomial/cloglog, which stays unported.
+- Optional: Gamma(link="identity") (the last of Gamma's R links). Same shape as section 40: add `gamma_identity`
+  (gaussian's identity `Link`, Gamma's variance), its pairs in `_FAMILY_LINKS`, `_FREE_SCALE_PORTED` and
+  `fit_engine_bam`, and a section 41 fixture on section 37's data. The identity link with a zero start gives mu = 0
+  (Gamma's variance 0), so extend `penalized_irls_general`'s mustart start to it. Its refusals sit in
+  `tests/test_gamma_fit.py::test_other_gamma_links_and_paths_are_refused_by_name` and
+  `tests/frontend/test_api.py::test_unsupported_families_are_refused`; a new unported stand-in is needed there.
+  If it is not wanted, skip to `by=` below.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

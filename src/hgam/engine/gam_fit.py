@@ -143,10 +143,18 @@ def penalized_irls_general(
     previous_deviance = np.inf
     previous_objective = np.inf
     eta = offset.copy()
-    mu = link.linkinv(eta)
+    mu = y.copy() if link.name == "inverse" else link.linkinv(eta)
+    # gam.fit3 (gam.fit3.r, mgcv 1.9-4) starts from family$initialize's mustart with eta = linkfun(mustart),
+    # not from coef = 0. Only the inverse link needs it here (eta = 0 is mu = Inf there); every other link
+    # keeps the zero start its fixtures were measured on. Gamma()$initialize: mustart <- y.
+    start_from_mustart = link.name == "inverse"
     for iteration in range(1, _MAX_IRLS_ITER + 1):
-        eta = offset + x @ coef
-        mu = link.linkinv(eta)
+        if start_from_mustart and iteration == 1:
+            mu = y.copy()
+            eta = 1.0 / mu
+        else:
+            eta = offset + x @ coef
+            mu = link.linkinv(eta)
         deta_dmu = link.mu_eta(eta)
         irls_weights = weights * deta_dmu**2 / family.variance(mu)
         z = (eta - offset) + (y - mu) / deta_dmu

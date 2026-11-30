@@ -1,7 +1,8 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-ninth slice: unused factor levels are dropped as mgcv's
-`model.frame(drop.unused.levels = TRUE)` does (section 49). The sixty-eighth, the carried nits, merged as PR #80. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's seventieth slice: PLAN step 4 (packaging), first step, the
+README's usage section, run and held to mgcv by `tests/test_readme.py` (section 50). The sixty-ninth, unused factor
+levels, merged as PR #81. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -556,11 +557,13 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-- PLAN step 3 (widening) is complete for SCOPE's bases, constructions, families and supplied knots, and the carried
-  nits are done (unused factor levels in the sixty-ninth slice). Next slice: PLAN step 4 (packaging: documentation,
-  first release), its first step only, unless Jonathan asks otherwise. Publishing a release is an "Always ask" item,
-  so that slice asks under "Questions for Jonathan" before anything is published and does only what does not depend
-  on the answer (for example the README's usage section, checked by a doctest-style test).
+- PLAN step 4 (packaging), first step done in the seventieth slice: README.md's "Usage" section (a REML `gam`, `predict`
+  with se, a discrete `bam`) on a frame built from integer arithmetic, so R builds the same one exactly (section 50).
+  `tests/test_readme.py` runs every python block, compares each printed output with the text block after it, and
+  holds both fits to mgcv: tier 1 eta 6.8e-8 (gam) and 6.2e-15 (bam), edf 1.3e-6, predict 2.9e-8, se 5.3e-8 relative.
+- Next, while the release question below is open: the package's API documentation, i.e. a docstring check that every
+  public name (`hgam.gam`, `hgam.bam`, `GamFit`'s public methods) states its mgcv counterpart and refusals, held by a
+  test, plus a CHANGELOG for 0.1.0. Nothing is published, tagged or versioned until Jonathan answers.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale
@@ -610,7 +613,13 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-None open. (Decided on PR #61, 2026-11-29: Q1 option (a), `bs="cs"` accepted; see DEFERRED's cs line.)
+Asked on the seventieth slice's PR (README usage), "Questions for Jonathan" Q1: the first release. Publishing is an
+"Always ask" item. Options: (a) tag `v0.1.0` on GitHub with release notes and built sdist/wheel attached, no PyPI yet;
+(b) (a) plus publish `hgam 0.1.0` to PyPI (needs Jonathan's PyPI project and a trusted-publisher workflow under
+`.github/`, which SETTINGS says a routine slice does not change); (c) no release until later. Recommendation: (a),
+since it gives users a fixed version to cite without a `.github/` change or credentials, and (b) can follow.
+
+Earlier (decided on PR #61, 2026-11-29: Q1 option (a), `bs="cs"` accepted; see DEFERRED's cs line.)
 
 Decided on PR #55 (2026-11-28): Q1 option (a). An fs fit on a tp base (no `xt`, or `xt="tp"`) stays refused by name;
 users write `xt="cr"`. Reason: mgcv's own fit there is set by rounding (the null pair's rotation): with x shifted by

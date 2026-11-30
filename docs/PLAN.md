@@ -62,6 +62,8 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    built on the knots (`tprs_setup`'s knot and `pure_knot` branches); supplied knots reach every basis in scope.
    Step 3 is done.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
+   First step (2026-11-30): README.md's usage section, run and held to mgcv by `tests/test_readme.py` (section 50).
+   The release itself waits for Jonathan (an "Always ask" item).
 
 ## M0, second slice: move the engine (done 2026-11-15)
 

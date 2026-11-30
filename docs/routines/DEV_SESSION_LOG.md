@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (seventieth slice): README usage section, run and held to mgcv (PLAN step 4, first step)
+
+No open PR (PR #81 merged). README.md gains "Usage": a REML `gam`, `predict` with se and a discrete `bam` on `y ~ s(x, bs="cr", k=10) + s(g, x, bs="sz", k=10, xt=list(bs="cr"))`, on a frame from integer arithmetic that R rebuilds exactly (section 50; a first Weyl-sequence frame put one sz sp at 10^-3 in mgcv and at hgam's lower bound, so it was replaced as an example, not a finding). `tests/test_readme.py` runs every python block and checks its printed output.
+Tests: 1063 → 1068 (+5 in `tests/test_readme.py`). `make lint` clean. Tier 1 (mgcv 1.9.1): gam eta 6.8e-8, edf 1.3e-6, predict 2.9e-8, se 5.3e-8 rel; bam eta 6.2e-15, edf 2.6e-13, predict 2.3e-15, se 1.2e-14 rel. Structure and coefficient names exact.
+Asked: Q1, the first release (recommend a GitHub tag without PyPI). Nothing published.
+
 ## 2026-11-30 (sixty-ninth slice): unused factor levels dropped as mgcv does (PLAN step 3 follow-up)
 
 Merged PR #80 after checking all six SETTINGS conditions (branch delete refused by the proxy). Ported `model.frame(drop.unused.levels = TRUE)` as `gam`/`bam` call it: `_factor_coding` drops a `Factor`'s stated levels that have no rows, keeping the stated order (a value outside the stated levels is still refused). Section 49 (levels `e, a, b, c, d` with `e`, `d` empty; factor + factor-by cr; REML gam and discrete bam). PR #80's nit carried: `test_discrete_ts_is_built_on_the_padded_frame` reads `tp_terms`.

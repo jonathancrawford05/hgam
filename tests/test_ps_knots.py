@@ -18,7 +18,7 @@ import pytest
 
 from hgam.engine.gam_basis_cr import absorb_sum_to_zero_constraint
 from hgam.engine.gam_basis_ps import ps_basis, ps_knots
-from hgam.errors import HgamValidationError
+from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.api import gam
 
 DETERMINISTIC_RTOL = 1e-8
@@ -135,4 +135,21 @@ def test_ps_knots_with_an_inner_range_short_of_the_data_stop() -> None:
     x = np.linspace(0.0, 10.0, 50)
     knots = np.linspace(-2.0, 11.0, 12)  # inner range [knots[3], knots[8]] = [1.545..., 7.454...]
     with pytest.raises(HgamValidationError, match="inner knot range"):
+        ps_basis(x, 8, knots)
+
+
+def test_unsorted_ps_knots_are_refused() -> None:
+    """``spline.des`` sorts a full knot vector, but mgcv keeps ``object$knots`` unsorted for prediction; not
+    measured, so hgam refuses it by name rather than build either basis."""
+    knots = np.array([-3.3, -2.1, -1, -0.05, 1.8, 3.9, 5.2, 7.4, 10.05, 11.2, 12.5, 13.6])
+    with pytest.raises(HgamNotImplementedError, match="unsorted supplied knots"):
+        ps_basis(np.linspace(0.0, 10.0, 50), 8, knots[::-1].copy())
+
+
+def test_ps_basis_warns_when_a_basis_function_has_no_data() -> None:
+    """mgcv warns "there is *no* information about some basis coefficients" when a column of X sums
+    to zero."""
+    x = np.r_[np.linspace(0.0, 1.0, 20), 5.0]
+    knots = np.array([-3.0, -2, -1, 0, 1, 2, 3, 4, 5, 10, 11, 12])
+    with pytest.warns(UserWarning, match=r"\*no\* information"):
         ps_basis(x, 8, knots)

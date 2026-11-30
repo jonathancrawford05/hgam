@@ -18,7 +18,7 @@ import numpy as np
 from scipy.interpolate import BSpline
 
 from hgam.engine.gam_basis_cr import _r_norm_inf, _r_norm_one
-from hgam.errors import HgamComputationError, HgamValidationError
+from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValidationError
 
 __all__ = [
     "PS_DEGREE",
@@ -84,6 +84,10 @@ def ps_knots(x: np.ndarray, k: int, supplied: np.ndarray | None = None) -> np.nd
     if supplied is None:
         return ps_default_knots(x, k)
     supplied = np.asarray(supplied, dtype=np.float64)
+    if supplied.size != 2 and np.any(np.diff(supplied) < 0):
+        # spline.des sorts the knots before building X, but mgcv keeps object$knots unsorted and
+        # Predict.matrix.pspline.smooth reads ll / ul from it; not measured, so refused.
+        raise HgamNotImplementedError("ps_knots: unsorted supplied knots on bs='ps' are not ported.")
     if supplied.size == 2:
         if supplied.min() > np.min(x) or supplied.max() < np.max(x):
             raise HgamValidationError("ps_knots: knot range does not include data (mgcv stops here too).")
@@ -130,12 +134,13 @@ def ps_basis(
     x = np.asarray(x, dtype=np.float64)
     if k < 4:
         raise HgamValidationError(f"ps_basis: k={k} is too small for a cubic P-spline (k >= 4).")
-    if np.unique(x).size < k:
-        warnings.warn("basis dimension is larger than number of unique covariates", stacklevel=2)
     knots = ps_knots(x, k, knots)
     design = ps_design(x, knots)
+    # mgcv's order: the "no information" warning, then the unique-covariates one.
     if np.any(design.sum(axis=0) == 0.0):
         warnings.warn("there is *no* information about some basis coefficients", stacklevel=2)
+    if np.unique(x).size < k:
+        warnings.warn("basis dimension is larger than number of unique covariates", stacklevel=2)
     s = ps_penalty(k)
     norm_x = _r_norm_inf(design) ** 2
     if norm_x == 0.0:

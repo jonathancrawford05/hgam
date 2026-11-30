@@ -530,7 +530,9 @@ smooth, by or not (a `by_knots` map now picks cr/cc/ps); `TermSpec` no longer re
 discrete bam (tier 1 mgcv 1.9.1): knots, X, S 1.7e-15, each fit's knots vs mgcv's `knots` 1.0e-16; eta 2.5e-9, se
 6.2e-10, edf 2.9e-6 of the gate, predict 4.1e-9 / se 9.8e-10. The knots assertions of
 `test_ps_refusals_name_what_is_missing` are replaced by `test_ps_knots_meets_the_gates` (the test keeps `m=` and now
-holds `factor=True`'s refusal). Tests: 1039.
+holds `factor=True`'s refusal). PR #78 review: an unsorted full vector is refused by name (`spline.des` sorts it, but
+mgcv keeps `object$knots` unsorted for `Predict.matrix.pspline.smooth`; not measured), the "no information" warning
+is tested, and the two warnings come in mgcv's order. Tests: 1041.
 
 ## Next slice
 

@@ -367,20 +367,42 @@ def cc_term_basis(
     return design_u, s_u, knots, bd, sum_to_zero_null_space(frame_design)
 
 
-def build_python_cc_term(x: np.ndarray, term: TermSpec) -> TermExtract:
+def build_python_cc_term(
+    x: np.ndarray, term: TermSpec, by: np.ndarray | None = None, group: np.ndarray | None = None
+) -> TermExtract:
     """mgcv counterpart: ``smoothCon`` (smooth.r) over ``smooth.construct.cc.smooth.spec``, mgcv 1.9-4, with
     ``absorb.cons = TRUE``: the cyclic cubic design and scaled penalty of
     :func:`~hgam.engine.gam_basis_cc.cc_basis`, with the ``colMeans(X)`` constraint absorbed, through
     :func:`cc_term_basis` (on the data rows, or on ``discrete.mf``'s ``mf0`` inside a constraint frame).
+
+    ``smoothCon`` handles ``by`` alike for every basis, as in :func:`build_python_ps_term`: a numeric ``by``
+    (``term.by``, values ``by``) drops the constraint (``sm$C <- matrix(0, 0, 1)`` when ``sd(by)`` is not
+    negligible) and multiplies each row of the unconstrained design by it; a factor ``by``
+    (``term.by_factor``, codes ``group``) keeps the constraint over the whole column and zeroes every row
+    outside ``term.by_level``. The knots come from the whole column, and the penalty is the one
+    ``scale.penalty`` gives before any ``by``.
     """
     if term.basis != "cc":
         raise HgamValidationError(
             f"build_python_cc_term only handles basis='cc'; {term.label!r} is {term.basis!r}."
         )
+    if (term.by is not None) != (by is not None) or (term.by_factor is not None) != (group is not None):
+        raise HgamValidationError(
+            f"build_python_cc_term: {term.label!r} needs the by values exactly when term.by is set and the "
+            "group codes exactly when term.by_factor is set."
+        )
     design_u, s_u, knots, _, z = cc_term_basis(np.asarray(x, dtype=np.float64), term)
-    design = design_u @ z
-    s_c = z.T @ s_u @ z
-    s = (s_c + s_c.T) / 2.0
+    if by is not None:
+        by = np.asarray(by, dtype=np.float64)
+        _constant_by_refusal(by, term)
+        design, s = by_scale_design(design_u, by), s_u
+    else:
+        design = design_u @ z
+        s_c = z.T @ s_u @ z
+        s = (s_c + s_c.T) / 2.0
+        if group is not None:
+            assert term.by_level is not None  # TermSpec guarantees this alongside by_factor
+            design = by_factor_mask_design(design, np.asarray(group, dtype=np.int64), term.by_level)
     return TermExtract(
         label=term.label,
         index_start=0,

@@ -554,7 +554,7 @@ def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec]) -> None:
             for v in t.variables:
                 groups.setdefault(v, set()).add(f"smooth:{t.label}")
             continue
-        if len(t.variables) != 1 or t.basis not in ("cr", "tp", "ps"):
+        if len(t.variables) != 1 or t.basis not in ("cr", "tp", "ps", "cc"):
             continue
         if t.by is not None and t.by_factor is None:
             continue  # a numeric by smooth beside a factor by: 60 of 60 draws agree (ADR-258)
@@ -846,7 +846,7 @@ def _build_model(
         else:
             assert call.k is not None
             need_numeric(call.variable, call.text)
-            if call.basis in ("tp", "ts", "ps"):
+            if call.basis in ("tp", "ts", "ps", "cc"):
                 refuse_knots(call.variable, call.text)
             # the by= branches below build a ts smooth as tp with smooth.construct.ts.smooth.spec's shrink
             # and a cs smooth as cr with smooth.construct.cs.smooth.spec's
@@ -861,9 +861,8 @@ def _build_model(
                     )
                 )
                 smooth_meta.append((call.text, call.k))
-            elif call.basis == "cc":
-                # smooth.construct.cc.smooth.spec; the parser refuses by= on cc.
-                refuse_knots(call.variable, call.text)
+            elif call.basis == "cc" and call.by is None:
+                # smooth.construct.cc.smooth.spec; with by= it takes the by branches below.
                 smooth.append(TermSpec(label=call.text, variables=(call.variable,), basis="cc", k=(call.k,)))
                 smooth_meta.append((call.text, call.k))
             elif call.basis == "ps" and call.by is None:
@@ -909,7 +908,7 @@ def _build_model(
                     n_levels=len(levels),
                     knots=(
                         None
-                        if by_basis in ("tp", "ps")
+                        if by_basis in ("tp", "ps", "cc")
                         else dict(cr_knots(call.variable, call.k, call.text) or ()).get(call.variable)
                     ),
                     level_labels=tuple(f"{call.by}{lv}" for lv in levels),
@@ -928,7 +927,7 @@ def _build_model(
                         basis=by_basis,
                         k=(call.k,),
                         knots=None
-                        if by_basis in ("tp", "ps")
+                        if by_basis in ("tp", "ps", "cc")
                         else cr_knots(call.variable, call.k, call.text),
                         by=call.by,
                         shrink=by_shrink,

@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixtieth slice: Gamma(link="identity") (section 41). The
-fifty-ninth, Gamma(link="inverse") (section 40), merged as PR #71. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-first slice: `by=` on ts (section 42). The sixtieth,
+Gamma(link="identity") (section 41), merged as PR #72. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -474,15 +474,24 @@ three of R's Gamma links are ported; the refusal stand-ins are `Gamma(link="sqrt
 is not ported (DEFERRED). Tier 1: REML eta 7.6e-6, se 5.2e-6, edf 2.3e-4 of the gate, sig2 1.2e-7; discrete eta 2.5e-12,
 se 1.8e-12, Vp 9.3e-12, Ve 1.6e-11. Tests: 968 pass.
 
+`by=` on ts (2026-11-30, sixty-first slice; section 42, `tests/test_ts_by.py`): the parser no longer refuses `by=` on
+ts; `api` builds a ts by smooth on tp's by branches with `shrink=TS_SHRINK` (`factor_by_terms(shrink=)` is new). No
+engine change: `build_python_tp_term(by=, group=)` and `tp_term_basis` already carried `term.shrink`. On section 31's
+data, 42a `p ~ s(x, bs="ts", by=z2, k=8) + s(z, bs="cr", k=6)` and 42b `p ~ g + s(x, bs="ts", by=g, k=6)`, REML gam
+and discrete bam, with and without select (8 fixtures): eta 7.0e-11, se 1.4e-10, edf 3.8e-7 of the gate, predict
+7.4e-11 / se 1.2e-10, structure, rank, names and sp count exact (select adds no penalty to a ts by smooth).
+`test_by_on_ts_is_refused` is retired (SETTINGS condition 5), replaced by `test_ts_by_meets_the_gates`. Tests: 977 pass.
+
 ## Next slice
 
-- `by=` on ts, cs or ps (same shape as section 31, `tests/test_tp_by.py`): start with ts, whose basis is tp's with
-  `shrink`, so `build_python_tp_term(by=, group=)` should carry it; lift the `by=` refusal on ts in `formula.py` /
-  `TermSpec`, add a section 42 on section 28's data with z2 and g (numeric and factor by; REML gam and discrete bam).
-  Its refusal test (`tests/test_ts_fit.py`) is retired only with a fixture-backed replacement (SETTINGS condition 5).
+- `by=` on cs (same shape as section 42, `tests/test_ts_by.py`): `TermSpec.__post_init__` refuses `by` / `by_factor`
+  with `shrink` on cr, and the parser refuses `by=` on cs. cs's shrunk penalty depends on its null pair's order
+  (DEFERRED's cs line; Jonathan's PR #61 Q1 option (a)), so measure first whether a cs by fit can meet its gates in
+  either order, as section 33 did, before lifting the refusal. `cr_basis(..., shrink=)` and the cr by builders must
+  carry `term.shrink`. Section 43 on section 31's data.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that: `by=` on cs, then ps.
+- After that: `by=` on ps.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

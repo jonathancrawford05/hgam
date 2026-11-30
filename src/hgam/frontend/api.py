@@ -848,9 +848,12 @@ def _build_model(
             need_numeric(call.variable, call.text)
             if call.basis in ("tp", "ts"):
                 refuse_knots(call.variable, call.text)
-            if call.basis == "ts":
+            # the by= branches below build a ts smooth as tp with smooth.construct.ts.smooth.spec's shrink
+            by_basis = "tp" if call.basis == "ts" else call.basis
+            by_shrink = TS_SHRINK if call.basis == "ts" else None
+            if call.basis == "ts" and call.by is None:
                 # smooth.construct.ts.smooth.spec (smooth.r): the tp constructor with attr(object, "shrink").
-                # The parser refuses by= on ts.
+                # A ts smooth with by= takes the by branches below, as tp with shrink=TS_SHRINK.
                 smooth.append(
                     TermSpec(
                         label=call.text, variables=(call.variable,), basis="tp", k=(call.k,), shrink=TS_SHRINK
@@ -896,6 +899,7 @@ def _build_model(
                 )
                 smooth_meta.append((call.text, call.k))
             elif _is_factor(_column(df, call.by)):
+                # smoothCon (smooth.r) expands by= alike for every basis; ts is tp with its shrunk penalty.
                 levels = need_factor(call.by).levels
                 for spec in factor_by_terms(
                     base_label=call.text,
@@ -905,11 +909,12 @@ def _build_model(
                     n_levels=len(levels),
                     knots=(
                         None
-                        if call.basis == "tp"
+                        if by_basis == "tp"
                         else dict(cr_knots(call.variable, call.k, call.text) or ()).get(call.variable)
                     ),
                     level_labels=tuple(f"{call.by}{lv}" for lv in levels),
-                    basis=call.basis,
+                    basis=by_basis,
+                    shrink=by_shrink,
                 ):
                     smooth.append(spec)
                     smooth_meta.append((spec.label, call.k))
@@ -920,10 +925,11 @@ def _build_model(
                     TermSpec(
                         label=label,
                         variables=(call.variable,),
-                        basis=call.basis,
+                        basis=by_basis,
                         k=(call.k,),
-                        knots=None if call.basis == "tp" else cr_knots(call.variable, call.k, call.text),
+                        knots=None if by_basis == "tp" else cr_knots(call.variable, call.k, call.text),
                         by=call.by,
+                        shrink=by_shrink,
                     )
                 )
                 smooth_meta.append((label, call.k))

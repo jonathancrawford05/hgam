@@ -359,8 +359,6 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     by = None
     if "by" in keyword:
         by = _identifier(keyword["by"], "by", text)
-    if basis == "ts" and by is not None:
-        raise _refuse(f"by= on a shrinkage thin-plate smooth {text}", f"not verified ({_COVERAGE} §2.1)")
     if basis == "cc" and by is not None:
         raise _refuse(f"by= on a cyclic cubic smooth {text}", f"not verified ({_COVERAGE} §2.1)")
     if basis == "cc":

@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-first slice): `by=` on ts, REML gam and discrete bam (PLAN step 3)
+
+Merged PR #72 after checking all six SETTINGS conditions (branch delete refused by the proxy). Lifted the parser's refusal of `by=` on ts; `api` builds it on tp's by branches with `shrink=TS_SHRINK` (`factor_by_terms(shrink=)`). No engine change. Section 42 (42a numeric by, 42b factor by; REML gam and discrete bam, with and without select).
+Tests: 968 → 977 (+10 in `tests/test_ts_by.py`; `test_by_on_ts_is_refused` retired under SETTINGS condition 5, replaced by `test_ts_by_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): eta 7.0e-11, se 1.4e-10, edf 3.8e-7 of the gate, predict 7.4e-11 / se 1.2e-10.
+Deferred: nothing new. Next: `by=` on cs (measure the null-pair order first).
+
 ## 2026-11-30 (sixtieth slice): Gamma(link="identity"), REML gam and discrete bam (PLAN step 3, families)
 
 Added `gamma_identity` (gaussian's identity link, Gamma's variance, deviance and `ls`) to `_FAMILY_LINKS`, `_FREE_SCALE_PORTED` and `fit_engine_bam`; the REML P-IRLS `mustart <- y` start now covers it (41a-b also pass without it). Section 41 (41a-b REML, 41c-d discrete, section 37's data). All of R's Gamma links are ported.

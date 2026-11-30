@@ -1256,4 +1256,24 @@ for (sel in c(FALSE, TRUE)) {
                     c(by_extra(b41, nd28, sel), list(n_penalties = length(b41$sp), sig2 = b41$sig2,
                                                      Vp = unname(vcov(b41)), Ve = unname(vcov(b41, freq = TRUE))))))
 }
+# 42. by= on ts. smooth.construct.ts.smooth.spec is the tp constructor with attr(object, "shrink"), and smoothCon
+# (smooth.r) handles by for it exactly as for tp (section 31): a numeric by drops the sum-to-zero constraint and
+# multiplies each row; a factor by keeps the constraint on the whole X and makes one copy per level. On section 31's
+# data. 42a: p ~ s(x, bs = "ts", by = z2, k = 8) + s(z, bs = "cr", k = 6); 42b: p ~ g + s(x, bs = "ts", by = g, k = 6);
+# each as a REML gam and a discrete bam, with and without select = TRUE, predict on new data with se.
+f42a <- "p ~ s(x, bs='ts', by=z2, k=8) + s(z, bs='cr', k=6)"
+f42b <- "p ~ g + s(x, bs='ts', by=g, k=6)"
+for (f42 in list(list("a", f42a), list("b", f42b))) {
+  tag <- if (f42[[1]] == "a") "ts_by_numeric" else "ts_by_factor"
+  for (sel in c(FALSE, TRUE)) {
+    m42 <- gam(as.formula(f42[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "REML",
+               select = sel)
+    put(paste0("gam_binomial_cloglog_", tag, if (sel) "_select" else "", "_reml"),
+        c(gam_case(m42, d31, f42[[2]], "binomial(link='cloglog')"), by_extra(m42, nd31, sel)))
+    b42 <- bam(as.formula(f42[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "fREML",
+               discrete = TRUE, select = sel)
+    put(paste0("bam_discrete_binomial_cloglog_", tag, if (sel) "_select" else ""),
+        bam_disc_case(b42, d31, f42[[2]], "binomial(link='cloglog')", by_extra(b42, nd31, sel)))
+  }
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

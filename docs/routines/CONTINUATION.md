@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-second slice: `by=` on cs (section 43). The sixty-first,
-`by=` on ts (section 42), merged as PR #73. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-third slice: `by=` on ps (section 44). The sixty-second,
+`by=` on cs (section 43), merged as PR #74. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -491,13 +491,21 @@ bs="cr", k=6)`, 43b `p ~ g + s(x, bs="cs", by=g, k=6)`, REML gam and discrete ba
 fixtures, tier 1 mgcv 1.9.1): eta 1.1e-11, se 1.2e-11, edf 3.4e-7 of the gate, predict 1.2e-11 / se 1.2e-11.
 `test_by_on_cs_is_refused` is retired (SETTINGS condition 5), replaced by `test_cs_by_meets_the_gates`. Tests: 990 pass.
 
+`by=` on ps (2026-11-30, sixty-third slice; section 44, `tests/test_ps_by.py`): the parser and `TermSpec` no longer
+refuse `by=` / `by_factor` on ps; `build_python_ps_term(x, term, by=, group=)` gains tp's by handling (numeric by:
+no constraint, rows multiplied, constant by refused; factor by: constrained, masked per level), and
+`fit_term_state` / `predict_term_design` follow (`Predict.matrix.pspline.smooth`, then the by). The select guard
+`_refuse_select_with_bare_and_factor_by` now counts ps smooths too. 44a `p ~ s(x, bs="ps", by=z2, k=8) + s(z,
+bs="cr", k=6)`, 44b `p ~ g + s(x, bs="ps", by=g, k=6)`, REML gam and discrete bam, with and without select (8
+fixtures, tier 1 mgcv 1.9.1): eta 1.0e-11, se 4.5e-11, edf 4.9e-5 of the gate, predict 1.5e-11 / se 5.9e-11. The
+`by=` assertions of `test_ps_refusals_name_what_is_missing` are replaced by `test_ps_by_meets_the_gates`. Tests: 999.
+
 ## Next slice
 
-- `by=` on ps (same shape as sections 42-43, `tests/test_cs_by.py`): the parser refuses `by=` on ps, and
-  `build_python_ps_term(x, term)` takes no `by` / `group`. Port smoothCon's by handling for ps (numeric by: drop the
-  constraint, multiply rows; factor by: constrained copy per level), extend `api`'s by branches to `basis="ps"`, and
-  check `gam_predict`'s ps path (linear extrapolation) with a by. Section 44 on section 31's data, k=8 / k=6 as in
-  43. If the engine side passes about 600 lines, do numeric by first.
+- `by=` on cc (same shape as sections 42-44, `tests/test_ps_by.py`): the parser and `TermSpec` refuse `by=` on cc;
+  `build_python_cc_term(x, term)` takes no `by` / `group`. Port as ps was (section 44): `cc_term_basis` already
+  returns the unconstrained design and Z; check what `smoothCon` does with a cyclic smooth's constraint under a
+  numeric by in mgcv 1.9-4 before porting. Section 45 on section 31's data.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;

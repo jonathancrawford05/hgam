@@ -1301,4 +1301,25 @@ for (f43 in list(list("a", f43a), list("b", f43b))) {
         bam_disc_case(b43, d31, f43[[2]], "binomial(link='cloglog')", by_extra(b43, nd31, sel)))
   }
 }
+# 44. by= on ps. smoothCon (smooth.r) handles by for smooth.construct.ps.smooth.spec as for every basis (section 31):
+# the knots come from the whole column's range and scale.penalty from the un-multiplied X; a numeric by drops the
+# sum-to-zero constraint and multiplies each row; a factor by keeps the constraint on the whole X and makes one copy
+# per level. Prediction is Predict.matrix.pspline.smooth (linear outside the inner knots; nd31 has x outside the
+# range). On section 31's data. 44a: p ~ s(x, bs = "ps", by = z2, k = 8) + s(z, bs = "cr", k = 6); 44b: p ~ g + s(x,
+# bs = "ps", by = g, k = 6); each as a REML gam and a discrete bam, with and without select = TRUE.
+f44a <- "p ~ s(x, bs='ps', by=z2, k=8) + s(z, bs='cr', k=6)"
+f44b <- "p ~ g + s(x, bs='ps', by=g, k=6)"
+for (f44 in list(list("a", f44a), list("b", f44b))) {
+  tag <- if (f44[[1]] == "a") "ps_by_numeric" else "ps_by_factor"
+  for (sel in c(FALSE, TRUE)) {
+    m44 <- gam(as.formula(f44[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "REML",
+               select = sel)
+    put(paste0("gam_binomial_cloglog_", tag, if (sel) "_select" else "", "_reml"),
+        c(gam_case(m44, d31, f44[[2]], "binomial(link='cloglog')"), by_extra(m44, nd31, sel)))
+    b44 <- bam(as.formula(f44[[2]]), family = binomial(link = "cloglog"), weights = n, data = d31, method = "fREML",
+               discrete = TRUE, select = sel)
+    put(paste0("bam_discrete_binomial_cloglog_", tag, if (sel) "_select" else ""),
+        bam_disc_case(b44, d31, f44[[2]], "binomial(link='cloglog')", by_extra(b44, nd31, sel)))
+  }
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -1431,4 +1431,51 @@ for (f47c in list(list("numeric", f44a), list("factor", f47cb))) {
                       c(by_extra(b47c, nd31), list(knots_in = kn$x, ps_knots = b47c$smooth[[1]]$knots))))
   }
 }
+# 48. supplied knots on tp (smooth.construct.tp.smooth.spec, smooth.r; tprs_setup, tprs.c): knots[[term]] - shift
+# (shift = mean(x) of the data) replace the unique data values as the points the eigen-basis is built on (Xd_strip
+# drops ties), and the design is tps_g's [E(x, knots), T(x)] UZ at every data row. 48a: 20 uneven knots, some
+# outside the data, with a tie; 48b: exactly k = 8 knots (tprs_setup's pure_knot branch: no eigen step). On section
+# 28's data, p ~ s(x, bs = "tp", k = 8) + s(z, bs = "cr", k = 6). For each: smoothCon's X and S (absorbed), shift and
+# Xu (the unique shifted knots), a REML gam and a discrete bam with predict on new data, and the fit's shift and Xu.
+# 48c: 48a's knots on s(x, bs = "ts", k = 8). 48d: 48a's knots with by= on section 31's data: a numeric by
+# (p ~ s(x, bs = "tp", by = z2, k = 8) + s(z, bs = "cr", k = 6)) and a factor by (p ~ g + s(x, bs = "tp", by = g,
+# k = 8)).
+k48 <- list(many = c(-0.8, -0.2, 0.3, 0.9, 1.4, 2, 2.6, 3.1, 3.1, 3.9, 4.4, 5, 5.7, 6.1, 6.9, 7.5, 8.2, 8.8, 9.6, 10.7),
+            exact = c(-0.3, 1.2, 2.9, 4.1, 5.6, 7.0, 8.7, 10.4))
+tp48 <- function(m) list(tp_shift = m$smooth[[1]]$shift, tp_xu = as.numeric(m$smooth[[1]]$Xu))
+fit48 <- function(stem, f, d, nd, kn) {
+  m <- gam(as.formula(f), family = binomial(link = "cloglog"), weights = n, data = d, method = "REML", knots = kn)
+  put(paste0("gam_binomial_cloglog_", stem, "_reml"),
+      c(gam_case(m, d, f, "binomial(link='cloglog')"), by_extra(m, nd), list(knots_in = kn$x), tp48(m)))
+  b <- bam(as.formula(f), family = binomial(link = "cloglog"), weights = n, data = d, method = "fREML",
+           discrete = TRUE, knots = kn)
+  put(paste0("bam_discrete_binomial_cloglog_", stem),
+      bam_disc_case(b, d, f, "binomial(link='cloglog')", c(by_extra(b, nd), list(knots_in = kn$x), tp48(b))))
+}
+for (tag in names(k48)) {
+  kn <- list(x = k48[[tag]])
+  sc48 <- smoothCon(s(x, bs = "tp", k = 8), d28, knots = kn, absorb.cons = TRUE)[[1]]
+  put(paste0("smoothcon_tp_k8_knots_", tag), list(x = d28$x, k = 8, knots_in = kn$x, X = sc48$X, S = sc48$S[[1]],
+                                                 tp_shift = sc48$shift, tp_xu = as.numeric(sc48$Xu)))
+  fit48(paste0("tp_knots_", tag), "p ~ s(x, bs='tp', k=8) + s(z, bs='cr', k=6)", d28, nd28, kn)
+}
+fit48("ts_knots_many", "p ~ s(x, bs='ts', k=8) + s(z, bs='cr', k=6)", d28, nd28, list(x = k48$many))
+fit48("tp_by_numeric_knots_many", "p ~ s(x, bs='tp', by=z2, k=8) + s(z, bs='cr', k=6)", d31, nd31,
+      list(x = k48$many))
+fit48("tp_by_factor_knots_many", "p ~ g + s(x, bs='tp', by=g, k=8)", d31, nd31, list(x = k48$many))
+# 48e: no knots, but the data have exactly k = 8 distinct values (a banded covariate): tprs_setup's pure_knot branch
+# (Xu->r == k) is taken whatever knots are, so the eigen step is skipped here too. Section 28's frame with x replaced
+# by 8 levels in turn; smoothCon's X, S, shift and Xu, and a REML gam and a discrete bam with predict on new data.
+d48e <- d28; d48e$x <- rep(c(0, 1, 2.5, 3, 4.2, 6, 7.1, 9), length.out = nrow(d28))
+sc48e <- smoothCon(s(x, bs = "tp", k = 8), d48e, absorb.cons = TRUE)[[1]]
+put("smoothcon_tp_k8_eight_values", list(x = d48e$x, k = 8, X = sc48e$X, S = sc48e$S[[1]], tp_shift = sc48e$shift,
+                                         tp_xu = as.numeric(sc48e$Xu)))
+f48e <- "p ~ s(x, bs='tp', k=8) + s(z, bs='cr', k=6)"
+m48e <- gam(as.formula(f48e), family = binomial(link = "cloglog"), weights = n, data = d48e, method = "REML")
+put("gam_binomial_cloglog_tp_eight_values_reml",
+    c(gam_case(m48e, d48e, f48e, "binomial(link='cloglog')"), by_extra(m48e, nd28), tp48(m48e)))
+b48e <- bam(as.formula(f48e), family = binomial(link = "cloglog"), weights = n, data = d48e, method = "fREML",
+            discrete = TRUE)
+put("bam_discrete_binomial_cloglog_tp_eight_values",
+    bam_disc_case(b48e, d48e, f48e, "binomial(link='cloglog')", c(by_extra(b48e, nd28), tp48(b48e))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

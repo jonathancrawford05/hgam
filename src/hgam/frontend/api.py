@@ -725,13 +725,21 @@ def _build_model(
             )
         return ((variable, supplied[variable]),)
 
-    by_knots = {"cr": cr_knots, "cc": cc_knots, "ps": ps_knots}
+    def tp_knots(variable: str) -> tuple[tuple[str, tuple[float, ...]], ...] | None:
+        """mgcv's ``smooth.construct.tp.smooth.spec`` reads ``knots[[term]]`` and builds the basis on them
+        (from ``k`` to the number of rows; :func:`~hgam.engine.gam_basis_tp.tp_construct` checks)."""
+        if variable not in supplied:
+            return None
+        used_knots.add(variable)
+        return ((variable, supplied[variable]),)
+
+    by_knots = {"cr": cr_knots, "cc": cc_knots, "ps": ps_knots, "tp": lambda v, k, where: tp_knots(v)}
 
     def refuse_knots(variable: str, where: str) -> None:
         if variable in supplied:
             raise HgamNotImplementedError(
                 f"gam(): knots= for {variable!r} reaches {where}; supplied knots are ported for "
-                'bs="cr", bs="cc" and bs="ps" smooths and ti(bs="cr") margins only.'
+                'bs="cr", bs="cc", bs="ps", bs="tp" and bs="ts" smooths and ti(bs="cr") margins only.'
             )
 
     codings: dict[str, _FactorCoding] = {}
@@ -876,8 +884,6 @@ def _build_model(
         else:
             assert call.k is not None
             need_numeric(call.variable, call.text)
-            if call.basis in ("tp", "ts"):
-                refuse_knots(call.variable, call.text)
             # the by= branches below build a ts smooth as tp with smooth.construct.ts.smooth.spec's shrink
             # and a cs smooth as cr with smooth.construct.cs.smooth.spec's
             by_basis = {"ts": "tp", "cs": "cr"}.get(call.basis, call.basis)
@@ -887,7 +893,12 @@ def _build_model(
                 # A ts smooth with by= takes the by branches below, as tp with shrink=TS_SHRINK.
                 smooth.append(
                     TermSpec(
-                        label=call.text, variables=(call.variable,), basis="tp", k=(call.k,), shrink=TS_SHRINK
+                        label=call.text,
+                        variables=(call.variable,),
+                        basis="tp",
+                        k=(call.k,),
+                        knots=tp_knots(call.variable),
+                        shrink=TS_SHRINK,
                     )
                 )
                 smooth_meta.append((call.text, call.k))
@@ -930,7 +941,15 @@ def _build_model(
                 )
                 smooth_meta.append((call.text, call.k))
             elif call.basis == "tp" and call.by is None:
-                smooth.append(TermSpec(label=call.text, variables=(call.variable,), basis="tp", k=(call.k,)))
+                smooth.append(
+                    TermSpec(
+                        label=call.text,
+                        variables=(call.variable,),
+                        basis="tp",
+                        k=(call.k,),
+                        knots=tp_knots(call.variable),
+                    )
+                )
                 smooth_meta.append((call.text, call.k))
             elif call.by is None:
                 smooth.append(
@@ -952,13 +971,7 @@ def _build_model(
                     k=call.k,
                     by_factor=call.by,
                     n_levels=len(levels),
-                    knots=(
-                        None
-                        if by_basis == "tp"
-                        else dict(by_knots[by_basis](call.variable, call.k, call.text) or ()).get(
-                            call.variable
-                        )
-                    ),
+                    knots=dict(by_knots[by_basis](call.variable, call.k, call.text) or ()).get(call.variable),
                     level_labels=tuple(f"{call.by}{lv}" for lv in levels),
                     basis=by_basis,
                     shrink=by_shrink,
@@ -974,9 +987,7 @@ def _build_model(
                         variables=(call.variable,),
                         basis=by_basis,
                         k=(call.k,),
-                        knots=None
-                        if by_basis == "tp"
-                        else by_knots[by_basis](call.variable, call.k, call.text),
+                        knots=by_knots[by_basis](call.variable, call.k, call.text),
                         by=call.by,
                         shrink=by_shrink,
                     )
@@ -986,8 +997,8 @@ def _build_model(
     unused = sorted(set(supplied) - used_knots)
     if unused:
         raise HgamValidationError(
-            f"gam(): knots= names {unused}, which no cr smooth, cc smooth, ps smooth or ti margin in the "
-            "formula uses. "
+            f"gam(): knots= names {unused}, which no cr smooth, cc smooth, ps smooth, tp or ts smooth "
+            "or ti margin in the formula uses. "
             "mgcv ignores such entries; hgam refuses rather than ignore an argument."
         )
     if select and not allow_unverified_select:
@@ -1117,8 +1128,10 @@ def gam(
             stops when the count is not ``k``), every ``bs="cc"`` smooth of it, where two values are a
             range placed with the data (``smooth.construct.cc.smooth.spec``), and every ``bs="ps"`` smooth of
             it, where two values are the range the knots are spaced over and otherwise ``k + 4`` are needed
-            (``smooth.construct.ps.smooth.spec``). Knots for a variable reached
-            only by a ``tp`` or ``re`` term are refused, and so are names no smooth uses (mgcv ignores those).
+            (``smooth.construct.ps.smooth.spec``), and every ``bs="tp"`` or ``bs="ts"`` smooth of it, which
+            builds its basis on them (``smooth.construct.tp.smooth.spec``; from ``k`` to ``n`` knots).
+            Knots for a variable reached only by an ``re`` term are refused, and so are names no smooth uses
+            (mgcv ignores those).
         control: ``mgcv``'s ``control = gam.control(...)``, as a mapping. Only
             ``{"newton": {"conv.tol": value}}`` is ported (:func:`_newton_conv_tol`), for
             ``method="REML"``; anything else is refused by name.

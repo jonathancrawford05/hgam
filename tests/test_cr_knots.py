@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from hgam.engine.gam_basis_cr import absorb_sum_to_zero_constraint, cr_basis
-from hgam.errors import HgamNotImplementedError, HgamValidationError
+from hgam.errors import HgamValidationError
 from hgam.frontend.api import gam
 
 DETERMINISTIC_RTOL = 1e-8
@@ -52,11 +52,6 @@ def test_knots_for_a_ti_margin_must_match_its_k(frame) -> None:
 def test_unused_knots_are_refused_not_ignored(frame) -> None:
     with pytest.raises(HgamValidationError, match="no cr smooth"):
         gam('y ~ s(x, bs="cr", k=4)', frame, "gaussian", knots={"x": [0, 3, 6, 10], "w": [1, 2, 3]})
-
-
-def test_knots_on_a_tp_smooth_are_not_ported(frame) -> None:
-    with pytest.raises(HgamNotImplementedError, match="knots="):
-        gam("y ~ s(x, k=5)", frame, "gaussian", knots={"x": [0, 2, 5, 8, 10]})
 
 
 def test_knots_for_strings_are_refused_as_validation(frame) -> None:

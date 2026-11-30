@@ -58,7 +58,9 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    On ps (section 44, 2026-11-30): both paths, `build_python_ps_term` gains tp's by handling. On cc (section 45,
    2026-11-30): both paths, `build_python_cc_term` the same; `by=` is ported on every basis in scope. Supplied knots on cc
    (section 46, 2026-11-30): a range placed with the data, or k values as given. On ps (section 47, 2026-11-30): a
-   range the knots are spaced over, or k + 4 values as given. Next: supplied knots on tp (and ts).
+   range the knots are spaced over, or k + 4 values as given. On tp and ts (section 48, 2026-11-30): the basis is
+   built on the knots (`tprs_setup`'s knot and `pure_knot` branches); supplied knots reach every basis in scope.
+   Step 3 is done.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

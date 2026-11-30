@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-sixth slice: supplied knots on ps (section 47). The
-sixty-fifth, supplied knots on cc (section 46), merged as PR #77. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-seventh slice: supplied knots on tp and ts (section 48). The
+sixty-sixth, supplied knots on ps (section 47), merged as PR #78. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -534,27 +534,41 @@ holds `factor=True`'s refusal). PR #78 review: an unsorted full vector is refuse
 mgcv keeps `object$knots` unsorted for `Predict.matrix.pspline.smooth`; not measured), the "no information" warning
 is tested, and the two warnings come in mgcv's order. Tests: 1041.
 
+Supplied knots on tp and ts (2026-11-30, sixty-seventh slice; section 48, `tests/test_tp_knots.py`):
+`tp_construct(x, k, shrink, knots)` / `tp_basis(knots=)` in `hgam.engine.gam_basis_tp` port `tprs_setup`'s
+`n_knots >= k` branch (tprs.c): the knots, shifted by the data mean and stripped of ties, carry the eigen-basis in
+place of the distinct data values; the design is `[E(x, knots), T(x)] UZ` at every data row, column norms over the
+data rows; the `max.knots` refusal applies only without knots. With exactly k distinct knots (or data values)
+`tprs_setup`'s `pure_knot` branch is followed: no eigen step, Z by mgcv's `QT` (ported as `_qt_full`, matrix.c), S =
+Z'EZ; the eigen route gave the same penalty shape at a scale 0.99 relative off, because `scale.penalty`'s
+`norm(S, "1")` depends on the gauge. Knots mgcv ignores (more than the data rows: warns and drops; fewer than k:
+`tprs_setup` silently uses the data) are refused by name. `tp_term_basis` takes `term.knots`; `api`'s `tp_knots`
+feeds every tp and ts smooth, by or not; `TermSpec` accepts knots on tp. 48a twenty uneven knots (some outside the
+data, one tie), 48b exactly k = 8 knots, on `p ~ s(x, bs="tp", k=8) + s(z, bs="cr", k=6)` (section 28's data); 48c 48a
+on ts; 48d 48a with a numeric and a factor `by` (section 31's data); REML gam and discrete bam (tier 1 mgcv 1.9.1):
+basis in mgcv's gauge 1.8e-10 (S) / 2.1e-11 (X), shift and Xu 1.1e-15; eta 7.0e-12, se 2.2e-11, edf 4.2e-6 of the
+gate, predict 7.3e-12 / se 2.2e-11. Removed (SETTINGS condition 5's exception, replacement
+`test_tp_knots_meets_the_gates`): `tests/test_cr_knots.py::test_knots_on_a_tp_smooth_are_not_ported` and the knots
+case of `test_a_tp_term_takes_one_variable_one_k_and_no_knots_or_factor` (renamed `..._and_no_factor`). Supplied
+knots now reach every basis in scope (fs on a tp base stays refused, PR #55). PR #79 review: section 48e holds the
+other entry into `pure_knot`, no knots and exactly k distinct data values (a banded covariate; this changed the basis
+there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and discrete bam. Tests: 1058.
+
 ## Next slice
 
-- Supplied knots on tp (SCOPE: user-supplied `knots`), first step one covariate: `smooth.construct.tp.smooth.spec`
-  (smooth.r, 1.9-4, lines 1248-1385) collects `knots[[term]] - shift` into `knt` (nk = its length; more knots than
-  data warns and drops them; fewer than k stops in `construct_tprs`) and passes them to `C_construct_tprs`, which
-  builds the eigen-basis on the knots and evaluates it at the data (tprs.c). Today `api.refuse_knots` refuses knots on
-  tp and ts. Read tprs.c's knot path, port it into `gam_basis_tp` (beside the no-knots path), lift the refusal for tp
-  (ts follows as tp with shrink). Section 48 on section 28's data: k = 8 with 20 supplied knots, smoothCon's X and S,
-  a REML gam and a discrete bam (check how `gam.setup` / `mf0` treats tp knots there before committing to that case;
-  refuse it if it differs).
-- Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
-  check each in `test_discrete_tp_is_built_on_the_padded_frame`.
+- Small carried nits, one PR: (1) PR #34 nits in `hgam.frontend.threads`: `resolve_nthreads(0.5)` becomes 1 (bam
+  sends any value below 1 to 1; today the whole-number check runs first), and a length-1 sequence is unwrapped as R
+  treats it as a scalar; (2) PR #58 nit: section 30b has two tp smooths; record `shift` for every tp smooth there and
+  check each in `test_discrete_tp_is_built_on_the_padded_frame`. (Both are fixture-only or engine-local.)
+- Then: an unused factor level (PR #35 nit, DEFERRED): mgcv drops it (`drop.unused.levels`); hgam fails as
+  `HgamComputationError`. A clear refusal naming the unused levels is one small slice.
+- PLAN step 3 (widening) is complete for SCOPE's bases, constructions, families and supplied knots. Step 4
+  (packaging: documentation, first release) comes next unless Jonathan asks otherwise; publishing a release is an
+  "Always ask" item, so the first packaging slice should ask before anything is published.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale
   coordinate.
-
-Carried PR #39 review nits: done (fs select vs plain asserted equal; the null-space tolerance line in DEFERRED).
-
-Carried review nit (PR #35, optional): an unused factor level fails as `HgamComputationError` where mgcv drops it
-(`drop.unused.levels`); recorded in DEFERRED. A clear refusal naming unused levels is a small later slice.
 
 Fixture rule (from PR #32): every test module reads fixtures through `conftest.FIXTURES` or `load_fixture`, and a new
 test that holds a key result calls `margin(...)` so CI's `oracle` job prints it.

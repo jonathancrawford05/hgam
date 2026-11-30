@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's fifty-third slice: `cc` in discrete bam (sections 35d-e).
-The fifty-second, `cc` in a REML gam (section 35), merged as PR #64. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-29, by the development run's fifty-fourth slice: gaussian (section 36).
+The fifty-third, `cc` in discrete bam (sections 35d-e), merged as PR #65. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -417,13 +417,28 @@ misses by 1.8e-2). Tier 1: knots 4.5e-16, C Z 1.2e-15, eta 2.0e-14, se 4.4e-14, 
 `test_discrete_cc_meets_the_gates`); `test_ps_fit_meets_the_gates` in `tests/test_cc_fit.py` was a misnamed cc test,
 renamed `test_cc_fit_meets_the_gates` (same body). Tests: 926 pass.
 
+gaussian (2026-11-29, fifty-fourth slice; section 36, `tests/test_gaussian_fit.py`): `y ~ s(x, bs="cr") + s(z,
+bs="cr", k=6)` on section 28's frame with a gaussian response. The REML gam (36a, 36b select) needed no change: eta
+7.1e-6, se 1.0e-4, edf 6.9e-3 of the gate, predict 7.4e-6, sig2 3.1e-8 relative. Discrete bam (36c, 36d select):
+`bam_fitd` ports `bgam.fitd`'s `scale <= 0` branch with `additive = TRUE` (`mustart <- y`, X'WX and X'Wz formed
+once, `dev <- y.norm2 - sum(coef * f)`, `log(phi)` from `log(var(y) * .05)` appended to the sp vector, the extra
+convergence test on its step), and `_fit_chol` `Sl.fitChol`'s `phi.fixed = FALSE` branch (`rss.bSb`, the phi
+gradient with `Mp = p - sum(ranks)`, the bordered Hessian); `Vp = PP * scale`; `EngineGAMFit.scale_override` /
+`estimated_scale()` carry `object$sig2` to `vcov` (Vp, Ve) and `summary().scale`. Tier 1: eta 1.1e-12, se 1.4e-11,
+predict 1.2e-12, sig2 2e-13, Vp 8.4e-11, Ve 1.3e-11; structure exact. Other free-scale families in discrete bam
+(quasipoisson) stay refused. Retired (SETTINGS condition 5): `test_gaussian_is_refused_by_name` and the gaussian case
+of `test_unsupported_families_are_refused_by_name`, replaced by `test_gaussian_fit_meets_the_gates` (36c, 36d).
+Tests: 931 pass.
+
 ## Next slice
 
-- Families (PLAN step 3, after the bases): gaussian first, on `gam(method="REML")` and on discrete `bam`. Measure
-  first: add a section 36 fixture (section 28's d28 frame with a gaussian response, e.g. `y ~ s(x, bs="cr") +
-  s(z, bs="cr", k=6)`, REML gam and `bam(discrete=TRUE)`), run what the engine already does, and port only what
-  misses a gate (scale estimation: mgcv's REML scale and `scale.est`; se uses the estimated scale). If gaussian is
-  refused today, the slice is lifting that refusal for the identity link only.
+- Gamma (PLAN step 3, families): `resolve_family` has no Gamma constructor today, so the first step is the family
+  itself (`Gamma()` in R: default link `inverse`; `log` is what hierarchical models use, so port `Gamma(link="log")`
+  first and refuse `inverse`/`identity` by name unless they come free). Measure first: add section 37 (section 28's
+  frame with a positive response, `y ~ s(x, bs="cr") + s(z, bs="cr", k=6)`, `family = Gamma(link = "log")`) as a REML
+  gam with and without select; port `Gamma()`'s variance, dev.resids, aic/ls as mgcv's `fix.family` needs them; the
+  scale is free, so REML uses Fletcher's `scale.est` as for gaussian. Discrete bam's free-scale, non-additive branch
+  (step control on beta with `log(phi)` in the sp vector) is the second step.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

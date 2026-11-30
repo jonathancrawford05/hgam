@@ -14,7 +14,10 @@ The covariates are first discretised as ``discrete.mf`` (bam.r) does
 takes it there. Without the binning the fit is mgcv's
 ``bam(discrete=FALSE)`` instead (``make_fixtures.R`` section 12 records both).
 
-**Not ported (refused by name).** Free-scale and quasi families, ``gamma != 1``, and anything
+Gaussian/identity estimates its scale inside the iteration (``bgam.fitd``'s ``scale <= 0`` branch);
+the fit carries it as :attr:`~hgam.engine.gam_model.EngineGAMFit.scale_override` (``object$sig2``).
+
+**Not ported (refused by name).** Other free-scale families, quasi families, ``gamma != 1``, and anything
 needing the exact-REML Hessian (``vcov(unconditional=True)``); ``summary()`` reports no REML score.
 """
 
@@ -45,8 +48,8 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     """Fit ``model`` by the ``bgam.fitd`` performance iteration.
 
     Args:
-        model: Poisson or binomial; terms ``cr`` / ``tp`` / ``ti`` / ``sz`` / ``re`` / parametric (``select``
-            as set on the model).
+        model: Poisson, binomial or gaussian/identity; terms ``cr`` / ``tp`` / ``ti`` / ``sz`` / ``re`` /
+            parametric (``select`` as set on the model).
         data: covariate arrays keyed by name, plus the weights/offset columns if named.
         y: the response.
 
@@ -56,11 +59,13 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         HgamComputationError: propagated from the iteration.
     """
     family = resolve_family(model.family, model.link)
-    if not family.dispersion_fixed or family.name not in ("poisson", "binomial"):
+    gaussian_identity = family.name == "gaussian" and family.link.name == "identity"
+    if not (gaussian_identity or (family.dispersion_fixed and family.name in ("poisson", "binomial"))):
         raise HgamNotImplementedError(
-            f"gam(method='fREML', discrete=True): family {model.family!r} is not supported — "
-            "only poisson and binomial (the fixed-scale branch of bgam.fitd). Free-scale, "
-            "quasi and extended families are different builds (ADR-260 amendment 2)."
+            f"gam(method='fREML', discrete=True): family {model.family!r} with link {family.link.name!r} "
+            "is not supported — only poisson, binomial (the fixed-scale branch of bgam.fitd) and "
+            "gaussian/identity (its additive, scale-estimated branch). Other free-scale, quasi and "
+            "extended families are different builds (ADR-260 amendment 2)."
         )
     # discrete.mf (bam.r): every numeric covariate is binned before the design is built, so the
     # fit, its edf and its term states (prediction) are at the discretised covariates.
@@ -117,4 +122,5 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         outer_grad=res.grad,
         outer_hess=res.hess,
         fit_method="fREML-discrete",
+        scale_override=None if family.dispersion_fixed else res.scale,
     )

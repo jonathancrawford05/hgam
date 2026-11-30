@@ -270,7 +270,7 @@ def build_summary(
     deviance = family.deviance(fit.y, mu, w)
     null_dev = null_deviance(fit.y, family, fit.prior_weights, fit.offset)
     explained = (null_dev - deviance) / null_dev if np.isfinite(null_dev) and null_dev > 0 else (float("nan"))
-    scale = 1.0 if family.dispersion_fixed else float(fit.dispersion.fletcher)
+    scale = fit.estimated_scale()
 
     if len(parametric_names) != n_parametric:
         raise HgamValidationError(

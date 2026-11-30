@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-29 (fifty-fourth slice): gaussian, REML gam and discrete bam (PLAN step 3, families)
+
+Measured first: the REML gam met every gate on gaussian with no change. Ported `bgam.fitd`'s additive, scale-estimated branch and `Sl.fitChol`'s `phi.fixed = FALSE` branch into `bam_fitd` / `_fit_chol`; `EngineGAMFit.scale_override` carries `sig2` to Vp, `vcov` and `summary().scale`. Section 36 (36a-b REML, 36c-d discrete bam).
+Tests: 926 → 931 (+7 in `tests/test_gaussian_fit.py`; `test_gaussian_is_refused_by_name` and the gaussian case of `test_unsupported_families_are_refused_by_name` retired, SETTINGS condition 5). `make lint` clean. Tier 1 (mgcv 1.9.1): REML eta 7.1e-6, se 1.0e-4, edf 6.9e-3 of the gate; discrete eta 1.1e-12, se 1.4e-11, predict 1.2e-12, sig2 2e-13, Vp 8.4e-11.
+Deferred: one line (gaussian: 36b's null-space sp ridge; summary tests with an estimated scale). Next: Gamma.
+
 ## 2026-11-29 (fifty-third slice): `cc` in discrete bam (PLAN step 3, bases)
 
 `hgam.engine.gam_term_build.cc_term_basis` (smoothCon over smooth.construct.cc.smooth.spec on `discrete.mf`'s `mf0`, then Predict.matrix.cyclic.smooth at the binned rows), used by the builder and `fit_term_state`; `_smooth_groups` bins cc. Sections 35d (35b as a discrete bam) and 35e (select=TRUE), recording knots and mgcv's constraint direction.

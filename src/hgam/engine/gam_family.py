@@ -55,6 +55,7 @@ __all__ = [
     "Link",
     "binomial_cloglog",
     "binomial_logit",
+    "gamma_identity",
     "gamma_inverse",
     "gamma_log",
     "gaussian_identity",
@@ -539,6 +540,25 @@ def gamma_inverse() -> Family:
     return Family(
         "Gamma",
         inverse_link,
+        _gamma_variance,
+        _gamma_variance_prime,
+        dispersion_fixed=False,
+        deviance_terms=_gamma_deviance_terms,
+    )
+
+
+def gamma_identity() -> Family:
+    """Gamma, identity link (``stats::Gamma(link = "identity")``), the scale estimated.
+
+    R counterpart: ``Gamma(link = "identity")`` with ``make.link("identity")`` (stats): ``mu = eta``,
+    ``mu.eta = 1``; mgcv 1.9-4 uses it unchanged (``fix.family.link``, gam.fit3.r). Variance, deviance,
+    ``mustart`` and ``ls`` are :func:`gamma_log`'s; the link is :func:`gaussian_identity`'s. The link is not
+    canonical, so the observed Hessian weight's ``alpha`` is ``1 + 2 (y - mu) / mu``. ``mu`` stays positive on
+    the fits measured (section 41); ``validmu``'s step control for ``mu <= 0`` is not ported.
+    """
+    return Family(
+        "Gamma",
+        gaussian_identity().link,
         _gamma_variance,
         _gamma_variance_prime,
         dispersion_fixed=False,

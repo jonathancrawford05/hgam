@@ -198,7 +198,8 @@ def test_the_bare_and_factor_by_refusal_is_narrow(frame: Frame) -> None:
 @pytest.mark.parametrize(
     "family",
     [
-        "Gamma(link='identity')",
+        "Gamma(link='sqrt')",
+        "inverse.gaussian",
         "nb",
         "tweedie",
         "binomial(link='probit')",

@@ -180,13 +180,14 @@ def test_profiled_scale_is_the_stationary_point() -> None:
 
 
 def test_other_gamma_links_and_paths_are_refused_by_name() -> None:
-    """``Gamma(link = "log")`` and R's default ``inverse`` link (section 40,
-    ``tests/test_gamma_inverse_fit.py``) are ported: ``identity`` is refused by name, in a REML gam and in
+    """All three of R's Gamma links are ported: ``log``, the default ``inverse`` (section 40,
+    ``tests/test_gamma_inverse_fit.py``) and ``identity`` (section 41, ``tests/test_gamma_identity_fit.py``).
+    A link R's ``Gamma()`` does not offer (``sqrt``; R stops there) is refused by name, in a REML gam and in
     discrete bam; so is ``free_scale_ls`` for a family other than Gamma."""
     rng = np.random.default_rng(37)
     x = rng.uniform(0.0, 10.0, 200)
     data = {"x": x, "y": rng.gamma(4.0, np.exp(0.3 * np.sin(x)) / 4.0)}
-    for family in ('Gamma(link="identity")',):
+    for family in ('Gamma(link="sqrt")',):
         with pytest.raises(HgamNotImplementedError, match="Gamma"):
             gam('y ~ s(x, bs="cr")', data, family, method="REML")
         with pytest.raises(HgamNotImplementedError, match="Gamma"):

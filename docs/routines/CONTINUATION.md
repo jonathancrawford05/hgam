@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's fifty-ninth slice: Gamma(link="inverse") (section 40). The
-fifty-eighth, quasibinomial/logit (section 39), merged as PR #70. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixtieth slice: Gamma(link="identity") (section 41). The
+fifty-ninth, Gamma(link="inverse") (section 40), merged as PR #71. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -466,18 +466,23 @@ default Gamma link; its derivatives are in `second_deriv_mu_eta`, `third_deriv_m
 other link keeps its zero-coefficient start. `valideta` is not ported (DEFERRED). Tier 1: REML eta 3.3e-6, se 7.6e-5,
 edf 4.2e-3 of the gate; discrete eta 7.9e-13, Vp 5.9e-11. Tests: 960 pass.
 
+Gamma identity (2026-11-30, sixtieth slice; section 41, `tests/test_gamma_identity_fit.py`): `gamma_identity` is
+gaussian's identity `Link` with Gamma's variance, deviance and `ls`; it joins `_FAMILY_LINKS`, `_FREE_SCALE_PORTED` and
+`fit_engine_bam`'s free-scale pairs. `penalized_irls_general`'s `mustart <- y` start now covers Gamma's identity link too
+(measured: 41a-b also pass from the zero start). No other change: the identity link's derivatives were gaussian's. All
+three of R's Gamma links are ported; the refusal stand-ins are `Gamma(link="sqrt")` and `inverse.gaussian`. `validmu`
+is not ported (DEFERRED). Tier 1: REML eta 7.6e-6, se 5.2e-6, edf 2.3e-4 of the gate, sig2 1.2e-7; discrete eta 2.5e-12,
+se 1.8e-12, Vp 9.3e-12, Ve 1.6e-11. Tests: 968 pass.
+
 ## Next slice
 
-- Optional: Gamma(link="identity") (the last of Gamma's R links). Same shape as section 40: add `gamma_identity`
-  (gaussian's identity `Link`, Gamma's variance), its pairs in `_FAMILY_LINKS`, `_FREE_SCALE_PORTED` and
-  `fit_engine_bam`, and a section 41 fixture on section 37's data. The identity link with a zero start gives mu = 0
-  (Gamma's variance 0), so extend `penalized_irls_general`'s mustart start to it. Its refusals sit in
-  `tests/test_gamma_fit.py::test_other_gamma_links_and_paths_are_refused_by_name` and
-  `tests/frontend/test_api.py::test_unsupported_families_are_refused`; a new unported stand-in is needed there.
-  If it is not wanted, skip to `by=` below.
+- `by=` on ts, cs or ps (same shape as section 31, `tests/test_tp_by.py`): start with ts, whose basis is tp's with
+  `shrink`, so `build_python_tp_term(by=, group=)` should carry it; lift the `by=` refusal on ts in `formula.py` /
+  `TermSpec`, add a section 42 on section 28's data with z2 and g (numeric and factor by; REML gam and discrete bam).
+  Its refusal test (`tests/test_ts_fit.py`) is retired only with a fixture-backed replacement (SETTINGS condition 5).
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
-- After that: `by=` on ts, cs or ps if wanted (same shape as section 31).
+- After that: `by=` on cs, then ps.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

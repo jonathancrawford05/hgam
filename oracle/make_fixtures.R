@@ -1238,4 +1238,22 @@ for (sel in c(FALSE, TRUE)) {
                     c(by_extra(b40, nd28, sel), list(n_penalties = length(b40$sp), sig2 = b40$sig2,
                                                      Vp = unname(vcov(b40)), Ve = unname(vcov(b40, freq = TRUE))))))
 }
+# 41. the Gamma family with the identity link (free scale, non-canonical), the last of Gamma's R links. On
+# section 37's data (y37, shape 4; its mean is above 0.9, so the fitted mu stays positive). As section 40, with
+# Gamma(link = "identity"). 41a: y37 ~ s(x, bs = "cr") + s(z, bs = "cr", k = 6) as a REML gam, predict on new data
+# with se; 41b: 41a with select = TRUE; 41c, 41d: 41a and 41b as bam(method = "fREML", discrete = TRUE), with vcov's
+# Vp and Ve. sig2 is recorded beside each.
+for (sel in c(FALSE, TRUE)) {
+  m41 <- gam(as.formula(f37), family = Gamma(link = "identity"), data = d28, method = "REML", select = sel)
+  put(paste0("gam_gamma_identity_cr", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m41, d28, f37, "Gamma(link='identity')"), by_extra(m41, nd28, sel),
+        list(n_penalties = length(m41$sp), sig2 = m41$sig2, reml_scale = m41$reml.scale,
+             scale_est = m41$scale.estimated)))
+  b41 <- bam(as.formula(f37), family = Gamma(link = "identity"), data = d28, method = "fREML", discrete = TRUE,
+             select = sel)
+  put(paste0("bam_discrete_gamma_identity_cr", if (sel) "_select" else ""),
+      bam_disc_case(b41, d28, f37, "Gamma(link='identity')",
+                    c(by_extra(b41, nd28, sel), list(n_penalties = length(b41$sp), sig2 = b41$sig2,
+                                                     Vp = unname(vcov(b41)), Ve = unname(vcov(b41, freq = TRUE))))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

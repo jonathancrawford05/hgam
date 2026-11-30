@@ -86,6 +86,7 @@ from hgam.engine.gam_family import (
     Family,
     binomial_cloglog,
     binomial_logit,
+    gamma_identity,
     gamma_inverse,
     gamma_log,
     gaussian_identity,
@@ -151,6 +152,7 @@ _FAMILY_LINKS: dict[tuple[str, str], Callable[[], Family]] = {
     ("binomial", "cloglog"): binomial_cloglog,
     ("Gamma", "log"): gamma_log,
     ("Gamma", "inverse"): gamma_inverse,
+    ("Gamma", "identity"): gamma_identity,
 }
 """Every ``(family, link)`` pair this module resolves.
 ``ModelSpec.family``/``.link`` are free-text strings (Anchor 3), but this module

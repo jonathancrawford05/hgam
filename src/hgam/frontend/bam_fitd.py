@@ -194,6 +194,7 @@ _FREE_SCALE_PORTED = (
     ("gaussian", "identity"),
     ("Gamma", "log"),
     ("Gamma", "inverse"),
+    ("Gamma", "identity"),
     ("quasipoisson", "log"),
     ("quasibinomial", "logit"),
 )

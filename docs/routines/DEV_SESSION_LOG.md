@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixtieth slice): Gamma(link="identity"), REML gam and discrete bam (PLAN step 3, families)
+
+Added `gamma_identity` (gaussian's identity link, Gamma's variance, deviance and `ls`) to `_FAMILY_LINKS`, `_FREE_SCALE_PORTED` and `fit_engine_bam`; the REML P-IRLS `mustart <- y` start now covers it (41a-b also pass without it). Section 41 (41a-b REML, 41c-d discrete, section 37's data). All of R's Gamma links are ported.
+Tests: 960 → 968 (+6 in `tests/test_gamma_identity_fit.py`, +1 identity alpha test, +1 `inverse.gaussian` refusal case; the identity refusal cases now use `Gamma(link="sqrt")`). `make lint` clean. Tier 1 (mgcv 1.9.1): REML eta 7.6e-6, se 5.2e-6, edf 2.3e-4 of the gate, sig2 1.2e-7; discrete eta 2.5e-12, se 1.8e-12, Vp 9.3e-12.
+Deferred: one line (`validmu` not ported). Next: `by=` on ts.
+
 ## 2026-11-30 (fifty-ninth slice): Gamma(link="inverse"), REML gam and discrete bam (PLAN step 3, families)
 
 Merged PR #70 after checking all six SETTINGS conditions (branch delete refused by the proxy). Added `gamma_inverse` (R's default Gamma link) with its link derivatives in `second_deriv_mu_eta`, `third_deriv_mu_eta`, the REML Hessian's `_mu_series` and both `_linkfun`s; discrete bam needed nothing else. The REML gam first failed (P-IRLS started at coef 0, eta 0, mu Inf); it now starts from `mustart <- y` for the inverse link, as gam.fit3 does. Section 40 (40a-b REML, 40c-d discrete, section 37's data).

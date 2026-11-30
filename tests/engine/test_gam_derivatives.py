@@ -33,6 +33,7 @@ from hgam.engine.gam_derivatives import (
 from hgam.engine.gam_family import (
     binomial_cloglog,
     binomial_logit,
+    gamma_identity,
     gamma_inverse,
     gaussian_identity,
     poisson_log,
@@ -578,3 +579,21 @@ def test_inverse_link_derivatives_match_differences() -> None:
     series = _mu_series(family, eta)
     for k in range(series.shape[0]):
         np.testing.assert_allclose(series[k], (-1.0) ** k * mu ** (k + 1), rtol=1e-14)
+
+
+# --- Gamma with the identity link (section 41) -----------------------------------
+
+
+def test_gamma_identity_alpha_is_the_non_canonical_newton_factor() -> None:
+    """``mu = eta``, ``V = mu^2``: ``alpha = 1 + (y - mu) V'/V = 1 + 2 (y - mu) / mu`` (Wood 2011,
+    section 3.2), and ``d(alpha)/d(eta)`` matches a central difference of it."""
+    family = gamma_identity()
+    eta = np.linspace(0.5, 3.0, 9)
+    mu = family.link.linkinv(eta)
+    np.testing.assert_allclose(mu, eta, rtol=0, atol=0)
+    y = mu * np.random.default_rng(41).gamma(4.0, 0.25, size=9)
+    np.testing.assert_allclose(newton_alpha(family, y, eta, mu), 1.0 + 2.0 * (y - mu) / mu, rtol=1e-14)
+    fd = (newton_alpha(family, y, eta + _FD, eta + _FD) - newton_alpha(family, y, eta - _FD, eta - _FD)) / (
+        2 * _FD
+    )
+    np.testing.assert_allclose(dalpha_deta(family, y, eta, mu), fd, rtol=1e-6)

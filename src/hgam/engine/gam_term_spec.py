@@ -235,16 +235,16 @@ class TermSpec:
                 )
         elif self.basis == "ps":
             # smooth.construct.ps.smooth.spec at m = c(2, 2): one covariate, one k, knots placed from the data
-            # range (supplied knots are not ported); smoothCon expands a numeric or factor by as for tp.
+            # range or supplied (a range or k + 4 values, ps_knots); smoothCon expands a numeric or factor by
+            # as for tp.
             if len(self.variables) != 1 or len(self.k) != 1:
                 raise HgamValidationError(
                     f"TermSpec {self.label!r} is basis='ps' with variables {self.variables!r} and "
                     f"k={self.k!r}; only a single-covariate P-spline with one k is built."
                 )
-            if self.knots is not None or self.factor:
+            if self.factor:
                 raise HgamNotImplementedError(
-                    f"TermSpec {self.label!r}: supplied knots or factor=True on a P-spline (bs='ps') "
-                    "is not ported."
+                    f"TermSpec {self.label!r}: factor=True on a P-spline (bs='ps') is not ported."
                 )
         elif self.basis == "cc":
             # smooth.construct.cc.smooth.spec: one covariate, one k, knots by place.knots or supplied (a range

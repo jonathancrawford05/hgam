@@ -282,15 +282,18 @@ def ps_term_basis(x: np.ndarray, term: TermSpec) -> tuple[np.ndarray, np.ndarray
     padded frame ``mf0``: the knots (from its range), ``scale.penalty`` (``norm(X, "I")`` over its rows) and
     the ``colMeans`` constraint are all taken over that frame's column, and the design at ``x`` (the binned
     data rows, all inside the frame's range) is ``Predict.matrix.pspline.smooth`` on those knots, as for tp
-    (:func:`tp_term_basis`).
+    (:func:`tp_term_basis`). Supplied knots (``term.knots``) take :func:`~hgam.engine.gam_basis_ps.ps_knots`'s
+    branches: a two-value range replaces the column's range, a full ``k + 4`` vector is used as it is.
     """
     x = np.asarray(x, dtype=np.float64)
     x0 = frame_column(term.variables[0])
+    supplied = term.knots_by_variable().get(term.variables[0])
+    knots_in = None if supplied is None else np.asarray(supplied, dtype=np.float64)
     if x0 is None:
-        design_u, s_u, knots = ps_basis(x, term.k[0])
+        design_u, s_u, knots = ps_basis(x, term.k[0], knots_in)
         frame_design = design_u
     else:
-        frame_design, s_u, knots = ps_basis(np.asarray(x0, dtype=np.float64), term.k[0])
+        frame_design, s_u, knots = ps_basis(np.asarray(x0, dtype=np.float64), term.k[0], knots_in)
         design_u = ps_predict_design(x, knots)
     return design_u, s_u, knots, sum_to_zero_null_space(frame_design)
 

@@ -42,7 +42,7 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    `cs`: REML gam (with and without select) and discrete bam (section 33, 2026-11-29, PR #61; the basis is gated
    in either order of its null pair, Jonathan's Q1 option (a)).
    `ps`: REML gam (with and without select) at m = c(2, 2) (section 34, 2026-11-29); discrete bam (sections 34d-e,
-   2026-11-29). Supplied knots and `m=` are refused; `by=` is ported (section 44).
+   2026-11-29). `m=` is refused; `by=` (section 44) and supplied knots (section 47) are ported.
    `cc`: REML gam (with and without select) (section 35, 2026-11-29); discrete bam (sections 35d-e, 2026-11-29).
    `by=` (section 45) and supplied knots (section 46) are ported. The bases are done; next: the families, gaussian first.
    gaussian (identity): REML gam measured with no change; discrete bam ports `bgam.fitd`'s additive,
@@ -57,7 +57,8 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    change. On cs (section 43, 2026-11-30): both paths; the null pair's order moves mgcv's own eta by 5.4e-4 there.
    On ps (section 44, 2026-11-30): both paths, `build_python_ps_term` gains tp's by handling. On cc (section 45,
    2026-11-30): both paths, `build_python_cc_term` the same; `by=` is ported on every basis in scope. Supplied knots on cc
-   (section 46, 2026-11-30): a range placed with the data, or k values as given. Next: supplied knots on ps.
+   (section 46, 2026-11-30): a range placed with the data, or k values as given. On ps (section 47, 2026-11-30): a
+   range the knots are spaced over, or k + 4 values as given. Next: supplied knots on tp (and ts).
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

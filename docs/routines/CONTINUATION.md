@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-fifth slice: supplied knots on cc (section 46). The
-sixty-fourth, `by=` on cc (section 45), merged as PR #76. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-sixth slice: supplied knots on ps (section 47). The
+sixty-fifth, supplied knots on cc (section 46), merged as PR #77. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -519,16 +519,31 @@ vs mgcv's `xp` 3.4e-16; eta 2.2e-8, se 2.3e-11, edf 5.4e-7 of the gate, predict 
 assertions of `test_cc_refusals_name_what_is_missing` are replaced by `test_cc_knots_meets_the_gates` (46c added on
 the PR #77 review). Tests: 1023.
 
+Supplied knots on ps (2026-11-30, sixty-sixth slice; section 47, `tests/test_ps_knots.py`): `ps_knots(x, k, supplied)`
+in `hgam.engine.gam_basis_ps` ports `smooth.construct.ps.smooth.spec`'s knot branch (none: the data range; two values:
+that range, which must include the data, else "knot range does not include data"; both widened by 0.1% and spanned by
+k + 4 evenly spaced knots; else used as given, a length other than k + 4 stops). `ps_basis` warns, as mgcv does, when a
+basis function has no data. `ps_basis(knots=)` and `ps_term_basis` take `term.knots`; `api`'s `ps_knots` feeds every ps
+smooth, by or not (a `by_knots` map now picks cr/cc/ps); `TermSpec` no longer refuses knots on ps. 47a range
+`c(-0.5, 10.5)`, 47b twelve uneven knots (inner range [-0.05, 10.05]), on `p ~ s(x, bs="ps", k=8) + s(z, bs="cr", k=6)`
+(section 28's data); 47c the same knots with a numeric and a factor `by` (section 31's data, k = 8); REML gam and
+discrete bam (tier 1 mgcv 1.9.1): knots, X, S 1.7e-15, each fit's knots vs mgcv's `knots` 1.0e-16; eta 2.5e-9, se
+6.2e-10, edf 2.9e-6 of the gate, predict 4.1e-9 / se 9.8e-10. The knots assertions of
+`test_ps_refusals_name_what_is_missing` are replaced by `test_ps_knots_meets_the_gates` (the test keeps `m=` and now
+holds `factor=True`'s refusal). PR #78 review: an unsorted full vector is refused by name (`spline.des` sorts it, but
+mgcv keeps `object$knots` unsorted for `Predict.matrix.pspline.smooth`; not measured), the "no information" warning
+is tested, and the two warnings come in mgcv's order. Tests: 1041.
+
 ## Next slice
 
-- Supplied knots on ps (SCOPE: user-supplied `knots`): `smooth.construct.ps.smooth.spec` (smooth.r, 1.9-4) reads
-  `k <- knots[[term]]`. With none, `xl, xu` are the data range; with two values they are `min(k), max(k)`, and a range
-  that does not include the data stops ("knot range does not include data"). Either way the range is widened by
-  `xr * 0.001` and `nk + 2 * m[1] + 2` evenly spaced knots are laid (nk = k - m[1]). Any other vector is used as given
-  and must have `k + m[1] + 2` (k + 4 at m = c(2, 2)) values, or it stops. Today `api.refuse_knots` and `TermSpec`
-  refuse knots on ps; `ps_basis` / `ps_term_basis` place them from the range (in discrete bam over `mf0`). Port both
-  branches, lift the refusals. Section 47 on section 34's data: a range and a full knot vector, REML gam and discrete
-  bam, plus smoothCon's knots, X and S.
+- Supplied knots on tp (SCOPE: user-supplied `knots`), first step one covariate: `smooth.construct.tp.smooth.spec`
+  (smooth.r, 1.9-4, lines 1248-1385) collects `knots[[term]] - shift` into `knt` (nk = its length; more knots than
+  data warns and drops them; fewer than k stops in `construct_tprs`) and passes them to `C_construct_tprs`, which
+  builds the eigen-basis on the knots and evaluates it at the data (tprs.c). Today `api.refuse_knots` refuses knots on
+  tp and ts. Read tprs.c's knot path, port it into `gam_basis_tp` (beside the no-knots path), lift the refusal for tp
+  (ts follows as tp with shrink). Section 48 on section 28's data: k = 8 with 20 supplied knots, smoothCon's X and S,
+  a REML gam and a discrete bam (check how `gam.setup` / `mf0` treats tp knots there before committing to that case;
+  refuse it if it differs).
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;

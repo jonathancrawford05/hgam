@@ -1343,4 +1343,27 @@ for (f45 in list(list("a", f45a), list("b", f45b))) {
         bam_disc_case(b45, d31, f45[[2]], "binomial(link='cloglog')", by_extra(b45, nd31, sel)))
   }
 }
+# 46. supplied knots on cc (smooth.construct.cc.smooth.spec, smooth.r): k <- knots[[term]]; two values are a range,
+# placed with the data by place.knots(c(k, x), nk); otherwise the vector is used as it is (a length other than nk
+# stops). 46a: a range wider than the data, c(-0.5, 10.5); 46b: a full vector of k = 8 knots. On section 28's data,
+# p ~ s(x, bs = "cc", k = 8) + s(z, bs = "cr", k = 6). For each: smoothCon's knots, X and S (absorbed), a REML gam and a
+# discrete bam (gam.setup places the range with mf0's binned values), predict on new data with se, the knots used.
+f46 <- "p ~ s(x, bs='cc', k=8) + s(z, bs='cr', k=6)"
+k46 <- list(range = c(-0.5, 10.5), full = c(-0.2, 1, 2.6, 4.1, 5.5, 7.2, 8.8, 10.2))
+for (tag in names(k46)) {
+  kn <- list(x = k46[[tag]])
+  sc46 <- smoothCon(s(x, bs = "cc", k = 8), d28, knots = kn, absorb.cons = TRUE)[[1]]
+  put(paste0("smoothcon_cc_k8_knots_", tag), list(x = d28$x, k = 8, knots_in = kn$x, knots = sc46$xp, X = sc46$X,
+                                                 S = sc46$S[[1]]))
+  m46 <- gam(as.formula(f46), family = binomial(link = "cloglog"), weights = n, data = d28, method = "REML",
+             knots = kn)
+  put(paste0("gam_binomial_cloglog_cc_knots_", tag, "_reml"),
+      c(gam_case(m46, d28, f46, "binomial(link='cloglog')"), by_extra(m46, nd28),
+        list(knots_in = kn$x, cc_knots = m46$smooth[[1]]$xp)))
+  b46 <- bam(as.formula(f46), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",
+             discrete = TRUE, knots = kn)
+  put(paste0("bam_discrete_binomial_cloglog_cc_knots_", tag),
+      bam_disc_case(b46, d28, f46, "binomial(link='cloglog')",
+                    c(by_extra(b46, nd28), list(knots_in = kn$x, cc_knots = b46$smooth[[1]]$xp))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

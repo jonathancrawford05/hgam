@@ -247,17 +247,16 @@ class TermSpec:
                     "is not ported."
                 )
         elif self.basis == "cc":
-            # smooth.construct.cc.smooth.spec: one covariate, one k, knots by place.knots (supplied knots are
-            # not ported); smoothCon expands a numeric or factor by as for ps.
+            # smooth.construct.cc.smooth.spec: one covariate, one k, knots by place.knots or supplied (a range
+            # or k values, cc_knots); smoothCon expands a numeric or factor by as for ps.
             if len(self.variables) != 1 or len(self.k) != 1:
                 raise HgamValidationError(
                     f"TermSpec {self.label!r} is basis='cc' with variables {self.variables!r} and "
                     f"k={self.k!r}; only a single-covariate cyclic cubic spline with one k is built."
                 )
-            if self.knots is not None or self.factor:
+            if self.factor:
                 raise HgamNotImplementedError(
-                    f"TermSpec {self.label!r}: supplied knots or factor=True on a cyclic cubic spline "
-                    "(bs='cc') is not ported."
+                    f"TermSpec {self.label!r}: factor=True on a cyclic cubic spline (bs='cc') is not ported."
                 )
         elif self.basis in ("ti", "te", "t2") and len(self.variables) < 2:
             raise HgamValidationError(

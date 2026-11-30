@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-fifth slice): supplied knots on cc, REML gam and discrete bam (PLAN step 3)
+
+Merged PR #76 after checking all six SETTINGS conditions (branch delete refused by the proxy). Ported `smooth.construct.cc.smooth.spec`'s knot branch as `cc_knots` (a two-value range placed with the data, or k values as given); `cc_basis` / `cc_term_basis` / `api` carry it, and `TermSpec` and `api` no longer refuse knots on cc. Section 46 (46a range, 46b full vector; smoothCon basis, REML gam and discrete bam).
+Tests: 1008 → 1015 (+7 in `tests/test_cc_knots.py`; the knots assertions in `test_cc_refusals_name_what_is_missing` replaced by `test_cc_knots_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): knots/X/S 3.9e-15, eta 2.2e-8, se 4.2e-13, edf 7.6e-8 of the gate, predict 1.8e-8 / se 2.4e-13.
+Deferred: nothing new (DEFERRED's cc line no longer lists supplied knots). Next: supplied knots on ps.
+
 ## 2026-11-30 (sixty-fourth slice): `by=` on cc, REML gam and discrete bam (PLAN step 3)
 
 Lifted the parser's and `TermSpec`'s refusals of `by=` on cc; `build_python_cc_term` gains ps's by handling, and `fit_term_state` / `predict_term_design` follow. Section 45 (45a numeric by, 45b factor by; REML gam and discrete bam, with and without select). `by=` is now ported on every basis in scope.

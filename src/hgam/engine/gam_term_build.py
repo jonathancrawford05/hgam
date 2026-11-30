@@ -353,16 +353,20 @@ def cc_term_basis(
     (``gam()``) the basis is built on ``x`` itself. Inside one (``bam(discrete = TRUE)``), ``gam.setup``
     builds the smooth on ``discrete.mf``'s padded frame ``mf0``: ``place.knots`` over its sorted unique
     values, ``scale.penalty`` (``norm(X, "I")`` over its rows) and the ``colMeans`` constraint over its rows;
-    the design at ``x`` (the binned data rows, inside the knots) is ``Predict.matrix.cyclic.smooth`` on those
-    knots, as for ps (:func:`ps_term_basis`).
+    the design at ``x`` (the binned data rows) is ``Predict.matrix.cyclic.smooth`` on those knots, as for ps
+    (:func:`ps_term_basis`). Supplied knots (``term.knots``) take :func:`~hgam.engine.gam_basis_cc.cc_knots`'s
+    branches: a two-value range is placed with the column (``place.knots(c(k, x), nk)``), a full vector is
+    used as it is.
     """
     x = np.asarray(x, dtype=np.float64)
     x0 = frame_column(term.variables[0])
+    supplied = term.knots_by_variable().get(term.variables[0])
+    knots_in = None if supplied is None else np.asarray(supplied, dtype=np.float64)
     if x0 is None:
-        design_u, s_u, knots, bd = cc_basis(x, term.k[0])
+        design_u, s_u, knots, bd = cc_basis(x, term.k[0], knots_in)
         frame_design = design_u
     else:
-        frame_design, s_u, knots, bd = cc_basis(np.asarray(x0, dtype=np.float64), term.k[0])
+        frame_design, s_u, knots, bd = cc_basis(np.asarray(x0, dtype=np.float64), term.k[0], knots_in)
         design_u = cc_predict_design(x, knots, bd)
     return design_u, s_u, knots, bd, sum_to_zero_null_space(frame_design)
 

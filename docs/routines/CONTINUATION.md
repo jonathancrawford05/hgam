@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-fourth slice: `by=` on cc (section 45). The sixty-third,
-`by=` on ps (section 44), merged as PR #75. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-fifth slice: supplied knots on cc (section 46). The
+sixty-fourth, `by=` on cc (section 45), merged as PR #76. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -508,14 +508,25 @@ select (8 fixtures, tier 1 mgcv 1.9.1): eta 6.3e-9, se 7.9e-12, edf 1.6e-4 of th
 The `by=` assertions of `test_cc_refusals_name_what_is_missing` are replaced by `test_cc_by_meets_the_gates`. `by=` is
 now ported on every basis in scope (cr, cs, tp, ts, ps, cc). Tests: 1008.
 
+Supplied knots on cc (2026-11-30, sixty-fifth slice; section 46, `tests/test_cc_knots.py`): `cc_knots(x, k, supplied)`
+in `hgam.engine.gam_basis_cc` ports `smooth.construct.cc.smooth.spec`'s knot branch (none: `place.knots(x, nk)`; two
+values: `place.knots(c(k, x), nk)`; else used as given, a length other than k stops). `cc_basis(knots=)` and
+`cc_term_basis` take `term.knots` (in discrete bam the range is placed with `mf0`'s values); `api`'s `cc_knots` feeds
+every cc smooth, by or not; `TermSpec` no longer refuses knots on cc. 46a range `c(-0.5, 10.5)`, 46b eight knots, on
+`p ~ s(x, bs="cc", k=8) + s(z, bs="cr", k=6)` (section 28's data), REML gam and discrete bam (tier 1 mgcv 1.9.1):
+knots, X, S 3.9e-15; eta 2.2e-8, se 4.2e-13, edf 7.6e-8 of the gate, predict 1.8e-8 / se 2.4e-13. The knots
+assertions of `test_cc_refusals_name_what_is_missing` are replaced by `test_cc_knots_meets_the_gates`. Tests: 1015.
+
 ## Next slice
 
-- Supplied knots on cc (SCOPE: user-supplied `knots`): `smooth.construct.cc.smooth.spec` (smooth.r, 1.9-4) takes
-  `k <- knots[[term]]`; a two-value range becomes `place.knots(c(k, x), nk)`, a full vector of length k is used as is,
-  any other length is an error. Today `api` refuses `knots=` on cc (`refuse_knots`) and `TermSpec` refuses `knots` on
-  cc. Port both branches into `cc_basis` / `cc_term_basis` (in discrete bam the knots are placed over `mf0`'s column
-  as now, with the range prepended), and lift the refusals. Section 46 on section 35's data (d28): 46a a two-value
-  range wider than the data, 46b a full knot vector; REML gam and discrete bam. After that: supplied knots on ps.
+- Supplied knots on ps (SCOPE: user-supplied `knots`): `smooth.construct.ps.smooth.spec` (smooth.r, 1.9-4) reads
+  `k <- knots[[term]]`. With none, `xl, xu` are the data range; with two values they are `min(k), max(k)`, and a range
+  that does not include the data stops ("knot range does not include data"). Either way the range is widened by
+  `xr * 0.001` and `nk + 2 * m[1] + 2` evenly spaced knots are laid (nk = k - m[1]). Any other vector is used as given
+  and must have `k + m[1] + 2` (k + 4 at m = c(2, 2)) values, or it stops. Today `api.refuse_knots` and `TermSpec`
+  refuse knots on ps; `ps_basis` / `ps_term_basis` place them from the range (in discrete bam over `mf0`). Port both
+  branches, lift the refusals. Section 47 on section 34's data: a range and a full knot vector, REML gam and discrete
+  bam, plus smoothCon's knots, X and S.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;

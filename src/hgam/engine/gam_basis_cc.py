@@ -2,7 +2,7 @@
 curvature match at the two end knots, so the first and last knot carry one coefficient (``k - 1`` columns).
 
 mgcv counterpart: ``smooth.construct.cc.smooth.spec`` (with its local ``getBD``), ``place.knots``, ``cwrap``
-and ``Predict.matrix.cyclic.smooth`` (smooth.r), mgcv 1.9-4, with no supplied knots. ``smoothCon`` then
+and ``Predict.matrix.cyclic.smooth`` (smooth.r), mgcv 1.9-4, with knots placed or supplied. ``smoothCon`` then
 applies ``scale.penalty`` and the ``colMeans(X)`` sum-to-zero constraint, exactly as for cr
 (:func:`hgam.engine.gam_basis_cr.absorb_sum_to_zero_constraint`).
 
@@ -18,6 +18,7 @@ __all__ = [
     "CC_MIN_K",
     "cc_basis",
     "cc_bd",
+    "cc_knots",
     "cc_predict_design",
     "cc_wrap",
     "place_knots",
@@ -141,13 +142,37 @@ def cc_predict_design(x: np.ndarray, knots: np.ndarray, bd: np.ndarray) -> np.nd
     return np.asarray(out, dtype=np.float64)
 
 
-def cc_basis(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def cc_knots(x: np.ndarray, k: int, supplied: np.ndarray | None = None) -> np.ndarray:
+    """mgcv counterpart: the knot branch of ``smooth.construct.cc.smooth.spec`` (smooth.r), mgcv 1.9-4.
+
+    ``k <- knots[[object$term]]``: with none supplied, ``place.knots(x, nk)``; with two values (a range),
+    ``place.knots(c(k, x), nk)``, so the range's ends join ``x``'s unique values; otherwise the supplied
+    vector is used as it is, and a length other than ``nk`` stops (``"number of supplied knots != k for a cc
+    smooth"``).
+    """
+    x = np.asarray(x, dtype=np.float64)
+    if supplied is None:
+        return place_knots(x, k)
+    supplied = np.asarray(supplied, dtype=np.float64)
+    if supplied.size == 2:
+        return place_knots(np.concatenate([supplied, x]), k)
+    if supplied.size != k:
+        raise HgamValidationError(
+            f"cc_knots: {supplied.size} supplied knots != k ({k}) for a cc smooth (mgcv stops here too)."
+        )
+    return supplied.copy()
+
+
+def cc_basis(
+    x: np.ndarray, k: int, knots: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """The **unconstrained** cc design ``(n, k - 1)`` and ``smoothCon``-scaled penalty, the knots and ``BD``.
 
-    mgcv counterpart: ``smooth.construct.cc.smooth.spec`` (smooth.r), mgcv 1.9-4, with no supplied knots:
-    ``place.knots(x, k)``, the penalty ``t(D) %*% BD`` made exactly symmetric, the design
-    ``Predict.matrix.cyclic.smooth``; then ``smoothCon``'s ``scale.penalty``,
-    ``S / (norm(S) / norm(X, "I")^2)``, as :func:`~hgam.engine.gam_basis_cr.cr_basis`.
+    mgcv counterpart: ``smooth.construct.cc.smooth.spec`` (smooth.r), mgcv 1.9-4: the knots by
+    :func:`cc_knots` (``knots`` is the supplied ``knots[[term]]``, or ``None``), the penalty ``t(D) %*% BD``
+    made exactly symmetric, the design ``Predict.matrix.cyclic.smooth`` (``x`` outside the knots wrapped by
+    ``cwrap``); then ``smoothCon``'s ``scale.penalty``, ``S / (norm(S) / norm(X, "I")^2)``, as
+    :func:`~hgam.engine.gam_basis_cr.cr_basis`.
     """
     x = np.asarray(x, dtype=np.float64)
     if k < CC_MIN_K:
@@ -155,7 +180,7 @@ def cc_basis(x: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray,
             f"cc_basis: k={k}; a cyclic cubic spline needs k >= {CC_MIN_K} "
             "(mgcv raises it to 4 with a warning)."
         )
-    knots = place_knots(x, k)
+    knots = cc_knots(x, k, knots)
     _, d, bd = cc_bd(knots)
     s = d.T @ bd
     s = (s + s.T) / 2

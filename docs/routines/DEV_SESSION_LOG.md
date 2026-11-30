@@ -3,7 +3,7 @@
 ## 2026-11-30 (sixty-seventh slice): supplied knots on tp and ts, REML gam and discrete bam (PLAN step 3)
 
 Merged PR #78 after checking all six SETTINGS conditions (branch delete refused by the proxy). Ported `tprs_setup`'s knot branch (tprs.c) into `tp_construct(knots=)`, with its `pure_knot` branch and mgcv's `QT` (matrix.c) for exactly k knots; `tp_term_basis` / `api` carry it for tp and ts, by or not. Section 48 (48a 20 knots, 48b k knots, 48c ts, 48d numeric and factor `by`).
-Tests: 1041 → 1055 (+15 in `tests/test_tp_knots.py`; −1, `test_knots_on_a_tp_smooth_are_not_ported`, replaced by `test_tp_knots_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): basis 1.8e-10 in mgcv's gauge, Xu/shift 1.1e-15, eta 7.0e-12, se 2.2e-11, edf 4.2e-6 of the gate, predict 7.3e-12.
+Tests: 1041 → 1055 → 1058 (+15 in `tests/test_tp_knots.py`, +3 on the PR #79 review: 48e, k distinct values without knots; −1, `test_knots_on_a_tp_smooth_are_not_ported`, replaced by `test_tp_knots_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): basis 1.8e-10 in mgcv's gauge, Xu/shift 1.1e-15, eta 7.0e-12, se 2.2e-11, edf 4.2e-6 of the gate, predict 7.3e-12.
 Deferred: tp knots mgcv ignores (more than n, fewer than k) are refused. Next: carried nits (threads, section 30b shift).
 
 ## 2026-11-30 (sixty-sixth slice): supplied knots on ps, REML gam and discrete bam (PLAN step 3)

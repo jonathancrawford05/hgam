@@ -1463,4 +1463,19 @@ fit48("ts_knots_many", "p ~ s(x, bs='ts', k=8) + s(z, bs='cr', k=6)", d28, nd28,
 fit48("tp_by_numeric_knots_many", "p ~ s(x, bs='tp', by=z2, k=8) + s(z, bs='cr', k=6)", d31, nd31,
       list(x = k48$many))
 fit48("tp_by_factor_knots_many", "p ~ g + s(x, bs='tp', by=g, k=8)", d31, nd31, list(x = k48$many))
+# 48e: no knots, but the data have exactly k = 8 distinct values (a banded covariate): tprs_setup's pure_knot branch
+# (Xu->r == k) is taken whatever knots are, so the eigen step is skipped here too. Section 28's frame with x replaced
+# by 8 levels in turn; smoothCon's X, S, shift and Xu, and a REML gam and a discrete bam with predict on new data.
+d48e <- d28; d48e$x <- rep(c(0, 1, 2.5, 3, 4.2, 6, 7.1, 9), length.out = nrow(d28))
+sc48e <- smoothCon(s(x, bs = "tp", k = 8), d48e, absorb.cons = TRUE)[[1]]
+put("smoothcon_tp_k8_eight_values", list(x = d48e$x, k = 8, X = sc48e$X, S = sc48e$S[[1]], tp_shift = sc48e$shift,
+                                         tp_xu = as.numeric(sc48e$Xu)))
+f48e <- "p ~ s(x, bs='tp', k=8) + s(z, bs='cr', k=6)"
+m48e <- gam(as.formula(f48e), family = binomial(link = "cloglog"), weights = n, data = d48e, method = "REML")
+put("gam_binomial_cloglog_tp_eight_values_reml",
+    c(gam_case(m48e, d48e, f48e, "binomial(link='cloglog')"), by_extra(m48e, nd28), tp48(m48e)))
+b48e <- bam(as.formula(f48e), family = binomial(link = "cloglog"), weights = n, data = d48e, method = "fREML",
+            discrete = TRUE)
+put("bam_discrete_binomial_cloglog_tp_eight_values",
+    bam_disc_case(b48e, d48e, f48e, "binomial(link='cloglog')", c(by_extra(b48e, nd28), tp48(b48e))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

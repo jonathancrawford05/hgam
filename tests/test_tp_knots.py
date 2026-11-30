@@ -34,6 +34,9 @@ for _stem in (
 ):
     CASES[f"gam_binomial_cloglog_{_stem}_reml"] = {"method": "REML"}
     CASES[f"bam_discrete_binomial_cloglog_{_stem}"] = {"method": "fREML", "discrete": True}
+# 48e: no knots, but exactly k = 8 distinct data values, which also takes tprs_setup's pure_knot branch
+CASES["gam_binomial_cloglog_tp_eight_values_reml"] = {"method": "REML"}
+CASES["bam_discrete_binomial_cloglog_tp_eight_values"] = {"method": "fREML", "discrete": True}
 
 
 def _columns(rows: list[dict]) -> dict[str, np.ndarray]:
@@ -48,16 +51,21 @@ def _rel(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.max(np.abs(a - b)) / np.max(np.abs(b)))
 
 
-@pytest.mark.parametrize("tag", ["many", "exact"])
-def test_tp_basis_at_supplied_knots_matches_smoothcon(tag: str, load_fixture, margin) -> None:
+@pytest.mark.parametrize(
+    "name", ["smoothcon_tp_k8_knots_many", "smoothcon_tp_k8_knots_exact", "smoothcon_tp_k8_eight_values"]
+)
+def test_tp_basis_at_supplied_knots_matches_smoothcon(name: str, load_fixture, margin) -> None:
     """48a/48b: smoothCon's absorbed X and S at supplied knots, up to the eigenvector gauge; its shift and
-    unique shifted knots ``Xu`` element-wise."""
-    name = f"smoothcon_tp_k8_knots_{tag}"
+    unique shifted knots ``Xu`` element-wise. 48e: the same with no knots and exactly k distinct data values
+    (``pure_knot`` entered from the data)."""
     fx = load_fixture(name)
     x = np.asarray(fx["x"], dtype=np.float64)
     x_ref = np.asarray(fx["X"], dtype=np.float64)
     s_ref = np.asarray(fx["S"], dtype=np.float64)
-    design, s, state = tp_basis(x, fx["k"], knots=np.asarray(fx["knots_in"], dtype=np.float64))
+    knots_in = fx.get("knots_in")
+    design, s, state = tp_basis(
+        x, fx["k"], knots=None if knots_in is None else np.asarray(knots_in, dtype=np.float64)
+    )
     design_c, s_c = absorb_sum_to_zero_constraint(design, s)
     assert design_c.shape == x_ref.shape == (x.size, fx["k"] - 1)
     t, *_ = np.linalg.lstsq(design_c, x_ref, rcond=None)
@@ -79,7 +87,12 @@ def test_tp_knots_meets_the_gates(name: str, load_fixture, margin) -> None:
     fx = load_fixture(name)
     data = _columns(fx["data"])
     fit = gam(
-        fx["formula"].replace("'", '"'), data, FAMILY, weights="n", knots={"x": fx["knots_in"]}, **CASES[name]
+        fx["formula"].replace("'", '"'),
+        data,
+        FAMILY,
+        weights="n",
+        knots={"x": fx["knots_in"]} if "knots_in" in fx else None,
+        **CASES[name],
     )
     assert fit.converged
     labels = fx["labels"]

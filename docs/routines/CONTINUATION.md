@@ -550,7 +550,9 @@ basis in mgcv's gauge 1.8e-10 (S) / 2.1e-11 (X), shift and Xu 1.1e-15; eta 7.0e-
 gate, predict 7.3e-12 / se 2.2e-11. Removed (SETTINGS condition 5's exception, replacement
 `test_tp_knots_meets_the_gates`): `tests/test_cr_knots.py::test_knots_on_a_tp_smooth_are_not_ported` and the knots
 case of `test_a_tp_term_takes_one_variable_one_k_and_no_knots_or_factor` (renamed `..._and_no_factor`). Supplied
-knots now reach every basis in scope (fs on a tp base stays refused, PR #55). Tests: 1055.
+knots now reach every basis in scope (fs on a tp base stays refused, PR #55). PR #79 review: section 48e holds the
+other entry into `pure_knot`, no knots and exactly k distinct data values (a banded covariate; this changed the basis
+there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and discrete bam. Tests: 1058.
 
 ## Next slice
 

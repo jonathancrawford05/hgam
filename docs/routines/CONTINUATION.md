@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's fifty-seventh slice: quasipoisson (section 38). The fifty-sixth,
-Gamma in discrete bam (sections 37c-d), merged as PR #68. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's fifty-eighth slice: quasibinomial/logit (section 39). The
+fifty-seventh, quasipoisson (section 38), merged as PR #69. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -454,16 +454,22 @@ discrete bam lifts `bam_fitd`'s refusal (`_FREE_SCALE_PORTED`, `mustart <- y + 0
 names Gamma explicitly. Tier 1: REML eta 1.6e-7, se 1.6e-7, edf 1.7e-5 of the gate; discrete eta 8.4e-15, Vp 1.4e-14.
 Tests: 947 pass.
 
+quasibinomial (2026-11-30, fifty-eighth slice; section 39, `tests/test_quasibinomial_fit.py`): `quasibinomial_logit` is
+binomial/logit with a free scale; it joins every binomial name dispatch (`variance_deriv`, `variance_second_deriv`,
+`_variance_series`, both `_initial_mu`s) and `_FREE_SCALE_PORTED`. The REML gam met every gate with no algorithm change,
+as quasipoisson did. Tier 1: REML eta 1.5e-4, se 8.0e-4, edf 4.6e-2 of the gate (39b, the null-space sp ridge), sig2
+3.8e-7; discrete eta 5.4e-13, Vp 1.1e-11. Tests: 953 pass.
+
 ## Next slice
 
-- quasibinomial (logit link) in a REML gam and discrete bam (PLAN step 3; SCOPE lists "the quasi families, with
-  mgcv's links"). Add `quasibinomial_logit` to `gam_family` (binomial's variance, deviance and `mustart`, free scale)
-  and to `_DEFAULT_LINK`; measure a section 39 fixture (a proportion response with trial weights on section 28's
-  data, REML and discrete, with and without select) before porting more. The quasi `ls` is the same as for
-  quasipoisson, so the REML closed-form profile should hold. Add it to `_FREE_SCALE_PORTED` and `fit_engine_bam`'s
-  list. The engine refusal test in `tests/frontend/test_bam_fitd.py` builds a quasibinomial by hand: it needs a new
-  unported case then (an extended family, or Gamma's inverse link built by hand).
-- Then Gamma's other links (`inverse`, R's default; `identity`) if they meet the gates as cheaply.
+- Gamma's other links (`inverse`, R's default; `identity`) in a REML gam and discrete bam (PLAN step 3). Add
+  `gamma_inverse`/`gamma_identity` to `gam_family` (the `inverse` link needs `linkinv = 1/eta`, `mu_eta = -1/eta^2`,
+  `d2mu_deta2`, and `third_deriv_mu_eta`/`_linkfun` cases), add them to `_FAMILY_LINKS` and `_FREE_SCALE_PORTED`,
+  and measure a section 40 fixture (section 37's data, `Gamma` default link, REML and discrete, with and without
+  select) before porting more. Watch the `inverse` link's sign: mgcv's Gamma `initialize` and `valideta`
+  (`all(eta != 0)`) apply. `tests/test_gamma_fit.py::test_other_gamma_links_and_paths_are_refused_by_name` holds the
+  refusals that slice would retire (SETTINGS condition 5's exception). The engine refusal test in
+  `tests/frontend/test_bam_fitd.py` now uses a hand-built quasibinomial/cloglog, which stays unported.
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

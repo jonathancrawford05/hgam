@@ -9,7 +9,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from hgam.engine.gam_family import Family, binomial_logit, poisson_log
+from hgam.engine.gam_family import Family, binomial_cloglog, poisson_log
 from hgam.engine.gam_initial_sp import (
     initial_log10_lambda,
     initial_log10_lambda_from_xx_diag,
@@ -167,16 +167,16 @@ class TestBamFitd:
 
     def test_unsupported_families_are_refused_by_name(self) -> None:
         """A free-scale family whose ``scale <= 0`` branch is not ported is refused by name. Every free-scale
-        family the front end constructs is ported (quasipoisson since section 38), so the case is a
-        hand-built quasibinomial."""
-        logit = binomial_logit()
+        family the front end constructs is ported (quasibinomial/logit since section 39), so the case is a
+        hand-built quasibinomial with the cloglog link, a pair whose branch is not ported."""
+        cloglog = binomial_cloglog()
         family = Family(
             "quasibinomial",
-            logit.link,
+            cloglog.link,
             lambda mu: mu * (1.0 - mu),
             lambda mu: 1.0 - 2.0 * mu,
             dispersion_fixed=False,
-            deviance_terms=logit._deviance_terms,
+            deviance_terms=cloglog._deviance_terms,
         )
         x, blocks, y = _two_term_cell()
         with pytest.raises(HgamNotImplementedError, match=r"scale|supported"):

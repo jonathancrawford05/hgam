@@ -1198,4 +1198,28 @@ for (sel in c(FALSE, TRUE)) {
                     c(by_extra(b38, nd28, sel), list(n_penalties = length(b38$sp), sig2 = b38$sig2,
                                                      Vp = unname(vcov(b38)), Ve = unname(vcov(b38, freq = TRUE))))))
 }
+# 39. the quasibinomial family (logit link, free scale). On section 28's data with an overdispersed proportion p39
+# (beta-binomial: a Beta(4 mu, 4 (1 - mu)) success probability per row, then n trials), weights n. As for section 38,
+# gam(method = "REML") estimates log(phi) as one more Newton coordinate with fix.family.ls's quasi ls, and bam's
+# bgam.fitd takes its scale <= 0 branch with additive = FALSE; quasibinomial()$initialize is binomial's
+# (mustart <- (weights * y + 0.5) / (weights + 1)). 39a: p39 ~ s(x, bs = "cr") + s(z, bs = "cr", k = 6) as a REML
+# gam, predict on new data with se; 39b: 39a with select = TRUE; 39c, 39d: 39a and 39b as bam(method = "fREML",
+# discrete = TRUE), with vcov's Vp and Ve. sig2 is recorded beside each.
+set.seed(39)
+mu39 <- plogis(-1 + 0.6 * sin(d28$x / 1.6) + 0.5 * d28$z^2)
+d28$p39 <- rbinom(nrow(d28), d28$n, rbeta(nrow(d28), 4 * mu39, 4 * (1 - mu39))) / d28$n
+f39 <- "p39 ~ s(x, bs='cr') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m39 <- gam(as.formula(f39), family = quasibinomial, weights = n, data = d28, method = "REML", select = sel)
+  put(paste0("gam_quasibinomial_cr", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m39, d28, f39, "quasibinomial"), by_extra(m39, nd28, sel),
+        list(n_penalties = length(m39$sp), sig2 = m39$sig2, reml_scale = m39$reml.scale,
+             scale_est = m39$scale.estimated)))
+  b39 <- bam(as.formula(f39), family = quasibinomial, weights = n, data = d28, method = "fREML", discrete = TRUE,
+             select = sel)
+  put(paste0("bam_discrete_quasibinomial_cr", if (sel) "_select" else ""),
+      bam_disc_case(b39, d28, f39, "quasibinomial",
+                    c(by_extra(b39, nd28, sel), list(n_penalties = length(b39$sp), sig2 = b39$sig2,
+                                                     Vp = unname(vcov(b39)), Ve = unname(vcov(b39, freq = TRUE))))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

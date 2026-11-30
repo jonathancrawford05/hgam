@@ -33,7 +33,7 @@ def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarra
         return np.asarray(y + 0.1, dtype=np.float64)
     if family.name in ("gaussian", "Gamma"):
         return y.copy()  # gaussian()$initialize and Gamma()$initialize: mustart <- y
-    if family.name == "binomial":
+    if family.name in ("binomial", "quasibinomial"):  # quasibinomial()$initialize is binomial's
         return np.asarray((weights * y + 0.5) / (weights + 1.0), dtype=np.float64)
     raise HgamValidationError(
         f"initial_log10_lambda: no mgcv family$initialize rule for family {family.name!r}."

@@ -58,6 +58,7 @@ __all__ = [
     "gamma_log",
     "gaussian_identity",
     "poisson_log",
+    "quasibinomial_logit",
     "quasipoisson_log",
     "validate_family_inputs",
 ]
@@ -410,6 +411,26 @@ def binomial_logit() -> Family:
         _binomial_variance,
         _binomial_variance_prime,
         dispersion_fixed=True,
+        deviance_terms=_binomial_deviance_terms,
+    )
+
+
+def quasibinomial_logit() -> Family:
+    """Binomial variance and deviance with the logit link, the scale estimated (``stats::quasibinomial()``).
+
+    mgcv counterpart: ``quasibinomial()`` (R's stats family, used unchanged by mgcv 1.9-4), with
+    ``fix.family.ls``'s quasi ``ls`` (gam.fit3.r). As :func:`quasipoisson_log` is to :func:`poisson_log`: the
+    estimating equations for ``mu`` are binomial's, so this shares :func:`binomial_logit`'s link, variance and
+    deviance and differs only in :attr:`Family.dispersion_fixed`. ``quasibinomial()$initialize`` is
+    binomial's (``mustart <- (weights * y + 0.5) / (weights + 1)``), without its non-integer warning.
+    """
+    base = binomial_logit()
+    return Family(
+        "quasibinomial",
+        base.link,
+        _binomial_variance,
+        _binomial_variance_prime,
+        dispersion_fixed=False,
         deviance_terms=_binomial_deviance_terms,
     )
 

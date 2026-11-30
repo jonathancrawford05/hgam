@@ -147,7 +147,7 @@ def _variance_series(family: Family, mu: np.ndarray, order: int) -> tuple[np.nda
         return ones, np.zeros_like(ones)
     if family.name in ("poisson", "quasipoisson"):
         return m.copy(), ones
-    if family.name == "binomial":
+    if family.name in ("binomial", "quasibinomial"):
         return m - _mul(m, m, order), ones - 2.0 * m
     if family.name == "Gamma":
         return _mul(m, m, order), 2.0 * m

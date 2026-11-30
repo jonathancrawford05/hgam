@@ -534,6 +534,7 @@ def factor_by_terms(
     knots: tuple[float, ...] | None = None,
     level_labels: tuple[str, ...] | None = None,
     basis: str = "cr",
+    shrink: float | None = None,
 ) -> tuple[TermSpec, ...]:
     """The ``n_levels`` separate :class:`TermSpec` objects a factor-``by`` smooth
     (capability ladder rung L3, ``s(x, by=fac, bs="cr")``) expands into.
@@ -565,6 +566,9 @@ def factor_by_terms(
             ...). Must have length ``n_levels`` when supplied.
         basis: ``"cr"`` (default) or ``"tp"``; ``smoothCon`` (smooth.r) expands a factor ``by`` the same
             way for every basis.
+        shrink: :attr:`TermSpec.shrink` for every level: ``TS_SHRINK`` on a ``"tp"`` basis is mgcv's
+            ``bs="ts"`` (``smooth.construct.ts.smooth.spec``), whose factor ``by`` ``smoothCon`` expands as
+            tp's.
 
     Returns:
         ``n_levels`` :class:`TermSpec` objects, ``by_level`` running ``0`` to
@@ -587,6 +591,7 @@ def factor_by_terms(
             by_factor=by_factor,
             by_level=level,
             n_levels=n_levels,
+            shrink=shrink,
         )
         for level in range(n_levels)
     )

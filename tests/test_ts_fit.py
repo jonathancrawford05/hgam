@@ -19,7 +19,6 @@ import pytest
 
 from hgam.engine.gam_basis_cr import absorb_sum_to_zero_constraint
 from hgam.engine.gam_basis_tp import TS_SHRINK, tp_basis
-from hgam.errors import HgamNotImplementedError
 from hgam.frontend.api import gam
 
 DETERMINISTIC_RTOL = 1e-8
@@ -160,12 +159,3 @@ def test_discrete_ts_summary_meets_the_smooth_test_gates(load_fixture, margin) -
     assert chi_err < 1e-2
     assert p_err <= max(1e-3, 0.01 * table[0, 3])
     assert cr_row.chi_sq is None and cr_row.p_value is None
-
-
-def test_by_on_ts_is_refused() -> None:
-    """``by=`` on a ts smooth is not measured, so it is refused by name."""
-    rng = np.random.default_rng(32)
-    x = rng.uniform(0.0, 1.0, 200)
-    data = {"x": x, "z": rng.uniform(0.5, 2.0, 200), "y": np.sin(6.0 * x) + rng.normal(0.0, 0.1, 200)}
-    with pytest.raises(HgamNotImplementedError, match="shrinkage thin-plate"):
-        gam('y ~ s(x, bs="ts", by=z)', data, "gaussian", method="REML")

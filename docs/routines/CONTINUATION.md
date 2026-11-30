@@ -1,8 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-eighth slice: the carried nits (`resolve_nthreads` follows
-`bam`'s order; section 30 records and the test checks every tp smooth's shift and Xu). The sixty-seventh, supplied
-knots on tp and ts (section 48), merged as PR #79. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-ninth slice: unused factor levels are dropped as mgcv's
+`model.frame(drop.unused.levels = TRUE)` does (section 49). The sixty-eighth, the carried nits, merged as PR #80. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -557,14 +556,11 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-- An unused factor level (PR #35 nit, DEFERRED): mgcv drops it (`drop.unused.levels`); hgam fails as
-  `HgamComputationError`. Next slice: a clear `NotImplementedError` (or validation error) naming the unused levels and
-  the factor, raised in the front end before the fit; a test with a level present in the factor's categories but
-  absent from the data. Check whether mgcv's behaviour (drop and fit) could be ported instead in the same small
-  slice; if that is under about 600 lines with a fixture, prefer porting it.
-- PLAN step 3 (widening) is complete for SCOPE's bases, constructions, families and supplied knots. Step 4
-  (packaging: documentation, first release) comes next unless Jonathan asks otherwise; publishing a release is an
-  "Always ask" item, so the first packaging slice should ask before anything is published.
+- PLAN step 3 (widening) is complete for SCOPE's bases, constructions, families and supplied knots, and the carried
+  nits are done (unused factor levels in the sixty-ninth slice). Next slice: PLAN step 4 (packaging: documentation,
+  first release), its first step only, unless Jonathan asks otherwise. Publishing a release is an "Always ask" item,
+  so that slice asks under "Questions for Jonathan" before anything is published and does only what does not depend
+  on the answer (for example the README's usage section, checked by a doctest-style test).
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

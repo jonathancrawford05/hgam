@@ -128,11 +128,15 @@ def test_discrete_ts_is_built_on_the_padded_frame(load_fixture, margin) -> None:
     name = "bam_discrete_binomial_cloglog_ts"
     fx = load_fixture(name)
     fit = _fit(fx, CASES[name])
-    state = next(s for s in fit.term_states if s.term.basis == "tp")
+    states = [s for s in fit.term_states if s.term.basis == "tp"]
+    # tp_terms lists every tp/ts smooth mgcv built (PR #80 nit): here the one ts term
+    assert [t["label"] for t in fx["tp_terms"]] == [s.term.label for s in states]
+    state, want = states[0], fx["tp_terms"][0]
     assert state.term.shrink == TS_SHRINK
-    want_shift = float(np.asarray(fx["tp_shift"]).reshape(-1)[0])
+    want_shift = float(np.asarray(want["shift"]).reshape(-1)[0])
+    assert want_shift == float(np.asarray(fx["tp_shift"]).reshape(-1)[0])
     shift_err = abs(state.tp.shift - want_shift) / abs(want_shift)
-    want_xu = np.sort(np.asarray(fx["tp_xu"], dtype=np.float64))
+    want_xu = np.sort(np.asarray(want["xu"], dtype=np.float64))
     assert state.tp.xu.shape == want_xu.shape
     xu_err = float(np.max(np.abs(np.sort(state.tp.xu) - want_xu)) / np.max(np.abs(want_xu)))
     margin("ts discrete frame", "shift, rel", shift_err, "1e-8 rel", name)

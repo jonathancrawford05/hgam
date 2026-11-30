@@ -475,6 +475,14 @@ def _numeric(df: Mapping[str, object], name: str) -> np.ndarray:
 
 
 def _factor_coding(df: Mapping[str, object], name: str) -> _FactorCoding:
+    """The fitted coding of factor column ``name``.
+
+    mgcv counterpart: ``model.frame(..., drop.unused.levels = TRUE)`` as ``gam`` (mgcv.r) and ``bam``
+    (bam.r) call it, mgcv 1.9-4 (``drop.unused.levels`` defaults to ``TRUE`` in both). A
+    :class:`Factor`'s stated level with no rows is dropped, keeping the stated order of the rest, so the
+    reference level is the first stated level that has data and a factor-``by`` smooth has no copy for
+    an empty level. A string column's levels are its values, so it has none to drop. A value outside
+    the stated levels stays a data error (R's ``factor(values, levels=)`` makes it ``NA``)."""
     col = _column(df, name)
     if not _is_factor(col):
         raise HgamValidationError(
@@ -487,6 +495,9 @@ def _factor_coding(df: Mapping[str, object], name: str) -> _FactorCoding:
         levels = tuple(str(lv) for lv in col.levels)
         if len(set(levels)) != len(levels):
             raise HgamValidationError(f"gam(): Factor {name!r} lists a level twice: {list(levels)}.")
+        _FactorCoding(levels).encode(col, name)  # a value outside the stated levels is refused here
+        present = set(text)
+        levels = tuple(lv for lv in levels if lv in present)
     else:
         levels = r_factor_levels(text)
     if len(levels) < 2:

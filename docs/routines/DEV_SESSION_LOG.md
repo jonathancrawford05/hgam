@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-ninth slice): unused factor levels dropped as mgcv does (PLAN step 3 follow-up)
+
+Merged PR #80 after checking all six SETTINGS conditions (branch delete refused by the proxy). Ported `model.frame(drop.unused.levels = TRUE)` as `gam`/`bam` call it: `_factor_coding` drops a `Factor`'s stated levels that have no rows, keeping the stated order (a value outside the stated levels is still refused). Section 49 (levels `e, a, b, c, d` with `e`, `d` empty; factor + factor-by cr; REML gam and discrete bam). PR #80's nit carried: `test_discrete_ts_is_built_on_the_padded_frame` reads `tp_terms`.
+Tests: 1058 → 1063 (+5 in `tests/test_unused_factor_levels.py`). `make lint` clean. Tier 1 (mgcv 1.9.1): levels kept exact (`a, b, c`), structure exact, eta 1.2e-11, se 2.0e-11, edf 2.3e-7 of the gate, predict 1.9e-11 / se 1.8e-11.
+Deferred: DEFERRED's unused-level line now says ported. Next: PLAN step 4 (packaging), asking first.
+
 ## 2026-11-30 (sixty-eighth slice): carried nits, nthreads and section 30's tp frame (PLAN step 3 follow-up)
 
 PR #79 (sixty-seventh slice) was already merged. `resolve_nthreads` now follows `bam`'s order: a length-1 vector is a scalar (`rep(nthreads, 2)`), then non-finite or below 1 becomes 1 (0.5 → 1), then the whole-number check (PR #34 nits). Section 30's `tp_disc_extra` records `tp_terms` (shift and Xu of every tp/ts smooth) and `test_discrete_tp_is_built_on_the_padded_frame` checks each, both of 30b's (PR #58 nit).

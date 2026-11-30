@@ -1481,4 +1481,20 @@ b48e <- bam(as.formula(f48e), family = binomial(link = "cloglog"), weights = n, 
             discrete = TRUE)
 put("bam_discrete_binomial_cloglog_tp_eight_values",
     bam_disc_case(b48e, d48e, f48e, "binomial(link='cloglog')", c(by_extra(b48e, nd28), tp48(b48e))))
+# 49. A factor with unused levels. gam and bam call model.frame with drop.unused.levels = TRUE (mgcv.r, bam.r), so a
+# stated level with no rows is dropped before the coding: the reference level is the first level that has data, and
+# a factor-by smooth gets no copy for an empty level. Section 31's frame with g stated as levels c("e", "a", "b",
+# "c", "d"), where "e" and "d" have no rows. p ~ g + s(x, by=g, bs="cr", k=6) as a REML gam and a discrete bam,
+# predict on section 31's new data with se; levels_in and xlevels (the levels the fit kept) are recorded.
+d49 <- d31; d49$g <- factor(as.character(d31$g), levels = c("e", "a", "b", "c", "d"))
+f49 <- "p ~ g + s(x, by=g, bs='cr', k=6)"
+m49 <- gam(as.formula(f49), family = binomial(link = "cloglog"), weights = n, data = d49, method = "REML")
+put("gam_binomial_cloglog_unused_levels_reml",
+    c(gam_case(m49, d49, f49, "binomial(link='cloglog')"), by_extra(m49, nd31),
+      list(levels_in = levels(d49$g), xlevels = m49$xlevels$g)))
+b49 <- bam(as.formula(f49), family = binomial(link = "cloglog"), weights = n, data = d49, method = "fREML",
+           discrete = TRUE)
+put("bam_discrete_binomial_cloglog_unused_levels",
+    bam_disc_case(b49, d49, f49, "binomial(link='cloglog')",
+                  c(by_extra(b49, nd31), list(levels_in = levels(d49$g), xlevels = b49$xlevels$g))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

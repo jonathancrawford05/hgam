@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (sixty-third slice): `by=` on ps, REML gam and discrete bam (PLAN step 3)
+
+Merged PR #74 after checking all six SETTINGS conditions (branch delete refused by the proxy). Lifted the parser's and `TermSpec`'s refusals of `by=` on ps; `build_python_ps_term` gains tp's by handling, and `fit_term_state` / `predict_term_design` follow. Section 44 (44a numeric by, 44b factor by; REML gam and discrete bam, with and without select).
+Tests: 990 → 999 (+9 in `tests/test_ps_by.py`; the `by=` assertions in `test_ps_refusals_name_what_is_missing` replaced by `test_ps_by_meets_the_gates`). `make lint` clean. Tier 1 (mgcv 1.9.1): eta 1.0e-11, se 4.5e-11, edf 4.9e-5 of the gate, predict 1.5e-11 / se 5.9e-11.
+Deferred: nothing new (DEFERRED's ps line no longer lists `by=`). Next: `by=` on cc.
+
 ## 2026-11-30 (sixty-second slice): `by=` on cs, REML gam and discrete bam (PLAN step 3)
 
 Lifted the parser's and `TermSpec`'s refusals of `by=` on cs; `api` builds it on cr's by branches with `shrink=CS_SHRINK`; `build_python_cr_by_factor_term` now carries `term.shrink`. Section 43 (43a numeric by, 43b factor by; REML gam and discrete bam, with and without select; REML gams also record mgcv's null-pair-swapped refit).

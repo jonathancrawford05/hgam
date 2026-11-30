@@ -364,12 +364,10 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
     if basis == "cc":
         k_cc = _int_k(keyword["k"], text) if "k" in keyword else _CC_DEFAULT_K
         return SmoothCall(variable=variable, basis="cc", k=k_cc)
-    if basis == "ps" and by is not None:
-        raise _refuse(f"by= on a P-spline smooth {text}", f"not verified ({_COVERAGE} §2.1)")
     if basis == "ps":
         # smooth.construct.ps.smooth.spec: bs.dim defaults to max(10, m[1] + 1), 10 at m = c(2, 2).
         k_ps = _int_k(keyword["k"], text) if "k" in keyword else _PS_DEFAULT_K
-        return SmoothCall(variable=variable, basis="ps", k=k_ps)
+        return SmoothCall(variable=variable, basis="ps", k=k_ps, by=by)
     if basis in ("tp", "ts"):
         # smooth.construct.ts.smooth.spec calls the tp constructor, so ts takes tp's default k.
         k_tp = _int_k(keyword["k"], text) if "k" in keyword else _TP_DEFAULT_K

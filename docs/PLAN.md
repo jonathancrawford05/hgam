@@ -42,7 +42,7 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    `cs`: REML gam (with and without select) and discrete bam (section 33, 2026-11-29, PR #61; the basis is gated
    in either order of its null pair, Jonathan's Q1 option (a)).
    `ps`: REML gam (with and without select) at m = c(2, 2) (section 34, 2026-11-29); discrete bam (sections 34d-e,
-   2026-11-29). Supplied knots, `m=` and `by=` are refused.
+   2026-11-29). Supplied knots and `m=` are refused; `by=` is ported (section 44).
    `cc`: REML gam (with and without select) (section 35, 2026-11-29); discrete bam (sections 35d-e, 2026-11-29).
    Supplied knots and `by=` are refused. The bases are done; next: the families, gaussian first.
    gaussian (identity): REML gam measured with no change; discrete bam ports `bgam.fitd`'s additive,
@@ -55,7 +55,7 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    starts from `mustart` for that link. Gamma(identity) (section 41, 2026-11-30): both paths, the same start; all of
    R's Gamma links are ported. Numeric and factor `by=` on ts (section 42, 2026-11-30): both paths, no engine
    change. On cs (section 43, 2026-11-30): both paths; the null pair's order moves mgcv's own eta by 5.4e-4 there.
-   Next: `by=` on ps.
+   On ps (section 44, 2026-11-30): both paths, `build_python_ps_term` gains tp's by handling. Next: `by=` on cc.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

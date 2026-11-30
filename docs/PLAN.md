@@ -48,7 +48,8 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    gaussian (identity): REML gam measured with no change; discrete bam ports `bgam.fitd`'s additive,
    scale-estimated branch (section 36, 2026-11-29). poisson is already held on both paths (sections 2, 28c, 30).
    Gamma(log): REML gam (section 37, 2026-11-30), with `fix.family.ls`'s Gamma `ls` and the scale profiled;
-   Vp now uses the Fisher weights, as gdi1's `rV` does. Next: Gamma in discrete bam.
+   Vp now uses the Fisher weights, as gdi1's `rV` does. Gamma(log) in discrete bam (sections 37c-d, 2026-11-30):
+   `bgam.fitd`'s non-additive, scale-estimated branch. Next: the quasi families.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
 
 ## M0, second slice: move the engine (done 2026-11-15)

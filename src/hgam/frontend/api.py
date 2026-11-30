@@ -1050,9 +1050,9 @@ def gam(
             performance iteration (``hgam.frontend.bam_fitd``, ADR-260 amendments 2-4) on the
             covariates binned as ``discrete.mf`` bins them (``make_fixtures.R`` section 12; ``predict``
             re-bins new data as ``predict.bam`` does, section 15),
-            for poisson, binomial and gaussian/identity (section 36); the smoothing parameters are
-            the iteration's end state, so they differ from ``method="REML"``'s by design. The pair is accepted
-            only together; every other combination is refused by name.
+            for poisson, binomial, gaussian/identity (section 36) and Gamma/log (section 37); the
+            smoothing parameters are the iteration's end state, so they differ from ``method="REML"``'s
+            by design. The pair is accepted only together; every other combination is refused by name.
         knots: ``mgcv``'s ``knots = list(x = c(...))``: knot locations per variable, used as given by
             every ``bs="cr"`` smooth of that variable, every ``ti`` margin on it and every ``sz`` or ``fs``
             smooth of it (mgcv counterpart: ``smooth.construct.cr.smooth.spec``, smooth.r, mgcv 1.9-4, which

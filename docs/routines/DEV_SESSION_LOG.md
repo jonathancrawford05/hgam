@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-11-30 (fifty-sixth slice): Gamma(link="log") in discrete bam (PLAN step 3, families)
+
+Lifted `bam_fitd`/`fit_engine_bam`'s refusal for Gamma/log: `bgam.fitd`'s `scale <= 0`, `additive = FALSE` branch was already the loop `bam_fitd` runs; added `mustart <- y` and the `y <= 0` refusal. Sections 37c, 37d.
+Tests: 938 → 942 (+2 `test_discrete_gamma_fit_meets_the_gates`, +2 discrete cases of `test_a_non_positive_response_is_refused_by_name`; the discrete Gamma/log refusal assertion in `test_other_gamma_links_and_paths_are_refused_by_name` replaced by discrete refusals of `inverse`/`identity`). `make lint` clean. Tier 1 (mgcv 1.9.1): eta 2.4e-12, se 1.5e-11, edf 1e-9 of the gate, sig2 2.8e-14, Vp 8.4e-11, Ve 2.5e-11.
+Deferred: nothing new (DEFERRED's Gamma line updated). Next: the quasi families.
+
 ## 2026-11-30 (fifty-fifth slice): Gamma(link="log") in a REML gam (PLAN step 3, families)
 
 Merged PR #66 after checking all six SETTINGS conditions. Ported `Gamma()` (log link), `fix.family.ls`'s Gamma `ls` (`free_scale_ls`), and its use in the profiled REML (`profiled_scale`: score, gradient and Hessian). Vp now uses the Fisher weights, as gdi1's `rV` does. Section 37 (37a, 37b select).

@@ -55,7 +55,7 @@ import numpy as np
 import scipy.linalg
 
 from hgam.engine.gam_family import Family
-from hgam.engine.gam_reml import penalty_block_square_roots
+from hgam.engine.gam_reml import has_free_scale_ls, penalty_block_square_roots, profiled_scale
 from hgam.engine.gam_reml_appendix_b import appendix_b_transform
 from hgam.errors import HgamValidationError
 
@@ -149,6 +149,8 @@ def _variance_series(family: Family, mu: np.ndarray, order: int) -> tuple[np.nda
         return m.copy(), ones
     if family.name == "binomial":
         return m - _mul(m, m, order), ones - 2.0 * m
+    if family.name == "Gamma":
+        return _mul(m, m, order), 2.0 * m
     raise HgamValidationError(f"gam_reml_hessian: no variance series recorded for family {family.name!r}.")
 
 
@@ -392,6 +394,9 @@ def reml_score_hessian_profiled(
         raise HgamValidationError(
             f"reml_score_hessian_profiled: n={n} does not exceed Mp={null_space_dim:.1f}."
         )
+    scale, profile_df = penalized_deviance / residual_df, residual_df
+    if has_free_scale_ls(family):
+        scale, profile_df = profiled_scale(family, y, weights_vec, penalized_deviance, null_space_dim)
     return _hessian_at_scale(
         y,
         x,
@@ -401,8 +406,8 @@ def reml_score_hessian_profiled(
         lambdas,
         offset=offset,
         weights=weights,
-        scale=penalized_deviance / residual_df,
-        profile_df=residual_df,
+        scale=scale,
+        profile_df=profile_df,
         penalty_sqrt_blocks=sqrt_blocks,
     )
 

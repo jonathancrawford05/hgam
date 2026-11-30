@@ -6,9 +6,10 @@ verified against ``mgcv`` at tier 3 and assembles what ``mgcv`` calls ``Vp`` and
 ``Vc``:
 
 * ``Vp = phi (XᵀWX + S_lambda)⁻¹`` — the Bayesian posterior covariance of the
-  coefficients (``m$Vp``, ``vcov(m)``), with ``W`` the observed-Hessian (Newton)
-  working weights (:func:`~hgam.engine.gam_derivatives.newton_working_weights`)
-  and ``phi`` the fit's scale;
+  coefficients (``m$Vp``, ``vcov(m)``), with ``W`` the Fisher (expected) working
+  weights, as mgcv's ``gdi1`` forms ``rV`` (the observed-Hessian weights of
+  :func:`~hgam.engine.gam_derivatives.newton_working_weights` enter only
+  ``dbeta/drho``), and ``phi`` the fit's scale;
 * ``Vc = Vp + J Vrho Jᵀ + phi V''`` — the Wood-Pya-Säfken (2016) eq. (7)
   smoothing-parameter-uncertainty correction
   (:func:`~hgam.engine.gam_uncertainty.unconditional_covariance`,
@@ -121,10 +122,15 @@ def coefficient_covariance(
     eta = off + x @ coef
     mu = family.link.linkinv(eta)
     w_newton = newton_working_weights(family, y, eta, mu, weights)
+    # mgcv's gdi1 (gdi.c, mgcv 1.9-4) forms rV, and so Vp = rV rV' scale, from the Fisher weights wf
+    # ("get rV and K using E(W)") even on the full-Newton path of a non-canonical link; the Newton weights
+    # enter only dbeta/drho below. The two coincide for a canonical link.
+    prior = np.ones(n, dtype=np.float64) if weights is None else np.asarray(weights, dtype=np.float64)
+    w_fisher = prior * family.link.mu_eta(eta) ** 2 / family.variance(mu)
     s_total = np.zeros((p, p), dtype=np.float64)
     for lam, block in zip(lambdas, penalty_blocks, strict=True):
         s_total = s_total + lam * block
-    information = x.T @ (w_newton[:, None] * x) + s_total
+    information = x.T @ (w_fisher[:, None] * x) + s_total
     eigenvalues = np.linalg.eigvalsh((information + information.T) / 2.0)
     if eigenvalues[0] <= p * np.finfo(np.float64).eps * eigenvalues[-1]:
         raise HgamComputationError(

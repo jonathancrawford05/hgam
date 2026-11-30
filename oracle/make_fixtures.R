@@ -1155,4 +1155,18 @@ for (sel in c(FALSE, TRUE)) {
                     c(by_extra(b36, nd28, sel), list(n_penalties = length(b36$sp), sig2 = b36$sig2,
                                                      Vp = unname(vcov(b36)), Ve = unname(vcov(b36, freq = TRUE))))))
 }
+# 37. the Gamma family with the log link (free scale, non-canonical). On section 28's data with a positive
+# response y37 (shape 4). gam(method = "REML") estimates log(phi) as one more coordinate of the outer Newton
+# search, using fix.family.ls's Gamma ls (gam.fit3.r); sig2 and se use Fletcher's scale.est. 37a: y37 ~ s(x,
+# bs = "cr") + s(z, bs = "cr", k = 6) as a REML gam, predict on new data with se; 37b: 37a with select = TRUE.
+set.seed(37)
+d28$y37 <- rgamma(nrow(d28), shape = 4, rate = 4 / exp(0.5 + 0.6 * sin(d28$x / 1.6) + 0.4 * d28$z^2))
+f37 <- "y37 ~ s(x, bs='cr') + s(z, bs='cr', k=6)"
+for (sel in c(FALSE, TRUE)) {
+  m37 <- gam(as.formula(f37), family = Gamma(link = "log"), data = d28, method = "REML", select = sel)
+  put(paste0("gam_gamma_log_cr", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m37, d28, f37, "Gamma(link='log')"), by_extra(m37, nd28, sel),
+        list(n_penalties = length(m37$sp), sig2 = m37$sig2, reml_scale = m37$reml.scale,
+             scale_est = m37$scale.estimated)))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

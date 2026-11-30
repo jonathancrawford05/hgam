@@ -244,6 +244,8 @@ def variance_deriv(family_name: str, mu: np.ndarray) -> np.ndarray:
         return np.ones_like(mu)
     if family_name == "binomial":
         return 1.0 - 2.0 * mu
+    if family_name == "Gamma":
+        return 2.0 * mu  # V = mu^2
     raise HgamValidationError(
         f"gam_derivatives.variance_deriv: no derivation recorded for family {family_name!r}."
     )
@@ -308,6 +310,8 @@ def variance_second_deriv(family_name: str, mu: np.ndarray) -> np.ndarray:
         return np.zeros_like(mu)
     if family_name == "binomial":
         return np.full_like(mu, -2.0)
+    if family_name == "Gamma":
+        return np.full_like(mu, 2.0)  # V = mu^2
     raise HgamValidationError(
         f"gam_derivatives.variance_second_deriv: no derivation recorded for family {family_name!r}."
     )

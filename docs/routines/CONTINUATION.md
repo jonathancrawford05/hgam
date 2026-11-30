@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-29, by the development run's fifty-fourth slice: gaussian (section 36).
-The fifty-third, `cc` in discrete bam (sections 35d-e), merged as PR #65. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's fifty-fifth slice: Gamma(link="log") in a REML gam (section 37).
+The fifty-fourth, gaussian (section 36), merged as PR #66. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -430,15 +430,25 @@ predict 1.2e-12, sig2 2e-13, Vp 8.4e-11, Ve 1.3e-11; structure exact. Other free
 of `test_unsupported_families_are_refused_by_name`, replaced by `test_gaussian_fit_meets_the_gates` (36c, 36d).
 Tests: 931 pass.
 
+Gamma (2026-11-30, fifty-fifth slice; section 37, `tests/test_gamma_fit.py`): `y37 ~ s(x, bs="cr") + s(z,
+bs="cr", k=6)`, `Gamma(link="log")`, REML gam with and without select. `gam_family.gamma_log` (variance mu^2,
+dev.resids, `dvar`, `mustart <- y`); `gam_reml.free_scale_ls` ports `fix.family.ls`'s Gamma `ls` with its two scale
+derivatives; `gam_reml.profiled_scale` solves mgcv's `dV/dphi = 0` (Newton in log phi) so the score, the
+envelope-theorem gradient and the Schur-complement Hessian use the Gamma profile (gaussian and quasipoisson keep the
+closed form `Dp/(n - Mp)`). `gam_vcov` now forms Vp from the Fisher weights, as `gdi1`'s `rV` does ("using E(W)"):
+the se gate failed at 2.5% with the Newton weights, and every cloglog se moved from 2e-4..2.6e-3 to about 1e-10.
+`test_the_served_vp_is_the_iterations_own_pp`'s last assertion now says that the REML rebuild equals bam's PP
+(it said they differed). Tier 1: 37a eta 1.2e-6, se 3.8e-6, scale 1.1e-8, REML 6e-12; 37b eta 7.7e-5, se 6.9e-4,
+edf 4.6e-2 of the gate. Tests: 936 pass.
+
 ## Next slice
 
-- Gamma (PLAN step 3, families): `resolve_family` has no Gamma constructor today, so the first step is the family
-  itself (`Gamma()` in R: default link `inverse`; `log` is what hierarchical models use, so port `Gamma(link="log")`
-  first and refuse `inverse`/`identity` by name unless they come free). Measure first: add section 37 (section 28's
-  frame with a positive response, `y ~ s(x, bs="cr") + s(z, bs="cr", k=6)`, `family = Gamma(link = "log")`) as a REML
-  gam with and without select; port `Gamma()`'s variance, dev.resids, aic/ls as mgcv's `fix.family` needs them; the
-  scale is free, so REML uses Fletcher's `scale.est` as for gaussian. Discrete bam's free-scale, non-additive branch
-  (step control on beta with `log(phi)` in the sp vector) is the second step.
+- Gamma(log) in discrete bam (PLAN step 3, families): `bgam.fitd`'s `scale <= 0` branch with `additive = FALSE`
+  (bam.r, mgcv 1.9-4): the beta step control kept, `log(phi)` appended to the sp vector as for gaussian (`lsp0[n.sp+1]`
+  from `log(var(y)*.05)`), and `Sl.fitChol`'s `phi.fixed = FALSE` branch already ported (PR #66). Check what `rss.bSb`
+  and `nobs` are off the additive path (`qrx$y.norm2` is the weighted working-response norm). Add sections 37c/37d (37a
+  and 37b as `bam(discrete = TRUE)`, with Vp and Ve) and lift `bam_fit`'s refusal for Gamma/log only.
+- Then the quasi families (PLAN step 3): quasipoisson's log-scale coordinate is the known gap (DEFERRED).
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

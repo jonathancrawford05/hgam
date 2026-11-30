@@ -80,7 +80,7 @@ import scipy.linalg
 
 from hgam.engine.gam_derivatives import d_eta_d_rho, dw_drho_observed
 from hgam.engine.gam_family import Family
-from hgam.engine.gam_reml import penalty_block_square_roots
+from hgam.engine.gam_reml import has_free_scale_ls, penalty_block_square_roots, profiled_scale
 from hgam.engine.gam_reml_appendix_b import appendix_b_transform, dlogdet_s_plus_drho
 from hgam.errors import HgamValidationError
 
@@ -313,6 +313,10 @@ def reml_score_gradient_profiled(
         lambdas,
         offset=offset,
         weights=weights,
-        scale=penalized_deviance / residual_df,
+        scale=(
+            profiled_scale(family, y, weights_vec, penalized_deviance, null_space_dim)[0]
+            if has_free_scale_ls(family)
+            else penalized_deviance / residual_df
+        ),
         penalty_sqrt_blocks=sqrt_blocks,
     )

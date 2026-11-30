@@ -290,12 +290,12 @@ class TestBamVpUsesFisherWeights:
         )  # fmt: skip
         assert fit.vp_override is not None
         np.testing.assert_allclose(fit.vcov(), fit.vp_override)
-        # and it differs from the observed-information rebuild at the same coefficients (the
-        # defect amendment 17 fixed): same fit, vp_override dropped
+        # The REML path's rebuild at the same coefficients uses the Fisher weights too (gdi1's rV,
+        # section 37), so it reproduces the iteration's own PP: same fit, vp_override dropped.
         rebuilt = dataclasses.replace(fit, vp_override=None).vcov()
         se_bam = np.sqrt(np.diag(fit.vcov()))
-        se_obs = np.sqrt(np.diag(rebuilt))
-        assert np.max(np.abs(se_bam / se_obs - 1.0)) > 1e-4
+        se_rebuilt = np.sqrt(np.diag(rebuilt))
+        assert np.max(np.abs(se_bam / se_rebuilt - 1.0)) < 1e-8
         reml = gam('y ~ s(age, bs="cr", k=8)', df, 'binomial(link="cloglog")', weights="n")
         assert reml.vp_override is None
 

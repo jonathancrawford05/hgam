@@ -1222,4 +1222,20 @@ for (sel in c(FALSE, TRUE)) {
                     c(by_extra(b39, nd28, sel), list(n_penalties = length(b39$sp), sig2 = b39$sig2,
                                                      Vp = unname(vcov(b39)), Ve = unname(vcov(b39, freq = TRUE))))))
 }
+# 40. the Gamma family with R's default inverse link (free scale; canonical up to sign). On section 37's data
+# (y37, shape 4). As section 37, with Gamma() in place of Gamma(link = "log"). 40a: y37 ~ s(x, bs = "cr") + s(z,
+# bs = "cr", k = 6) as a REML gam, predict on new data with se; 40b: 40a with select = TRUE; 40c, 40d: 40a and 40b
+# as bam(method = "fREML", discrete = TRUE), with vcov's Vp and Ve. sig2 is recorded beside each.
+for (sel in c(FALSE, TRUE)) {
+  m40 <- gam(as.formula(f37), family = Gamma(), data = d28, method = "REML", select = sel)
+  put(paste0("gam_gamma_inverse_cr", if (sel) "_select" else "", "_reml"),
+      c(gam_case(m40, d28, f37, "Gamma"), by_extra(m40, nd28, sel),
+        list(n_penalties = length(m40$sp), sig2 = m40$sig2, reml_scale = m40$reml.scale,
+             scale_est = m40$scale.estimated)))
+  b40 <- bam(as.formula(f37), family = Gamma(), data = d28, method = "fREML", discrete = TRUE, select = sel)
+  put(paste0("bam_discrete_gamma_inverse_cr", if (sel) "_select" else ""),
+      bam_disc_case(b40, d28, f37, "Gamma",
+                    c(by_extra(b40, nd28, sel), list(n_penalties = length(b40$sp), sig2 = b40$sig2,
+                                                     Vp = unname(vcov(b40)), Ve = unname(vcov(b40, freq = TRUE))))))
+}
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

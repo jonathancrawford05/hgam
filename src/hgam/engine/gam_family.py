@@ -55,6 +55,7 @@ __all__ = [
     "Link",
     "binomial_cloglog",
     "binomial_logit",
+    "gamma_inverse",
     "gamma_log",
     "gaussian_identity",
     "poisson_log",
@@ -509,6 +510,35 @@ def gamma_log() -> Family:
     return Family(
         "Gamma",
         log_link,
+        _gamma_variance,
+        _gamma_variance_prime,
+        dispersion_fixed=False,
+        deviance_terms=_gamma_deviance_terms,
+    )
+
+
+def gamma_inverse() -> Family:
+    """Gamma, inverse link (``stats::Gamma()``, R's default link), the scale estimated.
+
+    R counterpart: ``Gamma()`` with ``make.link("inverse")`` (stats): ``linkfun = 1/mu``, ``linkinv = 1/eta``,
+    ``mu.eta = -1/eta^2``; mgcv 1.9-4 uses it unchanged (``fix.family.link`` adds the higher link
+    derivatives, gam.fit3.r). Variance, deviance, ``mustart`` and ``ls`` are :func:`gamma_log`'s. The inverse
+    link is canonical up to sign, so the observed Hessian weight's ``alpha`` is 1. ``eta`` stays positive on
+    the fits measured (section 40); ``valideta``'s ``eta != 0`` step control is not ported.
+    """
+
+    def _inv(eta: np.ndarray) -> np.ndarray:
+        return np.asarray(1.0 / eta, dtype=np.float64)
+
+    inverse_link = Link(
+        "inverse",
+        linkinv=_inv,
+        mu_eta=lambda eta: np.asarray(-1.0 / (eta * eta), dtype=np.float64),
+        d2mu_deta2=lambda eta: np.asarray(2.0 / (eta * eta * eta), dtype=np.float64),
+    )
+    return Family(
+        "Gamma",
+        inverse_link,
         _gamma_variance,
         _gamma_variance_prime,
         dispersion_fixed=False,

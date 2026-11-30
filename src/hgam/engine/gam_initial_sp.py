@@ -50,6 +50,8 @@ def _linkfun(family: Family, mu: np.ndarray) -> np.ndarray:
         return np.asarray(np.log(mu / (1.0 - mu)), dtype=np.float64)
     if name == "cloglog":
         return np.asarray(np.log(-np.log1p(-mu)), dtype=np.float64)
+    if name == "inverse":
+        return np.asarray(1.0 / mu, dtype=np.float64)
     raise HgamValidationError(f"initial_log10_lambda: no linkfun for link {name!r}.")
 
 

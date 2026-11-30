@@ -197,7 +197,14 @@ def test_the_bare_and_factor_by_refusal_is_narrow(frame: Frame) -> None:
 
 @pytest.mark.parametrize(
     "family",
-    ["Gamma", "nb", "tweedie", "binomial(link='probit')", "poisson(link='sqrt')", "gaussian(x=1)"],
+    [
+        "Gamma(link='identity')",
+        "nb",
+        "tweedie",
+        "binomial(link='probit')",
+        "poisson(link='sqrt')",
+        "gaussian(x=1)",
+    ],
 )
 def test_unsupported_families_are_refused(frame: Frame, family: str) -> None:
     with pytest.raises(HgamNotImplementedError):

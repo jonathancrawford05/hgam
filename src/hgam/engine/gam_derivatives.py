@@ -216,6 +216,8 @@ def second_deriv_mu_eta(link_name: str, eta: np.ndarray, mu: np.ndarray) -> np.n
         return mu
     if link_name == "logit":
         return mu * (1.0 - mu) * (1.0 - 2.0 * mu)
+    if link_name == "inverse":
+        return np.asarray(2.0 * mu**3, dtype=np.float64)  # mu = 1/eta: d2mu/deta2 = 2/eta^3
     if link_name == "cloglog":
         exp_eta = np.exp(eta)
         return np.asarray(np.exp(eta - exp_eta) * (1.0 - exp_eta), dtype=np.float64)
@@ -283,6 +285,8 @@ def third_deriv_mu_eta(link_name: str, eta: np.ndarray, mu: np.ndarray) -> np.nd
     if link_name == "logit":
         m = mu * (1.0 - mu)
         return np.asarray(m * ((1.0 - 2.0 * mu) ** 2 - 2.0 * m), dtype=np.float64)
+    if link_name == "inverse":
+        return np.asarray(-6.0 * mu**4, dtype=np.float64)  # mu = 1/eta: d3mu/deta3 = -6/eta^4
     if link_name == "cloglog":
         g = np.exp(eta)
         m = np.exp(eta - g)

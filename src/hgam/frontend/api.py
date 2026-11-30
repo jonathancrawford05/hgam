@@ -86,7 +86,7 @@ _DEFAULT_LINK = {
     "quasipoisson": "log",
     "quasibinomial": "logit",
     "binomial": "logit",
-    "Gamma": "inverse",  # R's default; only link="log" resolves (resolve_family refuses the rest by name)
+    "Gamma": "inverse",  # R's default; "inverse" and "log" resolve (resolve_family refuses the rest by name)
 }
 
 

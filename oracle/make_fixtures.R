@@ -941,12 +941,15 @@ put("gam_binomial_cloglog_tp_fs_tp_select_reml", c(gam_case(m29d, d24b, f29c, "b
 # covariate as one group, like cr; gam.setup builds the basis on the padded frame mf0 (smooth.construct.tp.smooth.spec:
 # shift = colMeans over mf0, the unique values of mf0, construct_tprs's column norms over nrow(mf0) rows), then
 # smoothCon's scale.penalty and colMeans constraint over mf0; the design at the data rows is Predict.matrix.tprs.smooth.
-# shift and Xu are recorded (no gauge: they hold the frame). 30a: 28b's model, predict on 28b's new data with se, and
+# shift and Xu are recorded (no gauge: they hold the frame): tp_shift and tp_xu for the first smooth, tp_terms for
+# every tp or ts smooth (30b has two). 30a: 28b's model, predict on 28b's new data with se, and
 # the summary s.table. 30b: 28c's Poisson model with an offset. 30c: 30a with select = TRUE.
 tp_disc_extra <- function(b, nd) {
   pr <- predict(b, nd, se.fit = TRUE)
   c(list(newdata = nd, fit_new = as.numeric(pr$fit), se_new = as.numeric(pr$se.fit),
          tp_shift = b$smooth[[1]]$shift, tp_xu = as.numeric(b$smooth[[1]]$Xu),
+         tp_terms = lapply(Filter(function(s) inherits(s, c("tprs.smooth", "ts.smooth")), b$smooth),
+                           function(s) list(label = s$label, shift = s$shift, xu = as.numeric(s$Xu))),
          s_table = unname(summary(b)$s.table)), bam_rank(b))
 }
 b30a <- bam(as.formula(f28b), family = binomial(link = "cloglog"), weights = n, data = d28, method = "fREML",

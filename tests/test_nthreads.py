@@ -121,6 +121,14 @@ def test_resolve_nthreads_follows_bam():
     assert resolve_nthreads(0) == 1
     assert resolve_nthreads(-2) == 1
     assert resolve_nthreads(float("nan")) == 1
+    # the below-1 rule comes before the whole-number check: bam sends 0.5 to 1 (PR #34 nit)
+    assert resolve_nthreads(0.5) == 1
+    assert resolve_nthreads(-2.5) == 1
+    # a length-1 vector is a scalar in R (bam's rep(nthreads, 2)), not the two-element form (PR #34 nit)
+    assert resolve_nthreads([3]) == 3
+    assert resolve_nthreads((0.5,)) == 1
+    assert resolve_nthreads(np.array([2])) == 2
+    assert resolve_nthreads(np.array(2)) == 2
     with pytest.raises(HgamNotImplementedError, match="two-element"):
         resolve_nthreads((2, 1))
     with pytest.raises(HgamNotImplementedError, match="two-element"):

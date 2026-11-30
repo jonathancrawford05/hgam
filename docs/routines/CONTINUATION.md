@@ -1,7 +1,8 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-seventh slice: supplied knots on tp and ts (section 48). The
-sixty-sixth, supplied knots on ps (section 47), merged as PR #78. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's sixty-eighth slice: the carried nits (`resolve_nthreads` follows
+`bam`'s order; section 30 records and the test checks every tp smooth's shift and Xu). The sixty-seventh, supplied
+knots on tp and ts (section 48), merged as PR #79. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -556,12 +557,11 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-- Small carried nits, one PR: (1) PR #34 nits in `hgam.frontend.threads`: `resolve_nthreads(0.5)` becomes 1 (bam
-  sends any value below 1 to 1; today the whole-number check runs first), and a length-1 sequence is unwrapped as R
-  treats it as a scalar; (2) PR #58 nit: section 30b has two tp smooths; record `shift` for every tp smooth there and
-  check each in `test_discrete_tp_is_built_on_the_padded_frame`. (Both are fixture-only or engine-local.)
-- Then: an unused factor level (PR #35 nit, DEFERRED): mgcv drops it (`drop.unused.levels`); hgam fails as
-  `HgamComputationError`. A clear refusal naming the unused levels is one small slice.
+- An unused factor level (PR #35 nit, DEFERRED): mgcv drops it (`drop.unused.levels`); hgam fails as
+  `HgamComputationError`. Next slice: a clear `NotImplementedError` (or validation error) naming the unused levels and
+  the factor, raised in the front end before the fit; a test with a level present in the factor's categories but
+  absent from the data. Check whether mgcv's behaviour (drop and fit) could be ported instead in the same small
+  slice; if that is under about 600 lines with a fixture, prefer porting it.
 - PLAN step 3 (widening) is complete for SCOPE's bases, constructions, families and supplied knots. Step 4
   (packaging: documentation, first release) comes next unless Jonathan asks otherwise; publishing a release is an
   "Always ask" item, so the first packaging slice should ask before anything is published.
@@ -581,9 +581,7 @@ Decided on PR #34 (2026-11-17): option (a), `threadpoolctl` stays in the `dev` e
 later: drop it from `dev` in `pyproject.toml`, run `uv lock`, and make `tests/test_nthreads.py` skip the tests that need
 the real package (it imports `threadpoolctl` at module level), or add `--extra threads` to CI.
 
-PR #34 review nits, for the next push to `hgam.frontend.threads`: `resolve_nthreads(0.5)` should become 1 (bam sends
-any value below 1 to 1; the whole-number check runs first today), and a length-1 sequence should be unwrapped as R
-treats it as a scalar, not refused as the two-element form.
+PR #34 review nits: done in the sixty-eighth slice (`resolve_nthreads(0.5)` is 1; a length-1 sequence is a scalar).
 
 Decided on PR #32 (2026-11-17): option (a). The initial scope is confirmed against the pinned image (every checklist
 item inside its gate, largest margin Ve's diagonal 8.1e-5 against 1e-2). The next slices are in the order above.

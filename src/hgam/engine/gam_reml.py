@@ -171,12 +171,12 @@ figures and the term-by-term audit against eq. (4).
 """
 
 import numpy as np
-from scipy.special import gammaln, xlogy
+from scipy.special import digamma, gammaln, polygamma, xlogy
 from scipy.stats import binom
 
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_reml_appendix_b import appendix_b_transform
-from hgam.errors import HgamNotImplementedError, HgamValidationError
+from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValidationError
 
 __all__ = [
     "mgcv_reml_score_offset",
@@ -447,10 +447,93 @@ def reml_score_general(
             f"n={n} does not exceed the null-space dimension Mp={null_space_dim:.1f} "
             f"(p={p}, rank(S)={rank_s})."
         )
+    if has_free_scale_ls(family):
+        # mgcv's REML at its own log(phi) optimum: (Dp/phi - 2 ls)/2 + K - Mp/2 log(2 pi phi) (gam.fit3).
+        phi, _ = profiled_scale(family, y, weights, penalized_deviance, null_space_dim)
+        ls0 = free_scale_ls(family, y, weights, phi)[0]
+        return float(
+            0.5 * penalized_deviance / phi - ls0 + k_term - 0.5 * null_space_dim * np.log(2.0 * np.pi * phi)
+        )
     phi_hat = penalized_deviance / residual_df
     return float(
         0.5 * residual_df * (1.0 + np.log(phi_hat)) + k_term + 0.5 * residual_df * np.log(2.0 * np.pi)
     )
+
+
+def has_free_scale_ls(family: Family) -> bool:
+    """Whether the profiled free-scale criterion uses :func:`free_scale_ls` (Gamma) rather than the
+    closed-form gaussian profile ``phi_hat = Dp/(n - Mp)`` (gaussian, and quasipoisson as before)."""
+    return family.name == "Gamma"
+
+
+def free_scale_ls(
+    family: Family, y: np.ndarray, weights: np.ndarray, scale: float
+) -> tuple[float, float, float]:
+    """The saturated log-likelihood of a free-scale family and its first two derivatives in the scale.
+
+    mgcv counterpart: ``family$ls(y, w, n, scale)`` that ``fix.family.ls`` (gam.fit3.r, mgcv 1.9-4) adds,
+    Gamma branch. Over ``w > 0``, with ``s = scale/w``::
+
+        ls  = sum(-lgamma(1/s) - log(s)/s - 1/s - log(y))
+        ls1 = sum((digamma(1/s) + log(s))/s^2 / w)
+        ls2 = sum((-trigamma(1/s)/s + 1 - 2 log(s) - 2 digamma(1/s))/s^3 / w^2)
+
+    Raises:
+        HgamNotImplementedError: any family but Gamma.
+    """
+    if family.name != "Gamma":
+        raise HgamNotImplementedError(
+            f"free_scale_ls: family {family.name!r} is not ported (fix.family.ls); only Gamma is."
+        )
+    keep = weights > 0.0
+    yk, wk = y[keep], weights[keep]
+    sc = scale / wk
+    inv = 1.0 / sc
+    ls0 = float(np.sum(-gammaln(inv) - np.log(sc) / sc - inv - np.log(yk)))
+    ls1 = float(np.sum((digamma(inv) + np.log(sc)) / (sc * sc) / wk))
+    ls2 = float(
+        np.sum((-polygamma(1, inv) / sc + (1.0 - 2.0 * np.log(sc) - 2.0 * digamma(inv))) / sc**3 / wk**2)
+    )
+    return ls0, ls1, ls2
+
+
+_PROFILE_MAXIT = 100
+
+
+def profiled_scale(
+    family: Family, y: np.ndarray, weights: np.ndarray, penalized_deviance: float, null_space_dim: float
+) -> tuple[float, float]:
+    """``phi_hat``, the stationary point in ``phi`` of mgcv's REML at fixed ``beta`` and ``rho``, and the
+    curvature there as ``2 phi^2 d2V/dphi2``.
+
+    mgcv estimates ``log(phi)`` as one more coordinate of its outer Newton search (``gam.outer``/``newton``,
+    gam.fit3.r, mgcv 1.9-4), from ``V = Dp/(2 phi) - ls(phi) + K - Mp/2 log(2 pi phi)``. hgam profiles it
+    out: the optimum is the same point, and the gradient and Hessian in ``rho`` follow by the envelope
+    theorem and a Schur complement. ``dV/dphi = -Dp/(2 phi^2) - ls1 - Mp/(2 phi) = 0`` is solved by Newton
+    in ``log(phi)`` from the gaussian profile ``Dp/(n - Mp)``. For gaussian ``ls1 = -n/(2 phi)`` and the
+    returned curvature is ``n - Mp``.
+
+    Raises:
+        HgamComputationError: the scalar Newton iteration does not converge.
+    """
+    n = float(np.sum(weights > 0.0))
+    phi = penalized_deviance / max(n - null_space_dim, 1.0)
+    for _ in range(_PROFILE_MAXIT):
+        _, ls1, ls2 = free_scale_ls(family, y, weights, phi)
+        g = -penalized_deviance / (2.0 * phi**2) - ls1 - null_space_dim / (2.0 * phi)
+        h = penalized_deviance / phi**3 - ls2 + null_space_dim / (2.0 * phi**2)
+        # Newton in log(phi): dV/dlog(phi) = phi g, d2V/dlog(phi)^2 = phi^2 h + phi g.
+        g_log = phi * g
+        h_log = phi * phi * h + g_log
+        if h_log <= 0.0:
+            raise HgamComputationError(f"profiled_scale: REML is not convex in log(phi) at phi={phi:.6g}.")
+        step = -g_log / h_log
+        phi *= float(np.exp(np.clip(step, -5.0, 5.0)))
+        if abs(step) < 1e-12:
+            _, _, ls2 = free_scale_ls(family, y, weights, phi)
+            h = penalized_deviance / phi**3 - ls2 + null_space_dim / (2.0 * phi**2)
+            return float(phi), float(2.0 * phi * phi * h)
+    raise HgamComputationError("profiled_scale: the scale profile did not converge.")
 
 
 def saturated_log_likelihood(family: Family, y: np.ndarray, weights: np.ndarray | None = None) -> float:

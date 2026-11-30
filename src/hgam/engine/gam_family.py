@@ -55,6 +55,7 @@ __all__ = [
     "Link",
     "binomial_cloglog",
     "binomial_logit",
+    "gamma_log",
     "gaussian_identity",
     "poisson_log",
     "quasipoisson_log",
@@ -455,6 +456,42 @@ def binomial_cloglog() -> Family:
         _binomial_variance_prime,
         dispersion_fixed=True,
         deviance_terms=_binomial_deviance_terms,
+    )
+
+
+def _gamma_variance(mu: np.ndarray) -> np.ndarray:
+    return np.clip(mu * mu, 1e-300, None)
+
+
+def _gamma_variance_prime(mu: np.ndarray) -> np.ndarray:
+    """``V(mu) = mu^2``, so ``V'(mu) = 2 mu`` (``fix.family.var``'s ``dvar``)."""
+    return 2.0 * mu
+
+
+def _gamma_deviance_terms(y: np.ndarray, mu: np.ndarray) -> np.ndarray:
+    """``-log(ifelse(y == 0, 1, y/mu)) + (y - mu)/mu``, half of ``Gamma()$dev.resids`` per unit weight."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        log_ratio = np.log(np.where(y == 0.0, 1.0, y / mu))
+    return np.asarray(-log_ratio + (y - mu) / mu, dtype=np.float64)
+
+
+def gamma_log() -> Family:
+    """Gamma, log link (``stats::Gamma(link = "log")``), the scale estimated.
+
+    R counterpart: ``Gamma()`` (stats): ``variance = mu^2``, ``dev.resids = 2 * wt * (-log(ifelse(y == 0, 1,
+    y/mu)) + (y - mu)/mu)``, ``mustart <- y``; ``dvar = 2 mu`` from ``fix.family.var`` (gam.fit3.r, mgcv
+    1.9-4). The log link is not Gamma's canonical link (``inverse``), so the observed Hessian weight's
+    ``alpha = y/mu`` is not 1. The scale's saturated log-likelihood (``fix.family.ls``) is
+    :func:`hgam.engine.gam_reml.free_scale_ls`.
+    """
+    log_link = poisson_log().link
+    return Family(
+        "Gamma",
+        log_link,
+        _gamma_variance,
+        _gamma_variance_prime,
+        dispersion_fixed=False,
+        deviance_terms=_gamma_deviance_terms,
     )
 
 

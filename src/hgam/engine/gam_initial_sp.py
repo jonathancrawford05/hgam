@@ -31,8 +31,8 @@ _BALANCE_TARGET = 0.4
 def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
     if family.name in ("poisson", "quasipoisson"):
         return np.asarray(y + 0.1, dtype=np.float64)
-    if family.name == "gaussian":
-        return y.copy()
+    if family.name in ("gaussian", "Gamma"):
+        return y.copy()  # gaussian()$initialize and Gamma()$initialize: mustart <- y
     if family.name == "binomial":
         return np.asarray((weights * y + 0.5) / (weights + 1.0), dtype=np.float64)
     raise HgamValidationError(

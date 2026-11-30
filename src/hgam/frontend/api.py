@@ -85,6 +85,7 @@ _DEFAULT_LINK = {
     "poisson": "log",
     "quasipoisson": "log",
     "binomial": "logit",
+    "Gamma": "inverse",  # R's default; only link="log" resolves (resolve_family refuses the rest by name)
 }
 
 
@@ -512,8 +513,8 @@ def _family(family: str) -> tuple[str, str]:
     if text not in _DEFAULT_LINK:
         raise HgamNotImplementedError(
             f"gam(): family {text!r} is not supported — verified families are "
-            f"{sorted(_DEFAULT_LINK)} ({_COVERAGE} §2.2; Gamma, nb, tw and the extended "
-            "families are not verified)."
+            f'{sorted(_DEFAULT_LINK)} ({_COVERAGE} §2.2; Gamma with link="log" only; nb, tw and '
+            "the extended families are not verified)."
         )
     return text, link or _DEFAULT_LINK[text]
 

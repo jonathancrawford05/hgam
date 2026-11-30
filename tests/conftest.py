@@ -36,7 +36,8 @@ def margin():
 
     def _record(item: str, quantity: str, value: float, gate: str, fixture: str) -> None:
         entry = _MARGINS.setdefault((item, quantity), [float(value), gate, fixture])
-        entry[0] = max(entry[0], float(value))
+        if float(value) > entry[0]:
+            entry[0], entry[2] = float(value), fixture  # the fixture of the largest, not of the first
 
     return _record
 

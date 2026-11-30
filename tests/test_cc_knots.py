@@ -5,12 +5,13 @@ mgcv counterpart: the knot branch of ``smooth.construct.cc.smooth.spec`` (smooth
 ``k <- knots[[object$term]]``; two values are a range, placed with the data by ``place.knots(c(k, x), nk)``;
 otherwise the vector is used as it is, and a length other than ``nk`` stops. In ``bam(discrete = TRUE)``
 ``gam.setup`` builds the smooth on ``discrete.mf``'s ``mf0``, so the range is placed with its (binned) values.
-``smoothCon`` handles ``by=`` after the constructor, so a cc smooth with a numeric or factor ``by`` takes the same
-knots (46c). hgam: :func:`hgam.engine.gam_basis_cc.cc_knots`, through ``cc_basis(knots=)`` and ``cc_term_basis``.
+``smoothCon`` handles ``by=`` after the constructor, so a cc smooth with a numeric or factor ``by`` takes the
+same knots (46c). hgam: :func:`hgam.engine.gam_basis_cc.cc_knots`, through ``cc_basis(knots=)`` and
+``cc_term_basis``.
 
 Gates (``docs/PRIORITIES.md``): knots, X and S 1e-8 relative (deterministic pieces); structure exact; eta 1e-3
-absolute; se of eta 1% relative; per-term edf 0.05 absolute or 1%, whichever is larger; the same on new data. The
-knots each fit used are a deterministic piece (1e-8 against mgcv's ``xp``).
+absolute; se of eta 1% relative; per-term edf 0.05 absolute or 1%, whichever is larger; the same on new data.
+The knots each fit used are a deterministic piece (1e-8 against mgcv's ``xp``).
 """
 
 import numpy as np

@@ -43,8 +43,11 @@ deviance-change denominator.
 fixed-scale branch, ``scale > 0``), and gaussian/identity with its scale estimated (the
 ``scale <= 0`` branch with ``additive = TRUE``: ``log(phi)`` is appended to the ``log(sp)``
 vector and stepped by ``Sl.fitChol`` with the rest; mgcv 1.9-4, ``make_fixtures.R`` section
-36); ``gamma = 1``; no ``rho`` (AR1), no linear map ``L`` on ``sp``. Other free-scale
-families, quasi and extended families are different builds.
+36); Gamma/log with its scale estimated (the same branch with ``additive = FALSE``: the beta
+step control is kept and ``X'WX``, ``X'Wz`` and ``qrx$y.norm2`` are re-formed at every
+iteration, so ``Sl.fitChol``'s ``rss.bSb`` is the weighted working-response norm less
+``beta'f``; mgcv 1.9-4, section 37); ``gamma = 1``; no ``rho`` (AR1), no linear map ``L`` on
+``sp``. Other free-scale families, quasi and extended families are different builds.
 """
 
 from dataclasses import dataclass, field
@@ -185,6 +188,12 @@ def _additive(family: Family) -> bool:
     return family.name == "gaussian" and family.link.name == "identity"
 
 
+def _free_scale_ported(family: Family) -> bool:
+    """The free-scale families whose ``scale <= 0`` branch of ``bgam.fitd`` is ported:
+    gaussian/identity (additive) and Gamma/log (not additive)."""
+    return _additive(family) or (family.name == "Gamma" and family.link.name == "log")
+
+
 def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
     if family.name == "poisson":
         return np.asarray(y + 0.1, dtype=np.float64)
@@ -192,9 +201,18 @@ def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarra
         return np.asarray((weights * y + 0.5) / (weights + 1.0), dtype=np.float64)
     if _additive(family):
         return y.copy()  # gaussian()$initialize: mustart <- y
+    if _free_scale_ported(family):
+        # stats::Gamma()$initialize: stop on y <= 0, then mustart <- y
+        if np.any(y <= 0.0):
+            raise HgamValidationError(
+                "bam_fitd: non-positive values not allowed for the 'Gamma' family "
+                "(stats::Gamma()$initialize)."
+            )
+        return y.copy()
     raise HgamNotImplementedError(
         f"bam_fitd: family {family.name!r} is not in the supported subset (poisson, binomial, "
-        "gaussian/identity); quasi and extended families are different builds (ADR-260 amendment 2)."
+        "gaussian/identity, Gamma/log); quasi and extended families are different builds "
+        "(ADR-260 amendment 2)."
     )
 
 
@@ -363,7 +381,8 @@ def bam_fitd(
     epsilon: float = EPSILON,
     structure: PenaltyBlockStructure | None = None,
 ) -> BamFitdResult:
-    """mgcv counterpart: ``bgam.fitd`` (bam.r), read from mgcv 1.9-1.
+    """mgcv counterpart: ``bgam.fitd`` (bam.r), read from mgcv 1.9-1; the ``scale <= 0`` branch
+    (additive and not) read from mgcv 1.9-4.
 
     Run ``mgcv:::bgam.fitd``'s performance iteration on the supplied design.
 
@@ -373,7 +392,8 @@ def bam_fitd(
             term's columns (:class:`~hgam.engine.gam_model.ModelDesign` layout).
         y: response (counts for Poisson; proportion for binomial with ``prior_weights``
             the trial counts).
-        family: Poisson or binomial (fixed scale), or gaussian/identity (scale estimated).
+        family: Poisson or binomial (fixed scale), or gaussian/identity or Gamma/log (scale
+            estimated).
         offset: linear-predictor offset (default zero).
         prior_weights: prior weights (default one).
         maxit, epsilon: ``gam.control()`` defaults; exposed only so the iteration trace
@@ -391,10 +411,10 @@ def bam_fitd(
     off = np.zeros(n) if offset is None else np.asarray(offset, dtype=np.float64)
     wt = np.ones(n) if prior_weights is None else np.asarray(prior_weights, dtype=np.float64)
     additive = _additive(family)
-    if not family.dispersion_fixed and not additive:
+    if not family.dispersion_fixed and not _free_scale_ported(family):
         raise HgamNotImplementedError(
             f"bam_fitd: family {family.name!r} (link {family.link.name!r}) estimates its scale; the "
-            "scale <= 0 branch is ported only for gaussian/identity (ADR-260 amendment 2)."
+            "scale <= 0 branch is ported only for gaussian/identity and Gamma/log (ADR-260 amendment 2)."
         )
     if len(penalty_blocks) == 0:
         raise HgamValidationError("bam_fitd: no penalty blocks — nothing for bam to select.")

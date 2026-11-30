@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's fifty-fifth slice: Gamma(link="log") in a REML gam (section 37).
-The fifty-fourth, gaussian (section 36), merged as PR #66. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's fifty-sixth slice: Gamma(link="log") in discrete bam (sections
+37c-d). The fifty-fifth, Gamma in a REML gam (section 37), merged as PR #67. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -442,14 +442,20 @@ the se gate failed at 2.5% with the Newton weights, and every cloglog se moved f
 edf 4.6e-2 of the gate. `fit_engine_gam` refuses a Gamma response <= 0 by name, as `Gamma()$initialize` does
 (PR #67 review). Tests: 938 pass.
 
+Gamma in discrete bam (2026-11-30, fifty-sixth slice; sections 37c-d, `tests/test_gamma_fit.py`): `bam_fitd` already
+followed `bgam.fitd`'s non-additive loop (beta step control, `X'WX`/`X'Wz`/`y.norm2` re-formed each iteration, `crit`
+recomputed after each fit) and `Sl.fitChol`'s free-scale branch; the slice lifts the refusal for Gamma/log only
+(`_free_scale_ported`), adds `mustart <- y` with `Gamma()$initialize`'s `y <= 0` refusal, and no algorithm change was
+needed. Tier 1: eta 2.4e-12, se 1.5e-11, edf 1e-9 of the gate, sig2 2.8e-14, Vp 8.4e-11, Ve 2.5e-11. Tests: 942 pass.
+
 ## Next slice
 
-- Gamma(log) in discrete bam (PLAN step 3, families): `bgam.fitd`'s `scale <= 0` branch with `additive = FALSE`
-  (bam.r, mgcv 1.9-4): the beta step control kept, `log(phi)` appended to the sp vector as for gaussian (`lsp0[n.sp+1]`
-  from `log(var(y)*.05)`), and `Sl.fitChol`'s `phi.fixed = FALSE` branch already ported (PR #66). Check what `rss.bSb`
-  and `nobs` are off the additive path (`qrx$y.norm2` is the weighted working-response norm). Add sections 37c/37d (37a
-  and 37b as `bam(discrete = TRUE)`, with Vp and Ve) and lift `bam_fit`'s refusal for Gamma/log only.
-- Then the quasi families (PLAN step 3): quasipoisson's log-scale coordinate is the known gap (DEFERRED).
+- The quasi families (PLAN step 3), quasipoisson first, in a REML gam: quasipoisson's profiled log-scale coordinate is
+  the known gap (DEFERRED line 61: its profiled score differs from mgcv's). Measure first: add a section 38 fixture
+  (quasipoisson, `y ~ s(x, bs="cr") + s(z, bs="cr", k=6)` on section 28's data, with and without select) and see which
+  gates fail before porting anything. Read `gam.fit3.r`'s handling of `scale <= 0` for non-ls families (`fix.family.ls`
+  has no quasi `ls`; mgcv uses the Pearson-type scale `scale.est`). Then quasipoisson in discrete bam (bam_fitd refuses it
+  today by name, `test_discrete_bam_refuses_other_free_scale_families`).
 - Carried PR #58 review nit (optional): section 30b has two tp smooths; record `shift` for every tp smooth there and
   check each in `test_discrete_tp_is_built_on_the_padded_frame`.
 - After that: `by=` on ts, cs or ps if wanted (same shape as section 31).

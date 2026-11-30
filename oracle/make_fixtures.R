@@ -1159,6 +1159,8 @@ for (sel in c(FALSE, TRUE)) {
 # response y37 (shape 4). gam(method = "REML") estimates log(phi) as one more coordinate of the outer Newton
 # search, using fix.family.ls's Gamma ls (gam.fit3.r); sig2 and se use Fletcher's scale.est. 37a: y37 ~ s(x,
 # bs = "cr") + s(z, bs = "cr", k = 6) as a REML gam, predict on new data with se; 37b: 37a with select = TRUE.
+# 37c, 37d: 37a and 37b as bam(method = "fREML", discrete = TRUE): bgam.fitd's scale <= 0 branch with
+# additive = FALSE (beta step control kept, log(phi) appended to the log(sp) vector), with vcov's Vp and Ve.
 set.seed(37)
 d28$y37 <- rgamma(nrow(d28), shape = 4, rate = 4 / exp(0.5 + 0.6 * sin(d28$x / 1.6) + 0.4 * d28$z^2))
 f37 <- "y37 ~ s(x, bs='cr') + s(z, bs='cr', k=6)"
@@ -1168,5 +1170,11 @@ for (sel in c(FALSE, TRUE)) {
       c(gam_case(m37, d28, f37, "Gamma(link='log')"), by_extra(m37, nd28, sel),
         list(n_penalties = length(m37$sp), sig2 = m37$sig2, reml_scale = m37$reml.scale,
              scale_est = m37$scale.estimated)))
+  b37 <- bam(as.formula(f37), family = Gamma(link = "log"), data = d28, method = "fREML", discrete = TRUE,
+             select = sel)
+  put(paste0("bam_discrete_gamma_log_cr", if (sel) "_select" else ""),
+      bam_disc_case(b37, d28, f37, "Gamma(link='log')",
+                    c(by_extra(b37, nd28, sel), list(n_penalties = length(b37$sp), sig2 = b37$sig2,
+                                                     Vp = unname(vcov(b37)), Ve = unname(vcov(b37, freq = TRUE))))))
 }
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

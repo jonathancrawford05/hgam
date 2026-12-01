@@ -1,11 +1,11 @@
 # Development session log
 
-
 ## 2026-12-01 (seventy-first slice, from Jonathan's session): the 0.1.0 release slice (PLAN step 4)
 
 Version 0.1.0 single-sourced in `hgam.__version__`; `CHANGELOG.md`; sdist trimmed to the package (7.3 MB to 0.23 MB); README install section and absolute links; `.github/workflows/release.yml` (tag check, tests, `uv build`, `twine check --strict`, PyPI trusted publishing in environment `pypi`, GitHub release with the changelog section). No ported code changed.
 Tests: 1068 → 1071 (+3 in `tests/test_packaging.py`). `make lint` clean. Built locally: wheel and sdist pass `twine check --strict`; METADATA says version 0.1.0 and License-Expression GPL-2.0-or-later.
 Nothing published: Jonathan registers the trusted publisher, merges, and pushes tag `v0.1.0`.
+
 ## 2026-11-30 (seventieth slice): README usage section, run and held to mgcv (PLAN step 4, first step)
 
 No open PR (PR #81 merged). README.md gains "Usage": a REML `gam`, `predict` with se and a discrete `bam` on `y ~ s(x, bs="cr", k=10) + s(g, x, bs="sz", k=10, xt=list(bs="cr"))`, on a frame from integer arithmetic that R rebuilds exactly (section 50; a first Weyl-sequence frame put one sz sp at 10^-3 in mgcv and at hgam's lower bound, so it was replaced as an example, not a finding). `tests/test_readme.py` runs every python block and checks its printed output.

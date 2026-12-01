@@ -561,17 +561,16 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
   with se, a discrete `bam`) on a frame built from integer arithmetic, so R builds the same one exactly (section 50).
   `tests/test_readme.py` runs every python block, compares each printed output with the text block after it, and
   holds both fits to mgcv: tier 1 eta 6.8e-8 (gam) and 6.2e-15 (bam), edf 1.3e-6, predict 2.9e-8, se 5.3e-8 relative.
-- Next (Jonathan chose option (b) on PR #82: GitHub tag plus PyPI): the release slice, in this order. (1) Version
-  `0.1.0` in `pyproject.toml` and `hgam.__version__`, a `CHANGELOG.md` for 0.1.0, and a test that the two version
-  strings agree and that `uv build` produces an sdist and wheel whose metadata says GPL-2.0-or-later. (2) A release
-  workflow `.github/workflows/release.yml`: on a `v*` tag, build with `uv build` and publish with PyPI trusted
-  publishing (`pypa/gh-action-pypi-publish`, `id-token: write`, an environment named `pypi`); no API token in the
-  repository. The same workflow then creates the GitHub release for the tag (`gh release create "$GITHUB_REF_NAME"
-  dist/* --notes-file`, notes taken from the tag's CHANGELOG section, `contents: write`), so the tag carries the
-  release notes and the built sdist and wheel. It touches `.github/`, so that PR waits for Jonathan's merge (SETTINGS condition 4). Its "Questions for
-  Jonathan" lists his steps: register a pending trusted publisher on PyPI for project `hgam` (owner
-  `jonathancrawford05`, repo `hgam`, workflow `release.yml`, environment `pypi`), create the `pypi` environment on
-  GitHub, then push tag `v0.1.0`. A routine run never pushes a tag or publishes.
+- Release slice (Jonathan's option (b) on PR #82), done in one PR from Jonathan's own session (2026-12-01):
+  version `0.1.0` single-sourced from `hgam.__version__` (hatch `dynamic` version), `CHANGELOG.md`, classifiers
+  and project URLs, the sdist trimmed to the package and its metadata (7.3 MB to 0.23 MB; the tests and fixtures
+  stay in the repository), README links made absolute for PyPI plus an "Install" section, `tests/test_packaging.py`,
+  and `.github/workflows/release.yml` (on a `v*` tag: check the tag against the version and the changelog, run the
+  tests, `uv build`, `twine check`, publish with PyPI trusted publishing in environment `pypi`, then create the
+  GitHub release with the changelog section as notes). Jonathan's steps: the pending trusted publisher on PyPI
+  (owner `jonathancrawford05`, repo `hgam`, workflow `release.yml`, environment `pypi`), the `pypi` environment on
+  GitHub, merge, then push tag `v0.1.0`. A routine run never pushes a tag or publishes.
+- After 0.1.0: a release adds a CHANGELOG section and bumps `hgam.__version__` in the same PR; Jonathan tags it.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale

@@ -6,5 +6,5 @@ It is distributed under GPL-2.0-or-later. See LICENSE and docs/adr/0001-licence.
 
 from hgam.api import bam, gam
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
 __all__ = ["bam", "gam", "__version__"]

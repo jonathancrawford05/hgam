@@ -64,7 +64,7 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
 4. **Packaging** (documentation, first release) comes after the widening, unless Jonathan asks for it sooner.
    First step (2026-11-30): README.md's usage section, run and held to mgcv by `tests/test_readme.py` (section 50).
    The release: Jonathan chose GitHub tag plus PyPI (PR #82, option (b), 2026-12-01); version, changelog and the
-   release workflow are the next slices, and Jonathan pushes the tag.
+   release workflow are in the release PR (2026-12-01), and Jonathan pushes the tag `v0.1.0`.
 
 ## M0, second slice: move the engine (done 2026-11-15)
 

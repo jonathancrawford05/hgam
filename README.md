@@ -3,10 +3,20 @@
 Hierarchical generalized additive models in Python: a GPL port of the hierarchical-GAM core of R's
 [mgcv](https://cran.r-project.org/package=mgcv), tested against mgcv itself.
 
-**Status: pre-alpha.** `hgam.bam` fits with `method="fREML", discrete=True` only, and `hgam.gam` with
+**Status: alpha (0.1.0).** `hgam.bam` fits with `method="fREML", discrete=True` only, and `hgam.gam` with
 `method="REML"` only (it must be written out; mgcv's default `GCV.Cp` is refused). Every other method, term,
 family or option is refused by name with `NotImplementedError`. The exit test, the target model fitted through
-`hgam.bam`, meets every gate against mgcv. What is still to come is in [docs/PLAN.md](docs/PLAN.md).
+`hgam.bam`, meets every gate against mgcv. What is still to come is in [docs/PLAN.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/PLAN.md).
+
+## Install
+
+```bash
+pip install hgam
+```
+
+Python 3.12 or later; the only dependencies are NumPy and SciPy. `pip install "hgam[threads]"` adds threadpoolctl
+for `hgam.bam(..., nthreads=)` (see "Run time" below). Changes between releases are in
+[CHANGELOG.md](https://github.com/jonathancrawford05/hgam/blob/main/CHANGELOG.md).
 
 ## Usage
 
@@ -66,7 +76,7 @@ follows `gam.check` on a discrete `bam` fit, with the limits their docstrings st
 
 On the exit model, `hgam.bam` is faster than mgcv's `bam` when OpenBLAS runs on one thread and slower on its
 default of one thread per core, because the products inside the fit are small
-([docs/findings/0002-exit-benchmark.md](docs/findings/0002-exit-benchmark.md)). With the optional extra
+([docs/findings/0002-exit-benchmark.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/findings/0002-exit-benchmark.md)). With the optional extra
 `hgam[threads]` (threadpoolctl), `hgam.bam(..., nthreads=1)`, the default as in mgcv, caps BLAS at one thread for
 the length of the fit. The cap is process-wide while the fit runs. Without the extra, BLAS keeps its own thread
 count; set the variable before Python starts:
@@ -79,12 +89,12 @@ OPENBLAS_NUM_THREADS=1 python your_script.py
 
 Models of the form mgcv users write as `s(x) + s(x, by = f) + ti(x, z) + s(f, x, bs = "sz")`: smooths
 that vary by group, with shared and group-level shapes. The acceptance test is one such model, fitted
-exactly as written in R. See [docs/SCOPE.md](docs/SCOPE.md).
+exactly as written in R. See [docs/SCOPE.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/SCOPE.md).
 
 ## Licence
 
 hgam is a port of mgcv, which is licensed GPL (>= 2), so hgam is distributed under
-**GPL-2.0-or-later**. mgcv is by Simon N. Wood. See [docs/adr/0001-licence.md](docs/adr/0001-licence.md).
+**GPL-2.0-or-later**. mgcv is by Simon N. Wood. See [docs/adr/0001-licence.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/adr/0001-licence.md).
 
 ## Development
 

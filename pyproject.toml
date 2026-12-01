@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hgam"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Hierarchical generalized additive models in Python: a GPL port of the hierarchical-GAM core of R's mgcv, tested against mgcv itself."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,18 +13,34 @@ license-files = ["LICENSE"]
 authors = [{ name = "Jonathan Crawford" }]
 dependencies = ["numpy>=2.0", "scipy>=1.13"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
   "Topic :: Scientific/Engineering :: Mathematics",
 ]
+keywords = ["gam", "generalized additive model", "mgcv", "splines", "hierarchical", "REML"]
+
+[project.urls]
+Homepage = "https://github.com/jonathancrawford05/hgam"
+Changelog = "https://github.com/jonathancrawford05/hgam/blob/main/CHANGELOG.md"
+Issues = "https://github.com/jonathancrawford05/hgam/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "threadpoolctl>=3.1"]
 threads = ["threadpoolctl>=3.1"]
 
+[tool.hatch.version]
+path = "src/hgam/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/hgam"]
+
+# The sdist carries the package and its metadata only. The tests need about 7 MB of mgcv fixtures and are run
+# from the repository, not from the sdist.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/hgam", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1497,4 +1497,19 @@ b49 <- bam(as.formula(f49), family = binomial(link = "cloglog"), weights = n, da
 put("bam_discrete_binomial_cloglog_unused_levels",
     bam_disc_case(b49, d49, f49, "binomial(link='cloglog')",
                   c(by_extra(b49, nd31), list(levels_in = levels(d49$g), xlevels = b49$xlevels$g))))
+# 50. The README's usage example (tests/test_readme.py). The data are integer arithmetic exact in doubles, so
+# README.md builds the same frame in NumPy without a file: x is a permutation of 0:599 / 60, g cycles a, b, c, and u
+# is a multiplicative hash of a quadratic in i, taken mod 2^32 (every product stays below 2^53). Gaussian,
+# y ~ s(x, bs="cr", k=10) + s(g, x, bs="sz", k=10, xt=list(bs="cr")), as a REML gam (50a) and a discrete fREML bam
+# (50b), each predicted with se at the README's three new rows.
+i50 <- 0:599
+u50 <- ((i50 * i50 + 3 * i50 + 7) * 2654435761) %% 4294967296 / 4294967296
+d50 <- data.frame(x = ((i50 * 37) %% 600) / 60, g = factor(c("a", "b", "c")[i50 %% 3 + 1]))
+d50$y <- sin(d50$x) + c(0, 0.4, -0.3)[i50 %% 3 + 1] * cos(d50$x) + (u50 - 0.5)
+nd50 <- data.frame(x = c(1, 5, 9), g = factor(c("a", "b", "c")))
+f50 <- "y ~ s(x, bs='cr', k=10) + s(g, x, bs='sz', k=10, xt=list(bs='cr'))"
+m50 <- gam(as.formula(f50), data = d50, method = "REML")
+put("readme_gam_gaussian_sz_reml", c(gam_case(m50, d50, f50, "gaussian"), by_extra(m50, nd50)))
+b50 <- bam(as.formula(f50), data = d50, method = "fREML", discrete = TRUE)
+put("readme_bam_discrete_gaussian_sz", bam_disc_case(b50, d50, f50, "gaussian", by_extra(b50, nd50)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -1,7 +1,8 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's sixty-ninth slice: unused factor levels are dropped as mgcv's
-`model.frame(drop.unused.levels = TRUE)` does (section 49). The sixty-eighth, the carried nits, merged as PR #80. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-11-30, by the development run's seventieth slice: PLAN step 4 (packaging), first step, the
+README's usage section, run and held to mgcv by `tests/test_readme.py` (section 50). The sixty-ninth, unused factor
+levels, merged as PR #81. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -556,11 +557,21 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-- PLAN step 3 (widening) is complete for SCOPE's bases, constructions, families and supplied knots, and the carried
-  nits are done (unused factor levels in the sixty-ninth slice). Next slice: PLAN step 4 (packaging: documentation,
-  first release), its first step only, unless Jonathan asks otherwise. Publishing a release is an "Always ask" item,
-  so that slice asks under "Questions for Jonathan" before anything is published and does only what does not depend
-  on the answer (for example the README's usage section, checked by a doctest-style test).
+- PLAN step 4 (packaging), first step done in the seventieth slice: README.md's "Usage" section (a REML `gam`, `predict`
+  with se, a discrete `bam`) on a frame built from integer arithmetic, so R builds the same one exactly (section 50).
+  `tests/test_readme.py` runs every python block, compares each printed output with the text block after it, and
+  holds both fits to mgcv: tier 1 eta 6.8e-8 (gam) and 6.2e-15 (bam), edf 1.3e-6, predict 2.9e-8, se 5.3e-8 relative.
+- Next (Jonathan chose option (b) on PR #82: GitHub tag plus PyPI): the release slice, in this order. (1) Version
+  `0.1.0` in `pyproject.toml` and `hgam.__version__`, a `CHANGELOG.md` for 0.1.0, and a test that the two version
+  strings agree and that `uv build` produces an sdist and wheel whose metadata says GPL-2.0-or-later. (2) A release
+  workflow `.github/workflows/release.yml`: on a `v*` tag, build with `uv build` and publish with PyPI trusted
+  publishing (`pypa/gh-action-pypi-publish`, `id-token: write`, an environment named `pypi`); no API token in the
+  repository. The same workflow then creates the GitHub release for the tag (`gh release create "$GITHUB_REF_NAME"
+  dist/* --notes-file`, notes taken from the tag's CHANGELOG section, `contents: write`), so the tag carries the
+  release notes and the built sdist and wheel. It touches `.github/`, so that PR waits for Jonathan's merge (SETTINGS condition 4). Its "Questions for
+  Jonathan" lists his steps: register a pending trusted publisher on PyPI for project `hgam` (owner
+  `jonathancrawford05`, repo `hgam`, workflow `release.yml`, environment `pypi`), create the `pypi` environment on
+  GitHub, then push tag `v0.1.0`. A routine run never pushes a tag or publishes.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale
@@ -610,7 +621,12 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-None open. (Decided on PR #61, 2026-11-29: Q1 option (a), `bs="cs"` accepted; see DEFERRED's cs line.)
+Decided on PR #82 (2026-12-01): Q1 option (b). The first release is a GitHub tag `v0.1.0` with release notes and the
+built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" above; Jonathan's part is
+the PyPI side (a pending trusted publisher for project `hgam`), and the workflow under `.github/` waits for his merge
+(SETTINGS condition 4). Nothing is published by a routine run until that workflow is merged and Jonathan tags it.
+
+Earlier (decided on PR #61, 2026-11-29: Q1 option (a), `bs="cs"` accepted; see DEFERRED's cs line.)
 
 Decided on PR #55 (2026-11-28): Q1 option (a). An fs fit on a tp base (no `xt`, or `xt="tp"`) stays refused by name;
 users write `xt="cr"`. Reason: mgcv's own fit there is set by rounding (the null pair's rotation): with x shifted by

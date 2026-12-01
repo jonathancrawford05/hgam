@@ -8,6 +8,60 @@ Hierarchical generalized additive models in Python: a GPL port of the hierarchic
 family or option is refused by name with `NotImplementedError`. The exit test, the target model fitted through
 `hgam.bam`, meets every gate against mgcv. What is still to come is in [docs/PLAN.md](docs/PLAN.md).
 
+## Usage
+
+Formulas are written as in mgcv, as a string. `data` maps each column name to a 1-D array; string columns are
+factors. The frame below is synthetic and built from integer arithmetic, so R builds the same one exactly
+(`oracle/make_fixtures.R`, section 50): a shared smooth of `x` plus a group-level deviation for each level of `g`.
+
+```python
+import numpy as np
+import hgam
+
+i = np.arange(600)
+u = (i * i + 3 * i + 7) * 2654435761 % 2**32 / 2**32
+data = {"x": (i * 37 % 600) / 60, "g": np.array(["a", "b", "c"])[i % 3]}
+data["y"] = np.sin(data["x"]) + np.array([0.0, 0.4, -0.3])[i % 3] * np.cos(data["x"]) + (u - 0.5)
+
+formula = 'y ~ s(x, bs="cr", k=10) + s(g, x, bs="sz", k=10, xt=list(bs="cr"))'
+fit = hgam.gam(formula, data, method="REML")  # mgcv: gam(..., method = "REML")
+print(fit.smooth_labels, fit.coef.size)
+print({term: round(edf, 2) for term, edf in fit.edf_per_term.items()})
+```
+
+```text
+('s(x)', 's(g,x)') 30
+{'s(x)': 8.75, 's(g,x)': 10.83}
+```
+
+`predict` takes new data in the same form and returns the linear predictor, with standard errors on request:
+
+```python
+new = {"x": np.array([1.0, 5.0, 9.0]), "g": np.array(["a", "b", "c"])}
+eta, se = fit.predict(new, se_fit=True)
+print(np.round(eta, 3), np.round(se, 3))
+```
+
+```text
+[ 0.887 -0.858  0.63 ] [0.049 0.049 0.058]
+```
+
+`hgam.bam` is mgcv's `bam(method = "fREML", discrete = TRUE)`, for large data. The arguments must be written out,
+because `bam`'s default `discrete = FALSE` is not ported:
+
+```python
+big = hgam.bam(formula, data, method="fREML", discrete=True)
+print(np.round(big.predict(new), 3))
+```
+
+```text
+[ 0.887 -0.858  0.63 ]
+```
+
+`fit.summary()` and `fit.vcov()` follow mgcv's `summary.gam` and `vcov.gam`, and `big.gam_check(data, seed=...)`
+follows `gam.check` on a discrete `bam` fit, with the limits their docstrings state. The code above is run by
+`tests/test_readme.py`, which checks the printed output and holds both fits to mgcv's on the same frame.
+
 ## Run time
 
 On the exit model, `hgam.bam` is faster than mgcv's `bam` when OpenBLAS runs on one thread and slower on its

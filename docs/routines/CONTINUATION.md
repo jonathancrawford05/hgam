@@ -561,9 +561,15 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
   with se, a discrete `bam`) on a frame built from integer arithmetic, so R builds the same one exactly (section 50).
   `tests/test_readme.py` runs every python block, compares each printed output with the text block after it, and
   holds both fits to mgcv: tier 1 eta 6.8e-8 (gam) and 6.2e-15 (bam), edf 1.3e-6, predict 2.9e-8, se 5.3e-8 relative.
-- Next, while the release question below is open: the package's API documentation, i.e. a docstring check that every
-  public name (`hgam.gam`, `hgam.bam`, `GamFit`'s public methods) states its mgcv counterpart and refusals, held by a
-  test, plus a CHANGELOG for 0.1.0. Nothing is published, tagged or versioned until Jonathan answers.
+- Next (Jonathan chose option (b) on PR #82: GitHub tag plus PyPI): the release slice, in this order. (1) Version
+  `0.1.0` in `pyproject.toml` and `hgam.__version__`, a `CHANGELOG.md` for 0.1.0, and a test that the two version
+  strings agree and that `uv build` produces an sdist and wheel whose metadata says GPL-2.0-or-later. (2) A release
+  workflow `.github/workflows/release.yml`: on a `v*` tag, build with `uv build` and publish with PyPI trusted
+  publishing (`pypa/gh-action-pypi-publish`, `id-token: write`, an environment named `pypi`); no API token in the
+  repository. It touches `.github/`, so that PR waits for Jonathan's merge (SETTINGS condition 4). Its "Questions for
+  Jonathan" lists his steps: register a pending trusted publisher on PyPI for project `hgam` (owner
+  `jonathancrawford05`, repo `hgam`, workflow `release.yml`, environment `pypi`), create the `pypi` environment on
+  GitHub, then push tag `v0.1.0`. A routine run never pushes a tag or publishes.
 - Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
   ask Jonathan in that slice's PR whether to keep it as a diagnostic.
 - Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale
@@ -613,11 +619,10 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-Asked on the seventieth slice's PR (README usage), "Questions for Jonathan" Q1: the first release. Publishing is an
-"Always ask" item. Options: (a) tag `v0.1.0` on GitHub with release notes and built sdist/wheel attached, no PyPI yet;
-(b) (a) plus publish `hgam 0.1.0` to PyPI (needs Jonathan's PyPI project and a trusted-publisher workflow under
-`.github/`, which SETTINGS says a routine slice does not change); (c) no release until later. Recommendation: (a),
-since it gives users a fixed version to cite without a `.github/` change or credentials, and (b) can follow.
+Decided on PR #82 (2026-12-01): Q1 option (b). The first release is a GitHub tag `v0.1.0` with release notes and the
+built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" below; Jonathan's part is
+the PyPI side (a pending trusted publisher for project `hgam`), and the workflow under `.github/` waits for his merge
+(SETTINGS condition 4). Nothing is published by a routine run until that workflow is merged and Jonathan tags it.
 
 Earlier (decided on PR #61, 2026-11-29: Q1 option (a), `bs="cs"` accepted; see DEFERRED's cs line.)
 

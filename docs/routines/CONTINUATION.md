@@ -566,7 +566,9 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
   strings agree and that `uv build` produces an sdist and wheel whose metadata says GPL-2.0-or-later. (2) A release
   workflow `.github/workflows/release.yml`: on a `v*` tag, build with `uv build` and publish with PyPI trusted
   publishing (`pypa/gh-action-pypi-publish`, `id-token: write`, an environment named `pypi`); no API token in the
-  repository. It touches `.github/`, so that PR waits for Jonathan's merge (SETTINGS condition 4). Its "Questions for
+  repository. The same workflow then creates the GitHub release for the tag (`gh release create "$GITHUB_REF_NAME"
+  dist/* --notes-file`, notes taken from the tag's CHANGELOG section, `contents: write`), so the tag carries the
+  release notes and the built sdist and wheel. It touches `.github/`, so that PR waits for Jonathan's merge (SETTINGS condition 4). Its "Questions for
   Jonathan" lists his steps: register a pending trusted publisher on PyPI for project `hgam` (owner
   `jonathancrawford05`, repo `hgam`, workflow `release.yml`, environment `pypi`), create the `pypi` environment on
   GitHub, then push tag `v0.1.0`. A routine run never pushes a tag or publishes.
@@ -620,7 +622,7 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 ## Open questions
 
 Decided on PR #82 (2026-12-01): Q1 option (b). The first release is a GitHub tag `v0.1.0` with release notes and the
-built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" below; Jonathan's part is
+built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" above; Jonathan's part is
 the PyPI side (a pending trusted publisher for project `hgam`), and the workflow under `.github/` waits for his merge
 (SETTINGS condition 4). Nothing is published by a routine run until that workflow is merged and Jonathan tags it.
 

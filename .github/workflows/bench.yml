@@ -51,4 +51,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: bench-*, merge-multiple: true }
       - run: uv sync --extra dev
-      - run: uv run python benchmarks/compare.py hgam.json mgcv.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # shell: bash adds -o pipefail, so compare.py's non-zero exit on a missed gate fails the step through tee.
+      - shell: bash
+        run: uv run python benchmarks/compare.py hgam.json mgcv.json | tee -a "$GITHUB_STEP_SUMMARY"

@@ -5,7 +5,7 @@
 
 No open PR. Added `benchmarks/large_frame.py`, `large_frame.R` and `compare.py`. The R and Python frames are the same integer-arithmetic frame, checked exactly against section 51 at the first rows and at rows near 3e7. Finding 0003 has the tier 1 table and the profile. No engine change. `make lint` now covers `benchmarks/`.
 Tests: 1071 → 1076 (+5 in `tests/test_benchmarks.py`). `make lint` clean. `make fixtures` reproduces every committed fixture byte for byte. Tier 1 (mgcv 1.9.1), n = 4000: eta 5.6e-7, se 4.3e-6 rel, edf 5.4e-4 of the gate, structure and rank exact. At 10^5 and 10^6 every key result is in gate. hgam / mgcv time is 1.24 and 1.04, and peak memory is 499 / 289 MB and 3433 / 865 MB.
-For Jonathan: `bench.yml`'s `| tee` has no `pipefail`, so a miss does not fail the job (CONTINUATION). Next: slice 2, `Xbd`.
+Review follow-up (cde7103), at Jonathan's request: `gc.collect()` now runs before each timed hgam fit (the review nit), and `bench.yml`'s compare step has `shell: bash`, so `pipefail` holds. Because `.github/` changed, the PR waits for Jonathan's merge. Next: slice 2, `Xbd`.
 
 ## 2026-12-02 (from Jonathan's session): the 0.2 plan, speed and large data
 

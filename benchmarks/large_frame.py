@@ -12,6 +12,7 @@ files.
 """
 
 import argparse
+import gc
 import json
 import platform
 import resource
@@ -140,10 +141,12 @@ def fit(data: dict[str, Any]) -> Any:
 
 
 def timed(f: Callable[[], Any], repeats: int = 3) -> tuple[Any, list[float]]:
-    """One warm-up, then ``repeats`` timed calls; returns the last result and the times."""
+    """One warm-up, then ``repeats`` timed calls; returns the last result and the times. A collection runs
+    before each timed call, outside the timing, as ``large_frame.R`` runs ``gc()``."""
     out = f()
     times = []
     for _ in range(repeats):
+        gc.collect()
         t0 = time.perf_counter()
         out = f()
         times.append(time.perf_counter() - t0)

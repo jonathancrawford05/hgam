@@ -585,13 +585,9 @@ test that holds a key result calls `margin(...)` so CI's `oracle` job prints it.
 
 ## Open items for Jonathan
 
-`bench.yml` (2026-12-02, slice 1): the compare step runs `compare.py ... | tee -a "$GITHUB_STEP_SUMMARY"` under
-GitHub's default `bash -e`, which has no `pipefail`. The pipeline's status is `tee`'s, so a missed gate shows as
-"**miss**" in the summary but the job still passes. The fix is one line, either `shell: bash` (which adds
-`-o pipefail`) or `set -o pipefail;` before the command. It is under `.github/`, so it is Jonathan's change.
-Everything else in `bench.yml` runs the three files as written: `Rscript benchmarks/large_frame.R N mgcv.json`,
-`python benchmarks/large_frame.py --n N --out hgam.json`, and `compare.py hgam.json mgcv.json`.
-
+`bench.yml` (2026-12-02, slice 1): fixed on PR #85 at Jonathan's request. The compare step now has `shell: bash`,
+so `-o pipefail` makes a missed gate fail the step through `tee`. Because of this change PR #85 touches `.github/`,
+so it waits for Jonathan's merge (SETTINGS condition 4).
 
 Decided on PR #34 (2026-11-17): option (a), `threadpoolctl` stays in the `dev` extra so CI runs the cap. To remove it
 later: drop it from `dev` in `pyproject.toml`, run `uv lock`, and make `tests/test_nthreads.py` skip the tests that need

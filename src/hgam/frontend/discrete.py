@@ -25,6 +25,8 @@ __all__ = [
     "compress_covariates",
     "default_m",
     "r_double_string",
+    "DiscreteIndex",
+    "discrete_index",
     "discrete_model_frame",
     "discretise_frame",
 ]
@@ -293,9 +295,22 @@ def _factor_names(model: ModelSpec) -> frozenset[str]:
     return frozenset(names)
 
 
-def discrete_model_frame(
-    model: ModelSpec, data: Mapping[str, np.ndarray], response: np.ndarray
-) -> dict[str, np.ndarray]:
+@dataclass(frozen=True)
+class DiscreteIndex:
+    """``discrete.mf``'s return value (bam.r), 0-based.
+
+    ``mf0`` is the padded frame; ``k`` the n by ``nk`` index matrix, one column per compression in
+    ``discrete.mf``'s order and a final intercept column; ``column_of[name]`` the column of ``k`` that indexes
+    ``name`` (mgcv's ``ks[name, 1] - 1``; jointly compressed variables share one); ``nr[name]`` the number of
+    unique rows of ``name``'s compression, before the padding."""
+
+    mf0: dict[str, np.ndarray]
+    k: np.ndarray
+    column_of: dict[str, int]
+    nr: dict[str, int]
+
+
+def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: np.ndarray) -> DiscreteIndex:
     """mgcv counterpart: ``discrete.mf`` (bam.r) with ``full = TRUE``, mgcv 1.9-1 (unchanged in
     1.9-4): the padded frame ``mf0`` that ``bam(discrete=TRUE)`` hands ``gam.setup``.
 
@@ -306,9 +321,10 @@ def discrete_model_frame(
     padded to the longest with ``sample(mf0[[i]], maxr - me, replace = TRUE)``, in that order.
     ``smoothCon`` takes each sum-to-zero constraint as ``colMeans(X)`` over these rows.
 
-    Returns each compressed column under its name (the response under ``"(response)"``),
-    ``maxr`` rows each. An offset beside prior weights is refused: whether the offset sits before
-    ``(weights)`` (written in the formula) or after it (``offset=``) is not carried by the model.
+    Returns ``mf0`` (each compressed column under its name, the response under ``"(response)"``, ``maxr`` rows
+    each) with ``discrete.mf``'s ``k``, ``ks`` and ``nr`` (:class:`DiscreteIndex`). An offset beside prior
+    weights is refused: whether the offset sits before ``(weights)`` (written in the formula) or after it
+    (``offset=``) is not carried by the model.
     """
     if model.offset_column is not None and model.weights_column is not None:
         raise HgamNotImplementedError(
@@ -329,6 +345,9 @@ def discrete_model_frame(
     groups += [(n,) for n in pmf if n not in done]
     rng = RRandom(_DISCRETE_SEED)
     mf0: dict[str, np.ndarray] = {}
+    columns: list[np.ndarray] = []
+    column_of: dict[str, int] = {}
+    nr: dict[str, int] = {}
     for group in groups:
         values = {
             n: pmf[n] if n in pmf and n not in done else np.asarray(data[n], dtype=np.float64) for n in group
@@ -336,6 +355,9 @@ def discrete_model_frame(
         compressed = compress_covariates(values, frozenset(n for n in group if n in factors), rng=rng)
         for n in group:
             mf0[n] = compressed.values[n]
+            column_of[n] = len(columns)
+            nr[n] = compressed.nr
+        columns.append(compressed.index)
     maxr = max(v.shape[0] for v in mf0.values())
     for name, values in mf0.items():
         me = values.shape[0]
@@ -347,7 +369,20 @@ def discrete_model_frame(
                 )
             pads = values[rng.sample_int(me, maxr - me, replace=True) - 1]
             mf0[name] = np.concatenate([values, pads])
-    return mf0
+    # discrete.mf's last step: k gains an intercept index column (all row 1); ks and nr gain an
+    # "(Intercept)" entry.
+    columns.append(np.zeros(len(response), dtype=np.int64))
+    column_of["(Intercept)"] = len(columns) - 1
+    nr["(Intercept)"] = 1
+    return DiscreteIndex(mf0=mf0, k=np.column_stack(columns).astype(np.intp), column_of=column_of, nr=nr)
+
+
+def discrete_model_frame(
+    model: ModelSpec, data: Mapping[str, np.ndarray], response: np.ndarray
+) -> dict[str, np.ndarray]:
+    """mgcv counterpart: ``discrete.mf`` (bam.r) with ``full = TRUE``, mgcv 1.9-1 (unchanged in 1.9-4): the
+    padded frame ``mf0`` alone (:func:`discrete_index`)."""
+    return discrete_index(model, data, response).mf0
 
 
 def discretise_frame(model: ModelSpec, data: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:

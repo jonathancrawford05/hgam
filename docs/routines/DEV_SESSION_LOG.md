@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-02 (seventy-fourth slice): 0.2 slice 3a, the compact design
+
+Merged PR #86 (`Xbd`) under `auto_merge` after checking SETTINGS' six conditions (comment on #86; the proxy refused deleting its branch). Ported bam's `if (discretize)` block (bam.r) as `hgam.frontend.discrete_design.compact_design`, over `discrete_index` (`discrete.mf`'s `k`, columns and `nr`; `discrete_model_frame` now wraps it). cr, numeric-by cr, cr ti, sz, factor mains and two-factor interactions; everything else refused by name. No fit change.
+Tests: 1083 → 1085 (+2 in `tests/test_discrete_design.py`). `make lint` clean. No fixture change. Tier 1 (mgcv 1.9.1), section 52a: structure, `kd`, `lpip`, `v` and labels exact in mgcv's row order, `Xd` 5.4e-15 rel; `xbd` on it vs hgam's eta 9.5e-16, vs `Xbd` with mgcv's coefficients 1.6e-15 (gate 1e-8).
+52b not held (te and factor-by refused; its data are not in the fixture). Next: 3b, `XWXd` / `XWyd`.
+
 
 ## 2026-12-02 (seventy-third slice): 0.2 slice 2, `Xbd`
 

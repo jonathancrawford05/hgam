@@ -56,6 +56,8 @@ __all__ = [
     "build_python_t2_term",
     "build_python_te_term",
     "build_python_ti_term",
+    "ti_constraint_rows",
+    "ti_term_knots",
     "build_python_tp_term",
     "tp_term_basis",
 ]
@@ -427,6 +429,26 @@ def build_python_cc_term(
     )
 
 
+def ti_term_knots(x1: np.ndarray, x2: np.ndarray, term: TermSpec) -> tuple[np.ndarray, np.ndarray]:
+    """A two-margin ``ti`` term's knots per margin: supplied, else ``cr_default_knots`` at ``k``."""
+    knots_by_var = term.knots_by_variable()
+    out = []
+    for x, var, k in zip((x1, x2), term.variables, term.k, strict=True):
+        supplied = knots_by_var.get(var)
+        out.append(np.asarray(supplied, dtype=np.float64) if supplied is not None else cr_default_knots(x, k))
+    return out[0], out[1]
+
+
+def ti_constraint_rows(x1: np.ndarray, x2: np.ndarray, term: TermSpec) -> dict[str, np.ndarray | None]:
+    """A two-margin ``ti`` term's constraint rows per margin (:func:`constraint_rows`), as keywords."""
+    knots1, knots2 = ti_term_knots(x1, x2, term)
+    var1, var2 = term.variables
+    return {
+        "constraint_rows1": constraint_rows(var1, knots1),
+        "constraint_rows2": constraint_rows(var2, knots2),
+    }
+
+
 def build_python_ti_term(x1: np.ndarray, x2: np.ndarray, term: TermSpec) -> TermExtract:
     """The independent Python producer for a ``bs="ti"`` two-margin term (slice 5,
     ``ti(AttdAge, PolYear)``).
@@ -458,22 +480,7 @@ def build_python_ti_term(x1: np.ndarray, x2: np.ndarray, term: TermSpec) -> Term
         )
     x1 = np.asarray(x1, dtype=np.float64)
     x2 = np.asarray(x2, dtype=np.float64)
-    knots_by_var = term.knots_by_variable()
-    var1, var2 = term.variables
-    k1, k2 = term.k
-    supplied1 = knots_by_var.get(var1)
-    supplied2 = knots_by_var.get(var2)
-    knots1 = np.asarray(supplied1, dtype=np.float64) if supplied1 is not None else cr_default_knots(x1, k1)
-    knots2 = np.asarray(supplied2, dtype=np.float64) if supplied2 is not None else cr_default_knots(x2, k2)
-
-    design, s1, s2 = ti_basis(
-        x1,
-        x2,
-        knots1,
-        knots2,
-        constraint_rows1=constraint_rows(var1, knots1),
-        constraint_rows2=constraint_rows(var2, knots2),
-    )
+    design, s1, s2 = ti_basis(x1, x2, *ti_term_knots(x1, x2, term), **ti_constraint_rows(x1, x2, term))
     rank1 = int(np.linalg.matrix_rank(s1))
     rank2 = int(np.linalg.matrix_rank(s2))
 

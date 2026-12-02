@@ -141,7 +141,8 @@ already held to mgcv.
    misc.r too. Held to the dense `X @ beta` at 1e-8 on the exit model and to a fixture from mgcv's own
    `mgcv:::Xbd` called on a `bam(discrete = TRUE)` fit's `Xd`, `kd`, `ks`, `ts`, `dt`, `v`, `qc` (and `drop`, `lt`
    where the fit sets them).
-3. **`XWXd` and `XWyd`.** Port both; `bam_fitd` uses them instead of `_weighted_cross_products`, and the discrete
+3. **`XWXd` and `XWyd`.** (3a done 2026-12-02: hgam's own compact design, `compact_design`, held to section 52a,
+   `tests/test_discrete_design.py`.) Port both; `bam_fitd` uses them instead of `_weighted_cross_products`, and the discrete
    fit stops materialising the n x p design. Every discrete fixture test and the exit test pass with margins no
    larger than before. Measure the ladder at tier 1 to 10^6.
 4. **`diagXVXd` and chunked predict.** Standard errors of eta without the dense design, and `predict` on large new

@@ -24,6 +24,27 @@ These are the quantities that gate a merge. Differences are against mgcv from th
 | Effective degrees of freedom, per term | 0.05 absolute or 1%, whichever is larger |
 | Effective degrees of freedom, summed over the terms an unidentified direction runs through | 0.05 absolute or 1%, whichever is larger |
 | Standard errors of the linear predictor | 1% relative |
+| Smooth-term tests (`summary`): Ref.df | exact, except where mgcv's own rank is set by rounding (reported, not gated) |
+| Smooth-term tests (`summary`): Chi.sq | 1% relative |
+| Smooth-term tests (`summary`): p-value | 1e-3 absolute or 1% relative, whichever is larger |
+
+The smooth-term rows record decisions already in force (PR #21, Q2 option (a); PR #23, option (a)).
+
+### Run time and memory on large data (0.2, decided 2026-12-02)
+
+Measured on the large-frame benchmark (`docs/PLAN.md`, "0.2: speed and large data"): the exit model on the
+synthetic frame that both languages build from integer arithmetic, on one GitHub-hosted `ubuntu-latest` runner
+class (4 vCPU, 16 GB).
+
+| Quantity | Gate |
+|---|---|
+| Wall time of `hgam.bam(..., discrete=True, nthreads=1)` | no slower than `mgcv::bam(discrete = TRUE, nthreads = 1)` on the same frame, both with single-threaded BLAS and OpenMP, at every rung of the ladder up to 30 million rows |
+| Peak resident memory of the hgam fit at 30 million rows | 8 GB or less |
+| Key results at every rung | the gates above, against mgcv's fit of the same frame |
+
+Timing is recorded as the median of three fits after one warm-up and is not a pull-request gate (shared runners
+are noisy); it is a milestone gate, measured by the `bench` workflow. A slice is never held up because one run was
+slower; the milestone is not done until the ladder meets the gate.
 
 The 1e-3 gate reflects mgcv itself: on the same model its own `gam`, `bam` and `bam(discrete = TRUE)` differ by
 1e-3 to 4e-2 on the linear predictor (`docs/findings/0001-mgcv-rust-check.md`). Tighter agreement than mgcv has

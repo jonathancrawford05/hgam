@@ -66,6 +66,99 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    The release: Jonathan chose GitHub tag plus PyPI (PR #82, option (b), 2026-12-01); version, changelog and the
    release workflow are in the release PR (2026-12-01), and Jonathan pushes the tag `v0.1.0`.
 
+## 0.2: speed and large data (Jonathan, 2026-12-02)
+
+0.1.0 is released. 0.2 makes the discrete `bam` path fit at the size Jonathan's real models have, about 30 million
+rows, at least as fast as mgcv and inside a fixed memory budget, without moving any key result.
+
+### Where it starts (measured 2026-12-02, Jonathan's session, 4 vCPU, `OPENBLAS_NUM_THREADS=1`)
+
+The exit frame tiled to n rows (so the binned values stay those of section 3), `hgam.bam(..., discrete=True,
+select=True)`:
+
+| n | time | peak RSS |
+|---|---|---|
+| 4 000 | 0.9 s | 0.11 GB |
+| 40 000 | 3.2 s | 0.23 GB |
+| 400 000 | 33 s | 1.0 GB |
+
+Both grow linearly, about 80 microseconds and 2.2 KB a row. Extrapolated to 30 million rows: about 40 minutes and
+about 66 GB, so the fit does not run on a 16 GB machine. A profile at 200 000 rows puts 54% of the time in
+`bam_fitd._weighted_cross_products` (a dense X'WX over all n rows, 31 calls) and 23% in `np.unique`'s sort inside
+`compress_covariates`. The cause is structural: hgam's discrete path builds the full n x p design, where mgcv
+keeps only the binned marginal designs and an index per row and forms X'WX, X'Wz, X beta and the diagonal of X V X'
+from those (`XWXd`, `XWyd`, `Xbd`, `diagXVXd` in discrete.c, called from `bgam.fitd` in bam.r).
+
+### Definition of done
+
+0.2 is done when all of these hold, and then the work stops:
+
+1. **The ladder.** On the large-frame benchmark (below), at n = 10^5, 10^6, 10^7 and 3 x 10^7, `hgam.bam(...,
+   nthreads=1)` meets the run-time and memory gates in `docs/PRIORITIES.md` ("Run time and memory on large data"),
+   measured by the `bench` workflow at tier 3, and every key result meets its gate against mgcv's fit of the same
+   frame at every rung.
+2. **No regression.** Every existing fixture test still passes, and the exit test's margins do not grow.
+3. **Real data.** Jonathan runs `benchmarks/compare_private.py` (and its R counterpart) on his own data on his own
+   machine. It prints only gate margins, times and peak memory, never data. He records the outcome on the 0.2
+   confirmation pull request, as on PR #32. No real data enters the repository, as CLAUDE.md requires.
+4. **Released.** `CHANGELOG.md` has a 0.2.0 section, `hgam.__version__` is 0.2.0, and Jonathan pushes tag `v0.2.0`.
+
+**Stop rules.** Do not tune past the gates. A slice that meets the gates on the ladder ends the speed work, even if
+a profile shows more to gain. Anything slower than mgcv on a model outside the ladder goes in `docs/DEFERRED.md`
+with its numbers. Multi-threading (slice 6) is done only if the ladder misses the time gate on one thread. If mgcv
+itself cannot fit a rung on the runner (memory or the 6-hour job limit), that rung is measured for hgam alone and
+compared at the largest rung both can fit; say so on the pull request and in the findings, do not stop.
+
+### The large-frame benchmark (contract the slices build to)
+
+- `benchmarks/large_frame.py --n N --out FILE` and `Rscript benchmarks/large_frame.R N FILE` build the same frame:
+  the exit model's columns (`DthCnt`, `ExposCnt`, `AttdAge`, `PolYear`, `FaceSize`, `Smoke`, `StudyYear_C`) from
+  exact integer arithmetic in doubles (below 2^53), as README's frame does (section 50). Each fits the exit formula
+  with `bam(discrete = TRUE, select = TRUE)` and the section 3 knots, and writes JSON with: `n`, `time_s` (median of
+  three fits after one warm-up), `peak_rss_mb`, `edf` per term, `sp`, and `eta` and `se` at rows
+  `round(seq(1, n, length = 1000))` (1-based, the same rows on both sides).
+- `benchmarks/compare.py HGAM.json MGCV.json` checks the key-result gates and the time and memory gates and prints a
+  table; it exits non-zero on a miss.
+- Both scripts time with single-threaded BLAS and OpenMP (`OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, which
+  `bench.yml` sets for every job), so the one-thread gate compares like with like.
+- `.github/workflows/bench.yml` (merged with this plan) runs both on `workflow_dispatch` with an input `n`, in the
+  pinned oracle image for mgcv and on `ubuntu-latest` for hgam, then runs `compare.py` and writes the table to the job
+  summary. It never runs on pull requests; a slice that needs a tier-3 number asks for a dispatch under "Questions
+  for Jonathan", or records the tier-1 number and leaves the tier-3 run to the milestone.
+- Fixture sections in `oracle/make_fixtures.R` keep using small frames; nothing larger than 10^5 rows is committed.
+
+### Slices
+
+Each is one pull request with the usual review. Ported functions name their mgcv counterpart and are held to mgcv;
+pieces that only restructure hgam's own arithmetic are held to hgam's current dense path at 1e-8 relative, which is
+already held to mgcv.
+
+1. **Measure.** `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` as above; `docs/findings/0003-large-frame.md`
+   with the starting table for both sides at 10^5 and 10^6 (tier 1), and the hgam profile. No engine change.
+2. **`Xbd`.** Port `Xbd` (X beta from the marginal designs and row indices, including tensor products and `by`
+   columns) as `hgam.engine.discrete_ops.xbd`. Its R wrapper is `Xbd(X, beta, k, ks, ts, dt, v, qc, drop, lt)`
+   (misc.r, mgcv 1.9-4) over the C code in discrete.c; `XWXd`, `XWyd` and `diagXVXd` have their wrappers in
+   misc.r too. Held to the dense `X @ beta` at 1e-8 on the exit model and to a fixture from mgcv's own
+   `mgcv:::Xbd` called on a `bam(discrete = TRUE)` fit's `Xd`, `kd`, `ks`, `ts`, `dt`, `v`, `qc` (and `drop`, `lt`
+   where the fit sets them).
+3. **`XWXd` and `XWyd`.** Port both; `bam_fitd` uses them instead of `_weighted_cross_products`, and the discrete
+   fit stops materialising the n x p design. Every discrete fixture test and the exit test pass with margins no
+   larger than before. Measure the ladder at tier 1 to 10^6.
+4. **`diagXVXd` and chunked predict.** Standard errors of eta without the dense design, and `predict` on large new
+   data in chunks. After this slice no step of the discrete fit or its predict holds an n x p array. Measure peak
+   memory to 10^7 at tier 1 if the machine allows.
+5. **Compression.** `compress_covariates` on large n: replace the full sort where mgcv's `compress.df` does not need
+   one, held to the existing compression fixtures exactly. Only if slice 4's profile shows it above 20% of the time.
+6. **Threads.** Only if the ladder misses the time gate on one thread: split the row loops of slices 2 to 4 across
+   `nthreads` (mgcv parallelises `XWXd` with OpenMP the same way). Results identical to one thread at 1e-12.
+7. **Tier-3 ladder.** Jonathan dispatches `bench` at 10^5, 10^6, 10^7 and 3 x 10^7; the findings file records the
+   table. Gaps go back to slice 5 or 6, or to `DEFERRED.md` under the stop rules.
+8. **Real data and 0.2.0.** `benchmarks/compare_private.py` and its R counterpart (reads a CSV or Parquet path from
+   the command line, prints margins only), the 0.2.0 changelog and version, and the confirmation question for
+   Jonathan. He runs the script locally, answers on the pull request, merges and tags.
+
+Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
+
 ## M0, second slice: move the engine (done 2026-11-15)
 
 The starting point is the engine in `jonathancrawford05/polaris-re`: about 9,700 lines in 27 files

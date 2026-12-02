@@ -1,5 +1,10 @@
 # Development session log
 
+
+## 2026-12-02 (from Jonathan's session): the 0.2 plan, speed and large data
+
+0.1.0 released 2026-12-01 (PyPI, GitHub release `v0.1.0`). Measured the discrete fit on the exit frame tiled to 4 000 / 40 000 / 400 000 rows: 0.9 / 3.2 / 33 s, 0.11 / 0.23 / 1.0 GB peak, linear in n; profile at 200 000: 54% dense X'WX, 23% `np.unique` in compression. Wrote `docs/PLAN.md` "0.2" (definition of done, stop rules, benchmark contract, eight slices), the run-time and memory gates and the smooth-term rows in `docs/PRIORITIES.md`, the retired-test rule in `PR_REVIEW.md`, and `.github/workflows/bench.yml` (dispatch only). No code change.
+Tests: unchanged (1071). Next: slice 1, Measure.
 ## 2026-12-01 (seventy-first slice, from Jonathan's session): the 0.1.0 release slice (PLAN step 4)
 
 Version 0.1.0 single-sourced in `hgam.__version__`; `CHANGELOG.md`; sdist trimmed to the package (7.3 MB to 0.23 MB); README install section and absolute links; `.github/workflows/release.yml` (tag check, tests, `uv build`, `twine check --strict`, PyPI trusted publishing in environment `pypi`, GitHub release with the changelog section). No ported code changed.

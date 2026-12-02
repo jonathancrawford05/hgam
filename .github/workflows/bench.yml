@@ -1,0 +1,54 @@
+name: bench
+# The large-frame benchmark of docs/PLAN.md ("0.2: speed and large data"): the exit model on a synthetic frame of
+# n rows, fitted by mgcv (in the pinned oracle image) and by hgam, then compared against the key-result gates and
+# the run-time and memory gates of docs/PRIORITIES.md. Dispatched by hand only; never on pull requests.
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: "Rows in the synthetic frame (for example 100000, 1000000, 10000000, 30000000)"
+        required: true
+        default: "100000"
+
+permissions:
+  contents: read
+
+# The one-thread gate compares single-threaded BLAS and OpenMP on both sides: mgcv's nthreads = 1 does not limit R's
+# BLAS, and hgam's nthreads=1 limits BLAS only through the optional threadpoolctl extra.
+env:
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+
+jobs:
+  mgcv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    container:
+      image: ghcr.io/jonathancrawford05/r-gam-base@sha256:2c27ebf1893e1f3214bd89bbbfc2a88a92b6423795732f0e57d7d88f54c4ccab
+    steps:
+      - uses: actions/checkout@v4
+      - run: Rscript benchmarks/large_frame.R "${{ inputs.n }}" mgcv.json
+      - uses: actions/upload-artifact@v4
+        with: { name: bench-mgcv, path: mgcv.json, if-no-files-found: error }
+
+  hgam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra dev
+      - run: uv run python benchmarks/large_frame.py --n "${{ inputs.n }}" --out hgam.json
+      - uses: actions/upload-artifact@v4
+        with: { name: bench-hgam, path: hgam.json, if-no-files-found: error }
+
+  compare:
+    needs: [mgcv, hgam]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with: { pattern: bench-*, merge-multiple: true }
+      - run: uv sync --extra dev
+      - run: uv run python benchmarks/compare.py hgam.json mgcv.json | tee -a "$GITHUB_STEP_SUMMARY"

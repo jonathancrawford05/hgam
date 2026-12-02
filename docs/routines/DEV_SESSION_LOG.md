@@ -1,6 +1,12 @@
 # Development session log
 
 
+## 2026-12-02 (seventy-second slice): the large-frame benchmark (0.2 slice 1, Measure)
+
+No open PR. `benchmarks/large_frame.py`, `large_frame.R` (same frame bit for bit: integer hashes, then only correctly rounded double ops) and `compare.py` (key-result, time and memory gates; exit 1 on a miss, 2 on a different frame); section 51 holds the frame and fit at n = 4000; `docs/findings/0003-large-frame.md`. No engine change.
+Tests: 1071 → 1076 (+5 in `tests/test_benchmarks.py`). `make lint` clean (now also over `benchmarks/`). Tier 1 (mgcv 1.9.1): n = 4000 eta 7.0e-7, se 2.2e-6; 10^5 eta 5.0e-6, time 7.00 s vs 6.80 s; 10^6 eta 1.6e-7, se 5.4e-6, edf 1.5e-3 of the gate, time 76.9 s vs 69.9 s, peak RSS 3.4 GB vs 0.9 GB.
+Next: slice 2, `Xbd`.
+
 ## 2026-12-02 (from Jonathan's session): the 0.2 plan, speed and large data
 
 0.1.0 released 2026-12-01 (PyPI, GitHub release `v0.1.0`). Measured the discrete fit on the exit frame tiled to 4 000 / 40 000 / 400 000 rows: 0.9 / 3.2 / 33 s, 0.11 / 0.23 / 1.0 GB peak, linear in n; profile at 200 000: 54% dense X'WX, 23% `np.unique` in compression. Wrote `docs/PLAN.md` "0.2" (definition of done, stop rules, benchmark contract, eight slices), the run-time and memory gates and the smooth-term rows in `docs/PRIORITIES.md`, the retired-test rule in `PR_REVIEW.md`, and `.github/workflows/bench.yml` (dispatch only). No code change.

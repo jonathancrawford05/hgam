@@ -1,8 +1,8 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's seventieth slice: PLAN step 4 (packaging), first step, the
-README's usage section, run and held to mgcv by `tests/test_readme.py` (section 50). The sixty-ninth, unused factor
-levels, merged as PR #81. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-02, by the development run's seventy-second slice: 0.2 slice 1 (Measure), the large-frame
+benchmark (`benchmarks/large_frame.py`, `large_frame.R`, `compare.py`; section 51; `docs/findings/0003-large-frame.md`).
+Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -557,22 +557,22 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-0.1.0 is released (2026-12-01; PyPI and GitHub release `v0.1.0`). The work now is **0.2: speed and large data**,
-specified in `docs/PLAN.md` ("0.2: speed and large data"): the starting measurements, the definition of done, the
-stop rules, the large-frame benchmark contract, and eight slices. Follow that section; do not tune past its gates.
+0.2 (speed and large data, `docs/PLAN.md`): slice 1 (Measure) is done on this run's PR. Tier 1 starting point
+(`docs/findings/0003-large-frame.md`): every key result meets its gate at 4 000, 10^5 and 10^6 rows (eta at most
+5.0e-6); hgam is 1.03x mgcv's time at 10^5 and 1.10x at 10^6 (69.9 s vs 76.9 s), and its peak RSS is 3.4 GB at 10^6
+(mgcv 0.9 GB). Profile at 10^6: `_weighted_cross_products` 58%, `np.unique`'s argsort 18%.
 
-Take **slice 1, Measure**:
-- `benchmarks/large_frame.py --n N --out FILE` and `benchmarks/large_frame.R N FILE`, building the same frame from
-  integer arithmetic (as README's section 50 frame does) with the exit model's columns, fitting the exit formula with
-  `bam(discrete = TRUE, select = TRUE)` and the section 3 knots, and writing the JSON the plan lists.
-- `benchmarks/compare.py HGAM.json MGCV.json`: the key-result gates and the run-time and memory gates of
-  `docs/PRIORITIES.md`, exit status non-zero on a miss.
-- `docs/findings/0003-large-frame.md`: both sides at 10^5 and 10^6 (tier 1, this session's R), and hgam's profile.
-- `.github/workflows/bench.yml` is already on `main` and calls these three files; check it runs them as written.
-No engine change in this slice. A test (`tests/test_benchmarks.py`) runs `large_frame.py` at a small n (for example
-4000) and checks the JSON has every field.
+Take **slice 2, `Xbd`**: port `Xbd` (misc.r wrapper over discrete.c, mgcv 1.9-4) as `hgam.engine.discrete_ops.xbd`:
+X beta from the marginal designs and per-row indices, including tensor products (`ts`, `dt`, `qc` for the ti
+constraint) and `by` columns (`v`), with `drop` and `lt` where the fit sets them. Hold it to the dense `X @ beta` at
+1e-8 on the exit model and to a new fixture section that calls `mgcv:::Xbd(G$Xd, coef, G$kd, G$ks, G$ts, G$dt,
+G$v, G$qc, G$drop)` as `bgam.fitd` does (bam.r 1.9-4, lines 552 and 809) on a `bam(discrete = TRUE)` fit of the exit
+formula (section 3's frame, or `large_frame_n4000`'s); find how the fixture reaches `G` (`bam(..., fit = FALSE)` or
+`trace`) before writing it. No change to `bam_fitd` yet; slice 3 switches it over with `XWXd`/`XWyd`.
 
-After it: slice 2 (`Xbd`).
+To measure later: `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python benchmarks/large_frame.py --n N --out F`,
+`Rscript benchmarks/large_frame.R N F2`, then `uv run python benchmarks/compare.py F F2`. 10^6 takes about 5 minutes
+a side.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
 slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;

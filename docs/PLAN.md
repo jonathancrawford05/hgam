@@ -133,7 +133,7 @@ Each is one pull request with the usual review. Ported functions name their mgcv
 pieces that only restructure hgam's own arithmetic are held to hgam's current dense path at 1e-8 relative, which is
 already held to mgcv.
 
-1. **Measure.** `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` as above; `docs/findings/0003-large-frame.md`
+1. **Measure.** (done 2026-12-02, `docs/findings/0003-large-frame.md`) `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` as above; `docs/findings/0003-large-frame.md`
    with the starting table for both sides at 10^5 and 10^6 (tier 1), and the hgam profile. No engine change.
 2. **`Xbd`.** Port `Xbd` (X beta from the marginal designs and row indices, including tensor products and `by`
    columns) as `hgam.engine.discrete_ops.xbd`. Its R wrapper is `Xbd(X, beta, k, ks, ts, dt, v, qc, drop, lt)`

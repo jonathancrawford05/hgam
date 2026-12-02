@@ -1512,4 +1512,11 @@ m50 <- gam(as.formula(f50), data = d50, method = "REML")
 put("readme_gam_gaussian_sz_reml", c(gam_case(m50, d50, f50, "gaussian"), by_extra(m50, nd50)))
 b50 <- bam(as.formula(f50), data = d50, method = "fREML", discrete = TRUE)
 put("readme_bam_discrete_gaussian_sz", bam_disc_case(b50, d50, f50, "gaussian", by_extra(b50, nd50)))
+# 51. The large-frame benchmark (docs/PLAN.md, 0.2; tests/test_benchmarks.py) at n = 4000: benchmarks/large_frame.R's
+# frame (integer arithmetic, so large_frame.py builds it bit for bit; frame_check holds that) and its exit-formula fit,
+# with the key-result fields the benchmark JSON carries (no timing, so the fixture is reproducible).
+LARGE_FRAME_NO_MAIN <- TRUE
+source("benchmarks/large_frame.R")
+f51 <- build_frame(4000)
+put("large_frame_n4000", fit_fields(fit_frame(f51), f51))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

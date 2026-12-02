@@ -7,8 +7,8 @@ larger; se 1% relative) and the run-time and memory gates of "Run time and memor
 median time no slower than mgcv's; hgam's peak resident memory 8 GB or less, gated at 30 million rows and
 above, reported below). Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on
 any miss. Per-term edf is gated term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the
-rank of both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The smoothing
-parameters are recorded, not gated (not a key result).
+rank of both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The
+smoothing parameters are recorded, not gated (not a key result).
 """
 
 import json

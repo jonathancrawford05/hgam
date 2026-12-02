@@ -5,7 +5,7 @@
 
 No open PR. `benchmarks/large_frame.py`, `large_frame.R` (same frame bit for bit: integer hashes, then only correctly rounded double ops) and `compare.py` (key-result, time and memory gates; exit 1 on a miss, 2 on a different frame); section 51 holds the frame and fit at n = 4000; `docs/findings/0003-large-frame.md`. No engine change.
 Tests: 1071 → 1076 (+5 in `tests/test_benchmarks.py`). `make lint` clean (now also over `benchmarks/`). Tier 1 (mgcv 1.9.1): n = 4000 eta 7.0e-7, se 2.2e-6; 10^5 eta 5.0e-6, time 7.00 s vs 6.80 s; 10^6 eta 1.6e-7, se 5.4e-6, edf 1.5e-3 of the gate, time 76.9 s vs 69.9 s, peak RSS 3.4 GB vs 0.9 GB.
-Next: slice 2, `Xbd`.
+Overlap: PR #85 (same slice, another session) opened at 12:15 UTC after this run's step-2 check; work kept on `dev/2026-12-02-large-frame-bench`, no pull request opened.
 
 ## 2026-12-02 (from Jonathan's session): the 0.2 plan, speed and large data
 

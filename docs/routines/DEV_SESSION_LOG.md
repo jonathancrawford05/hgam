@@ -1,6 +1,12 @@
 # Development session log
 
 
+## 2026-12-02 (seventy-second slice): 0.2 slice 1, Measure
+
+No open PR. Added `benchmarks/large_frame.py`, `large_frame.R` and `compare.py`. The R and Python frames are the same integer-arithmetic frame, checked exactly against section 51 at the first rows and at rows near 3e7. Finding 0003 has the tier 1 table and the profile. No engine change. `make lint` now covers `benchmarks/`.
+Tests: 1071 → 1076 (+5 in `tests/test_benchmarks.py`). `make lint` clean. `make fixtures` reproduces every committed fixture byte for byte. Tier 1 (mgcv 1.9.1), n = 4000: eta 5.6e-7, se 4.3e-6 rel, edf 5.4e-4 of the gate, structure and rank exact. At 10^5 and 10^6 every key result is in gate. hgam / mgcv time is 1.24 and 1.04, and peak memory is 499 / 289 MB and 3433 / 865 MB.
+For Jonathan: `bench.yml`'s `| tee` has no `pipefail`, so a miss does not fail the job (CONTINUATION). Next: slice 2, `Xbd`.
+
 ## 2026-12-02 (from Jonathan's session): the 0.2 plan, speed and large data
 
 0.1.0 released 2026-12-01 (PyPI, GitHub release `v0.1.0`). Measured the discrete fit on the exit frame tiled to 4 000 / 40 000 / 400 000 rows: 0.9 / 3.2 / 33 s, 0.11 / 0.23 / 1.0 GB peak, linear in n; profile at 200 000: 54% dense X'WX, 23% `np.unique` in compression. Wrote `docs/PLAN.md` "0.2" (definition of done, stop rules, benchmark contract, eight slices), the run-time and memory gates and the smooth-term rows in `docs/PRIORITIES.md`, the retired-test rule in `PR_REVIEW.md`, and `.github/workflows/bench.yml` (dispatch only). No code change.

@@ -6,9 +6,13 @@ single-matrix term is ``Xd[[ts]][kd[i, ks[ts, 1]], ]``, and a tensor term's row 
 product of its ``dt`` marginals' indexed rows, mapped through the term's identifiability constraint. ``by``
 variables enter as a one-column marginal in front of the term's own.
 
-mgcv counterpart: ``Xbd`` (misc.r) over ``Xbd``, ``singleXb``, ``tensorXb``, ``tensorXj`` and ``Zb``
-(discrete.c), mgcv 1.9-4. The C loops are NumPy array operations in the same order: ``dgemv`` / ``dgemm`` are
-``@`` and the per-row gathers are fancy indexing.
+mgcv counterparts, mgcv 1.9-4: ``Xbd`` (misc.r) over ``Xbd``, ``singleXb``, ``tensorXb``, ``tensorXj``
+and ``Zb`` (discrete.c); ``XWXd`` (misc.r) over ``XWXd0``, ``XWXd1``, ``XWXijs``, ``indReduce`` and ``Ztb``;
+``XWyd`` (misc.r) over ``XWyd``, ``singleXty`` and ``tensorXty``. The C loops are NumPy array operations in
+the same order: ``dgemv`` / ``dgemm`` are ``@``, the per-row gathers are fancy indexing, the per-row
+scatter-adds are ``np.bincount``, and ``indReduce``'s hash-table accumulation of the sparse weight matrix is
+a SciPy COO matrix (duplicates summed) converted to CSR. OpenMP threading and the cost-ordered block
+schedule are not ported: they change only the order blocks are computed in.
 
 Indices here are 0-based: ``k``, ``ts`` and ``lt`` are mgcv's minus one, ``ks`` is mgcv's ``ks - 1`` (so each
 row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-based coefficient positions.
@@ -17,10 +21,11 @@ row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-base
 from collections.abc import Sequence
 
 import numpy as np
+from scipy import sparse
 
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 
-__all__ = ["tensor_xb", "single_xb", "xbd", "zb"]
+__all__ = ["single_xb", "tensor_xb", "xbd", "xwxd", "xwyd", "zb", "ztb"]
 
 
 def zb(b0: np.ndarray, v: np.ndarray, qc: int, p: int) -> np.ndarray:
@@ -183,6 +188,8 @@ def xbd(
     terms = list(range(nt)) if lt is None else [int(i) for i in lt]
     if any(i < 0 or i >= nt for i in terms):
         raise HgamValidationError(f"xbd(): lt holds a term index outside 0..{nt - 1}: {terms}.")
+    if not terms:
+        raise HgamValidationError("xbd(): lt selects no term.")
     if lpip is not None:
         b = b[np.concatenate([np.asarray(lpip[i], dtype=np.intp) for i in terms])]
     need = sum(width[i] for i in terms)
@@ -207,3 +214,320 @@ def xbd(
                     [Xs[q] for q in margins], bi, k, [int(ks[q, 0]) for q in margins], vs[i], int(qc[i])
                 )
     return f if matrix else f[:, 0]
+
+
+def ztb(b0: np.ndarray, v: np.ndarray, qc: int, p: int) -> np.ndarray:
+    """mgcv counterpart: ``Ztb`` (discrete.c), mgcv 1.9-4.
+
+    ``Z' b0`` for a term's constraint null space ``Z`` (``p`` rows), the transpose of :func:`zb`, applied down
+    the first axis of ``b0`` (a ``p``-vector, or a ``p`` by ``q`` matrix whose columns are mapped in turn, as
+    ``XWXd0`` calls ``Ztb`` column by column). ``qc > 0``: ``(I - v v') b0`` without its first row.
+    ``qc < 0``: for each sum-to-zero contrast of dimension ``d`` in turn, ``b0`` is laid out ``d`` rows by
+    ``p / d``, the last row is subtracted from the others and dropped, and the result is written column by
+    column; the final pass, by the identity's dimension, only reorders. ``qc == 0``: ``b0`` is returned.
+    """
+    b0 = np.asarray(b0, dtype=np.float64)
+    if qc > 0:
+        x = v @ b0  # b0'v
+        return b0[1:] - np.multiply.outer(v[1:], x)
+    if qc < 0:
+        n_con = round(float(v[0]))
+        dims = [round(float(v[i + 1])) for i in range(n_con)]
+        pp = p
+        for mk in dims:
+            pp //= mk
+        rest = b0.shape[1:]
+        w0 = b0[:p]
+        k1 = p
+        for step in range(n_con + 1):
+            mk, mk1 = (dims[step], dims[step] - 1) if step < n_con else (pp, pp)
+            p1m = k1 // mk
+            W = w0[:k1].reshape(mk, p1m, *rest)  # W[j, i] = w0[i + j * p1m]
+            if step < n_con:
+                W = W[:mk1] - W[mk - 1]
+            w0 = np.swapaxes(W, 0, 1).reshape(p1m * mk1, *rest)  # w1[i * mk1 + j]
+            if step < n_con:
+                k1 -= p1m
+        return w0
+    return b0
+
+
+def _check_compact(
+    fn: str,
+    X: Sequence[np.ndarray],
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    v: Sequence[np.ndarray],
+    qc: Sequence[int],
+) -> tuple[list[np.ndarray], np.ndarray, np.ndarray, list[np.ndarray], list[int], list[int]]:
+    """The checks ``xbd`` makes, shared: dense marginals, one index column each, one entry per term."""
+    for M in X:
+        if not isinstance(M, np.ndarray):
+            raise HgamNotImplementedError(
+                f"{fn}(): marginal matrices must be dense NumPy arrays; got {type(M).__name__}. Sparse "
+                "marginals (mgcv's sXWXd / sXyd, for dgCMatrix Xd) are not ported."
+            )
+    Xs = [np.asarray(M, dtype=np.float64) for M in X]
+    k = np.asarray(k, dtype=np.intp)
+    ks = np.asarray(ks, dtype=np.intp).reshape(len(Xs), 2)
+    if np.any(ks[:, 1] - ks[:, 0] != 1):
+        raise HgamNotImplementedError(
+            f"{fn}(): a marginal with more than one index column (ks[:, 1] - ks[:, 0] > 1, mgcv's summation "
+            "convention for matrix arguments) is not ported."
+        )
+    nt = len(ts)
+    if not (len(dt) == len(qc) == len(v) == nt):
+        raise HgamValidationError(f"{fn}(): ts, dt, v and qc must each have one entry per term.")
+    vs = [np.asarray(vi, dtype=np.float64).reshape(-1) for vi in v]
+    pt = [int(np.prod([Xs[ts[i] + j].shape[1] for j in range(dt[i])])) for i in range(nt)]
+    width = [_term_width(pt[i], int(qc[i]), vs[i]) for i in range(nt)]
+    return Xs, k, ks, vs, pt, width
+
+
+def _terms(fn: str, name: str, sel: Sequence[int], nt: int) -> list[int]:
+    terms = [int(i) for i in sel]
+    if not terms:
+        raise HgamValidationError(f"{fn}(): {name} selects no term.")
+    if any(i < 0 or i >= nt for i in terms):
+        raise HgamValidationError(f"{fn}(): {name} holds a term index outside 0..{nt - 1}: {terms}.")
+    return terms
+
+
+def _lead_columns(
+    Xs: list[np.ndarray], k: np.ndarray, ks: np.ndarray, first: int, d: int
+) -> list[np.ndarray]:
+    """The n-vectors ``dX[:, r]``: column ``r`` of the row tensor product of a term's first ``d - 1``
+    marginals, at the data rows (``tensorXj`` on a vector of ones, first marginal slowest)."""
+    p = [Xs[first + ell].shape[1] for ell in range(d - 1)]
+    pb = int(np.prod(p))
+    out = []
+    for r in range(pb):
+        work = np.ones(k.shape[0], dtype=np.float64)
+        q, jp = pb, r
+        for ell in range(d - 1):
+            q //= p[ell]
+            col, jp = divmod(jp, q)
+            work *= Xs[first + ell][k[:, ks[first + ell, 0]], col]
+        out.append(work)
+    return out
+
+
+def _xwx_ij(
+    Xs: list[np.ndarray],
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    w: np.ndarray,
+    i: int,
+    j: int,
+) -> np.ndarray:
+    """mgcv counterpart: ``XWXijs`` (discrete.c), mgcv 1.9-4, over every sub-block ``r, c`` of the term pair.
+
+    The unconstrained block ``X_i' W X_j`` (``pt_i`` by ``pt_j``). For a tensor term, sub-block ``r`` is the
+    final marginal's columns times column ``r`` of the row tensor product of the others (``dXi``), so
+    sub-block ``r, c`` is ``Xim' Wbar Xjm`` with ``Wbar[a, b]`` the sum of ``w dXi[:, r] dXj[:, c]`` over the
+    data rows indexed ``a`` by term i's final marginal and ``b`` by term j's. Branches as in the C:
+
+    - both terms single matrices stored with ``n`` rows: ``Xi[ki]' W Xj[kj]`` directly;
+    - ``i == j``: ``Wbar`` is diagonal; accumulate it (``wb``) and form ``Xim' diag(wb) Xim``, for ``r <= c``,
+      the rest by symmetry;
+    - otherwise, if ``n > m_i m_j``, accumulate ``Wbar`` densely and form ``C = Wbar Xjm`` or
+      ``D = Wbar' Xim`` first, whichever ``rfac`` says is cheaper; if not, accumulate ``Wbar`` sparsely
+      (``indReduce``, or the C's direct loop for at most 15 columns, which gives the same product) and form
+      ``C`` or ``D`` by the C's ``alpha`` cost rule.
+    """
+    n = k.shape[0]
+    im, jm = ts[i] + dt[i] - 1, ts[j] + dt[j] - 1
+    Xi, Xj = Xs[im], Xs[jm]
+    mim, mjm = Xi.shape[0], Xj.shape[0]
+    pim, pjm = Xi.shape[1], Xj.shape[1]
+    Ki, Kj = k[:, ks[im, 0]], k[:, ks[jm, 0]]
+    if dt[i] == 1 and dt[j] == 1 and Xs[ts[i]].shape[0] == n and Xs[ts[j]].shape[0] == n:
+        return (Xi[Ki] * w[:, None]).T @ Xj[Kj]
+    dXi = _lead_columns(Xs, k, ks, ts[i], dt[i]) if dt[i] > 1 else [np.ones(n, dtype=np.float64)]
+    dXj = dXi if i == j else (_lead_columns(Xs, k, ks, ts[j], dt[j]) if dt[j] > 1 else [np.ones(n)])
+    rt, ct = len(dXi), len(dXj)
+    out = np.zeros((rt * pim, ct * pjm), dtype=np.float64)
+    if i == j:
+        for r in range(rt):
+            for c in range(r, rt):
+                wr = w if dt[i] == 1 else w * dXi[r] * dXi[c]
+                wb = np.bincount(Ki, weights=wr, minlength=mim)
+                blk = Xi.T @ (wb[:, None] * Xi)
+                out[r * pim : (r + 1) * pim, c * pim : (c + 1) * pim] = blk
+                out[c * pim : (c + 1) * pim, r * pim : (r + 1) * pim] = blk.T
+        return out
+    tensi, tensj = dt[i] > 1, dt[j] > 1
+    acc_w = n > mim * mjm
+    if acc_w:
+        rfac = not (pim * mim * mjm + pim * pjm * mjm > mim * mjm * pjm + pim * pjm * mim)
+    else:
+        alpha = (2 if tensi else 1) + (1 if tensj else 0) + 1
+        rfac = not (alpha * n * pim + mjm * pim * pjm < alpha * n * pjm + mim * pim * pjm)
+        if mim == n:
+            rfac = False
+        elif mjm == n:
+            rfac = True
+    for r in range(rt):
+        for c in range(ct):
+            wr = w
+            if tensi:
+                wr = wr * dXi[r]
+            if tensj:
+                wr = wr * dXj[c]
+            if acc_w:
+                Wbar = np.bincount(Ki + mim * Kj, weights=wr, minlength=mim * mjm).reshape(mjm, mim).T
+            else:
+                Wbar = sparse.coo_matrix((wr, (Ki, Kj)), shape=(mim, mjm)).tocsr()
+            if rfac:
+                blk = Xi.T @ np.asarray(Wbar @ Xj)  # C = Wbar Xj, then Xi'C
+            else:
+                blk = np.asarray(Wbar.T @ Xi).T @ Xj  # D = Wbar'Xi, then D'Xj
+            out[r * pim : (r + 1) * pim, c * pjm : (c + 1) * pjm] = blk
+    return out
+
+
+def xwxd(
+    X: Sequence[np.ndarray],
+    w: np.ndarray,
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    v: Sequence[np.ndarray],
+    qc: Sequence[int],
+    drop: Sequence[int] | None = None,
+    lt: Sequence[int] | None = None,
+    rt: Sequence[int] | None = None,
+) -> np.ndarray:
+    """mgcv counterpart: ``XWXd`` (misc.r) over ``XWXd0`` and ``XWXd1`` (discrete.c), mgcv 1.9-4.
+
+    ``X'WX`` for the compact design (arguments as :func:`xbd`), ``W = diag(w)``. Each term pair's block is
+    formed unconstrained (``XWXijs``, :func:`_xwx_ij`), then each constrained tensor term's rows are mapped by
+    ``Z'`` and its columns by ``Z`` (:func:`ztb`), as ``XWXd0`` does after its block loop.
+
+    ``lt`` (0-based term indices) selects the terms, in the order given, for a symmetric block (``XWXd1``);
+    ``rt``, if given, must equal it. With neither, every term in order, and ``drop`` (0-based coefficient
+    positions) removes those rows and columns, as bam's call does.
+
+    Refused: ``rt`` different from ``lt`` (mgcv 1.9-1's ``XWXd1`` returns blocks that disagree with its own
+    full ``XWXd`` there, and the 1.9-4 code is the same; DEFERRED); ``drop`` together with ``lt`` (misc.r
+    re-bases it through ``lpip`` and then drops columns only); sparse marginals (``sXWXd``); a marginal with
+    more than one index column; AR weights (``ar.stop``, not an argument here).
+    """
+    fn = "xwxd"
+    Xs, k, ks, vs, pt, width = _check_compact(fn, X, k, ks, ts, dt, v, qc)
+    nt = len(ts)
+    w = np.asarray(w, dtype=np.float64).reshape(-1)
+    if w.shape[0] != k.shape[0]:
+        raise HgamValidationError(f"{fn}(): w has {w.shape[0]} entries for {k.shape[0]} data rows.")
+    if (lt is not None or rt is not None) and drop is not None and len(drop) > 0:
+        raise HgamNotImplementedError(
+            f"{fn}(): drop together with lt is not ported (misc.r's XWXd drops only columns there)."
+        )
+    if lt is None and rt is None:
+        terms = list(range(nt))
+    else:
+        terms = _terms(fn, "lt", lt if lt is not None else rt, nt)  # type: ignore[arg-type]
+        if lt is not None and rt is not None and _terms(fn, "rt", rt, nt) != terms:
+            raise HgamNotImplementedError(
+                f"{fn}(): rt different from lt (a rectangular block, XWXd1 with nrs != ncs) is not ported: "
+                "mgcv's own result there disagrees with its full XWXd."
+            )
+
+    def constrained(r: int, c: int) -> np.ndarray:
+        blk = _xwx_ij(Xs, k, ks, ts, dt, w, r, c)
+        if dt[r] > 1 and qc[r] != 0:
+            blk = ztb(blk, vs[r], int(qc[r]), pt[r])
+        if dt[c] > 1 and qc[c] != 0:
+            blk = ztb(blk.T, vs[c], int(qc[c]), pt[c]).T
+        return blk
+
+    start = np.concatenate(([0], np.cumsum([width[t] for t in terms])))
+    out = np.zeros((int(start[-1]), int(start[-1])), dtype=np.float64)
+    for a, r in enumerate(terms):
+        for b in range(a, len(terms)):
+            c = terms[b]
+            blk = constrained(r, c) if r <= c else constrained(c, r).T
+            out[start[a] : start[a + 1], start[b] : start[b + 1]] = blk
+            out[start[b] : start[b + 1], start[a] : start[a + 1]] = blk.T
+    if drop is not None and len(drop) > 0:
+        keep = np.ones(out.shape[0], dtype=bool)
+        keep[np.asarray(drop, dtype=np.intp)] = False
+        out = out[np.ix_(keep, keep)]
+    return out
+
+
+def xwyd(
+    X: Sequence[np.ndarray],
+    w: np.ndarray,
+    y: np.ndarray,
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    v: Sequence[np.ndarray],
+    qc: Sequence[int],
+    drop: Sequence[int] | None = None,
+    lt: Sequence[int] | None = None,
+    lpip: Sequence[Sequence[int]] | None = None,
+) -> np.ndarray:
+    """mgcv counterpart: ``XWyd`` (misc.r) and ``XWyd`` (discrete.c) over ``singleXty`` and ``tensorXty``,
+    mgcv 1.9-4.
+
+    ``X'Wy`` for the compact design (arguments as :func:`xbd`), ``y`` a vector or a matrix with one column per
+    product. A single-matrix term is ``X' t`` with ``t`` the sum of ``w y`` over the rows taking each unique
+    row (``singleXty``); a tensor term repeats that on the final marginal for each column ``r`` of the other
+    marginals' row tensor product, ``w y dX[:, r]`` (``tensorXty``), then applies ``Z'`` (:func:`ztb`).
+
+    ``lt`` (0-based term indices) selects the terms whose rows are returned, in that order. ``drop``
+    (0-based coefficient positions of the full design) is removed; with ``lt`` it is re-based to the selected
+    terms through ``lpip`` (``which(lpi %in% drop)``), which is then required.
+
+    Refused as in :func:`xwxd`: sparse marginals (``sXyd``), more than one index column, AR weights.
+    """
+    fn = "xwyd"
+    Xs, k, ks, vs, pt, width = _check_compact(fn, X, k, ks, ts, dt, v, qc)
+    nt = len(ts)
+    n = k.shape[0]
+    w = np.asarray(w, dtype=np.float64).reshape(-1)
+    Y = np.asarray(y, dtype=np.float64)
+    matrix = Y.ndim == 2
+    if not matrix:
+        Y = Y.reshape(-1, 1)
+    if w.shape[0] != n or Y.shape[0] != n:
+        raise HgamValidationError(f"{fn}(): w and y must have one row per data row ({n}).")
+    terms = list(range(nt)) if lt is None else _terms(fn, "lt", lt, nt)
+    drop_idx = None
+    if drop is not None and len(drop) > 0:
+        drop_idx = np.asarray(drop, dtype=np.intp)
+        if lt is not None:
+            if lpip is None:
+                raise HgamValidationError(
+                    f"{fn}(): drop with lt needs lpip to re-base drop to the selected terms."
+                )
+            lpi = np.concatenate([np.asarray(lpip[i], dtype=np.intp) for i in terms])
+            drop_idx = np.flatnonzero(np.isin(lpi, drop_idx))
+    WY = Y * w[:, None]
+    parts = []
+    for i in terms:
+        last = ts[i] + dt[i] - 1
+        Xm = Xs[last]
+        Kd = k[:, ks[last, 0]]
+        m = Xm.shape[0]
+        lead = _lead_columns(Xs, k, ks, ts[i], dt[i]) if dt[i] > 1 else [np.ones(n, dtype=np.float64)]
+        xy0 = np.empty((len(lead) * Xm.shape[1], Y.shape[1]), dtype=np.float64)
+        for c in range(Y.shape[1]):
+            for r, dx in enumerate(lead):
+                t = np.bincount(Kd, weights=WY[:, c] * dx if dt[i] > 1 else WY[:, c], minlength=m)
+                xy0[r * Xm.shape[1] : (r + 1) * Xm.shape[1], c] = Xm.T @ t
+        if dt[i] > 1 and qc[i] != 0:
+            xy0 = ztb(xy0, vs[i], int(qc[i]), pt[i])
+        parts.append(xy0)
+    out = np.concatenate(parts, axis=0)
+    if drop_idx is not None:
+        out = np.delete(out, drop_idx, axis=0)
+    return out if matrix else out[:, 0]

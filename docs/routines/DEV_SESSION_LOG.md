@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-02 (seventy-fifth slice): 0.2 slice 3b, `XWXd` / `XWyd`
+
+No open PR. Ported `XWXd` (misc.r over `XWXd0`, `XWXd1`, `XWXijs`, `indReduce`, `Ztb`) and `XWyd` (over `singleXty`, `tensorXty`) as `hgam.engine.discrete_ops.xwxd` / `xwyd` / `ztb`; `bam_fitd` unchanged (slice would pass 600 lines). PR #86 nit done: `xbd(lt=[])` is an `HgamValidationError`.
+Tests: 1085 → 1093 (+8 in `tests/test_discrete_xwxd.py`). `make lint` clean. Every other fixture regenerates byte for byte. Tier 1 (mgcv 1.9.1), section 53: X'WX 3.3e-15, X'Wy 1.5e-15, lt = rt 3.3e-15, X'Wy over lt (with drop) 4.7e-15, on hgam's compact design 3.2e-15; vs hgam's dense X'WX 5.8e-16, X'Wz 1.5e-15 (gate 1e-8).
+Found: mgcv's `XWXd` with `lt` but no `rt` dies with SIGFPE, and with `lt != rt` it disagrees with its own full X'WX (109%), so the rectangular form is refused (DEFERRED). Next: 3c, switch `bam_fitd`.
+
 ## 2026-12-02 (seventy-fourth slice): 0.2 slice 3a, the compact design
 
 Merged PR #86 (`Xbd`) under `auto_merge` after checking SETTINGS' six conditions (comment on #86; the proxy refused deleting its branch). Ported bam's `if (discretize)` block (bam.r) as `hgam.frontend.discrete_design.compact_design`, over `discrete_index` (`discrete.mf`'s `k`, columns and `nr`; `discrete_model_frame` now wraps it). cr, numeric-by cr, cr ti, sz, factor mains and two-factor interactions; everything else refused by name. No fit change.

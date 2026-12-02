@@ -135,7 +135,7 @@ already held to mgcv.
 
 1. **Measure** (done 2026-12-02, tier 1 table in finding 0003). `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` as above; `docs/findings/0003-large-frame.md`
    with the starting table for both sides at 10^5 and 10^6 (tier 1), and the hgam profile. No engine change.
-2. **`Xbd`.** Port `Xbd` (X beta from the marginal designs and row indices, including tensor products and `by`
+2. **`Xbd`** (done 2026-12-02, section 52, `tests/test_discrete_ops.py`). Port `Xbd` (X beta from the marginal designs and row indices, including tensor products and `by`
    columns) as `hgam.engine.discrete_ops.xbd`. Its R wrapper is `Xbd(X, beta, k, ks, ts, dt, v, qc, drop, lt)`
    (misc.r, mgcv 1.9-4) over the C code in discrete.c; `XWXd`, `XWyd` and `diagXVXd` have their wrappers in
    misc.r too. Held to the dense `X @ beta` at 1e-8 on the exit model and to a fixture from mgcv's own

@@ -1,6 +1,12 @@
 # Development session log
 
 
+## 2026-12-02 (seventy-third slice): 0.2 slice 2, `Xbd`
+
+No open PR (#85 merged). Ported `Xbd` (misc.r) with `singleXb`, `tensorXb`, `tensorXj` and `Zb` (discrete.c) as `hgam.engine.discrete_ops.xbd`; sparse marginals and multi-column indices (summation convention) are refused by name. Section 52 calls `mgcv:::Xbd` on `bam(..., fit = FALSE)`'s compact design: 52a the exit fit (qc 0 and -1), 52b a te + factor-by s/te fit (qc 1, three marginals, mgcv's own `drop`). No change to `bam_fitd`.
+Tests: 1076 → 1083 (+7 in `tests/test_discrete_ops.py`). `make lint` clean. Every other fixture regenerates byte for byte. Tier 1 (mgcv 1.9.1): X beta vs `Xbd` 5.7e-15 rel, with `lt` 7.5e-15, two-column beta 7.4e-15; vs hgam's dense `X @ beta` on the exit fit 2.4e-15 (gate 1e-8).
+Found on the way: that comparison needs mgcv's factor level order (`Factor(values, levels)`); with plain strings hgam sorts FaceSize to ("High", "Low") and its coefficients are in another gauge (2.3e-2). Next: slice 3, `XWXd` / `XWyd`.
+
 ## 2026-12-02 (seventy-second slice): 0.2 slice 1, Measure
 
 No open PR. Added `benchmarks/large_frame.py`, `large_frame.R` and `compare.py`. The R and Python frames are the same integer-arithmetic frame, checked exactly against section 51 at the first rows and at rows near 3e7. Finding 0003 has the tier 1 table and the profile. No engine change. `make lint` now covers `benchmarks/`.

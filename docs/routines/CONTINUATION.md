@@ -1,8 +1,8 @@
 # Continuation
 
-Last updated: 2026-12-02, by the development run's seventy-second slice: 0.2 slice 1 (Measure), the large-frame
-benchmark scripts (`benchmarks/`), section 51 and `docs/findings/0003-large-frame.md`. Read `docs/PRIORITIES.md`
-before choosing work.
+Last updated: 2026-12-02, by the development run's seventy-third slice: 0.2 slice 2, `Xbd`
+(`hgam.engine.discrete_ops.xbd`, section 52, `tests/test_discrete_ops.py`). Read `docs/PRIORITIES.md` before
+choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -555,26 +555,39 @@ knots now reach every basis in scope (fs on a tp base stays refused, PR #55). PR
 other entry into `pure_knot`, no knots and exactly k distinct data values (a banded covariate; this changed the basis
 there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and discrete bam. Tests: 1058.
 
+`Xbd` (2026-12-02, seventy-third slice; section 52, `tests/test_discrete_ops.py`): `xbd(X, beta, k, ks, ts, dt, v,
+qc, drop, lt, lpip)` in `hgam.engine.discrete_ops` ports misc.r's `Xbd` and discrete.c's `Xbd`, `singleXb`,
+`tensorXb`, `tensorXj` and `Zb` (`zb`: qc 1 Householder, qc -1 Kronecker sum-to-zero contrasts, qc 0 none). Indices
+are 0-based (mgcv's minus one; `lpip` is `attr(Xd, "lpip")` as an argument). Refused by name: sparse marginals
+(`sXbd`) and a marginal with more than one index column (summation convention); a `beta` of the wrong length or an
+`lt` out of range is a `HgamValidationError` (mgcv's C reads out of bounds there and segfaults). 52a: the exit fit
+`b14`'s `bam(..., fit = FALSE)` setup (qc 0 and -1, parametric, by and sz tensors), with `lt` and a two-column beta;
+52b: `y ~ fac + te(x, z, k=c(5,4)) + s(x, by=fac, k=6) + te(x, z, by=fac, k=c(4,4))` (qc 1, three marginals, mgcv's
+own `drop` from gam.side). Tier 1 (mgcv 1.9.1): 5.7e-15 rel against `Xbd`, 2.4e-15 against hgam's dense
+`X @ beta` on the exit fit (gate 1e-8). That comparison needs mgcv's level order (`Factor(values, levels)`, recorded
+as 52a's `levels`): built from plain strings hgam sorts FaceSize alphabetically and its coefficients are in another
+gauge. `bam_fitd` is unchanged. Tests: 1083.
+
 ## Next slice
 
-0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slice 1 (Measure) is done on this
-run's PR: `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` build the same integer-arithmetic frame,
-which section 51 and `tests/test_benchmarks.py` check exactly, including rows near 3e7. Starting table, tier 1:
-every key result meets its gate at 10^5 and 10^6. hgam takes 1.24 and 1.04 times mgcv's time there, and its peak
-memory is 3.4 GB at 10^6 against mgcv's 0.9 GB, about 3.3 KB a row. At 2e5 rows, 55% of the time is the dense
-X'WX and 19% is `np.unique`'s sort (`docs/findings/0003-large-frame.md`).
+0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slice 1 (Measure) and slice 2
+(`Xbd`) are done. Starting table, tier 1 (`docs/findings/0003-large-frame.md`): every key result meets its gate at
+10^5 and 10^6; hgam takes 1.24 and 1.04 times mgcv's time, and its peak memory is 3.4 GB at 10^6 against mgcv's
+0.9 GB. At 2e5 rows 55% of the time is the dense X'WX and 19% `np.unique`'s sort.
 
-Take **slice 2, `Xbd`**:
-- Port `Xbd` (misc.r wrapper over discrete.c, mgcv 1.9-4) as `hgam.engine.discrete_ops.xbd`. It gives X beta from
-  the marginal designs and per-row indices, including tensor products (`ts`, `dt`, `qc` constraint handling) and
-  `by` columns (`v`), and `drop` and `lt`.
-- Add a fixture section (52) that calls `mgcv:::Xbd` on a `bam(discrete = TRUE)` fit's `Xd`, `kd`, `ks`, `ts`,
-  `dt`, `v`, `qc`, and records the inputs and the result. Use the exit fit (section 14) and a small fit with a te
-  and a factor by, if the exit fit does not reach every branch.
-- Hold `xbd` to that fixture at 1e-8 relative, and to hgam's dense `X @ beta` on the exit model at 1e-8.
-- No change to `bam_fitd` in this slice. The fit switches to the discrete products in slice 3.
-
-Re-measure with `benchmarks/` after slice 3, at 10^5 and 10^6, and add rows to finding 0003.
+Slice 3 (`XWXd` / `XWyd`, `bam_fitd` on the compact design) is larger than one run. hgam has no compact design of its
+own yet: `xbd` is held to mgcv's `Xd`/`kd`, and hgam's discrete fit builds the n x p matrix at the discretised rows.
+Take it in two steps, first step this run:
+- **3a, the compact design.** Build hgam's `Xd`, `kd`, `ks`, `ts`, `dt`, `v`, `qc`, `drop` and `lpip` for a discrete
+  fit, following the block in `bam` (bam.r, mgcv 1.9-4, "kb indexes blocks, k indexes marginal matrices", around
+  lines 2415-2560) over `discrete.mf`'s `k` and `ks` and `terms2tensor` for the parametric part. Hold it to sections
+  52a and 52b: `ts`, `dt`, `qc`, `ks`, `lpip`, `drop` and `kd` exact (up to the 1-based shift), `Xd` and `v` at 1e-8
+  relative, up to row order of each marginal only if mgcv's order is not reproducible (say so if so). Then
+  `xbd(hgam's compact design, coef)` equals the fit's `eta` at 1e-8. 52b needs a te in a discrete fit, which hgam may
+  not accept yet: if it refuses te or factor-by te in discrete fits, hold 52a only and note it.
+- **3b.** Port `XWXd` and `XWyd` (misc.r over discrete.c) against a section 53 fixture on the same inputs (1e-8),
+  then switch `bam_fitd` from `_weighted_cross_products` to them; every discrete fixture test and the exit test
+  pass with margins no larger than before. Re-measure the ladder at 10^5 and 10^6 and add rows to finding 0003.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
 slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;
@@ -585,9 +598,8 @@ test that holds a key result calls `margin(...)` so CI's `oracle` job prints it.
 
 ## Open items for Jonathan
 
-`bench.yml` (2026-12-02, slice 1): fixed on PR #85 at Jonathan's request. The compare step now has `shell: bash`,
-so `-o pipefail` makes a missed gate fail the step through `tee`. Because of this change PR #85 touches `.github/`,
-so it waits for Jonathan's merge (SETTINGS condition 4).
+`bench.yml` (2026-12-02, slice 1): fixed on PR #85 at Jonathan's request (the compare step has `shell: bash`, so
+`-o pipefail` makes a missed gate fail the step through `tee`). Jonathan merged PR #85 on 2026-12-02; nothing open.
 
 Decided on PR #34 (2026-11-17): option (a), `threadpoolctl` stays in the `dev` extra so CI runs the cap. To remove it
 later: drop it from `dev` in `pyproject.toml`, run `uv lock`, and make `tests/test_nthreads.py` skip the tests that need

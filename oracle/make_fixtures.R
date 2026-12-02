@@ -1521,4 +1521,40 @@ i51 <- c(0:1999, 29998000:29999999)
 put("bench_frame_integers", list(i = i51, codes = bench_frame_integers(as.numeric(i51))))
 b51 <- bench_fit(bench_frame(4000))
 put("bench_large_frame_4000", bench_summary(b51, 4000))
+# 52. Xbd (misc.r over discrete.c's Xbd, mgcv 1.9-4), the product X beta from bam(discrete = TRUE)'s compact design:
+# the marginal matrices Xd, the per-row index matrix kd, ks (each marginal's index columns), ts and dt (each term's
+# first marginal and their number), v and qc (each tensor term's constraint) and lpip (each term's coefficients).
+# The inputs come from bam(..., fit = FALSE), whose setup is the fit's own. mgcv:::Xbd is called on them directly.
+# 52a: section 14's exit fit b14, which reaches a single matrix, parametric and by-variable tensors (qc = 0) and the
+# sz terms' Kronecker sum-to-zero constraint (qc = -1); beta = coef(b14), whose product is b14's linear predictor.
+# Also lt (a subset of terms), a two-column beta, and the factor levels (so hgam's dense design is in the same gauge).
+# 52b: a small Gaussian fit with a te (Householder constraint, qc = 1), a factor-by s and a factor-by te (three
+# marginals); gam.side's constraints on the factor-by te give it a drop (columns of the full design that carry no
+# coefficient, so beta has zeros inserted there). With lt as well.
+xbd_inputs <- function(G) list(Xd = lapply(G$Xd, unname), kd = unname(G$kd), ks = unname(G$ks), ts = unname(G$ts),
+  dt = unname(G$dt), qc = unname(G$qc), v = lapply(G$v, function(x) I(as.numeric(x))),
+  lpip = lapply(attr(G$Xd, "lpip"), function(x) I(as.numeric(x))), term_labels = names(G$ts))
+xbd_of <- function(G, beta, drop = NULL, lt = NULL)
+  mgcv:::Xbd(G$Xd, beta, G$kd, G$ks, G$ts, G$dt, G$v, G$qc, drop = drop, lt = lt)
+G52a <- bam(as.formula(f14x), family = binomial(link = "cloglog"), weights = ExposCnt, data = f, knots = my_knots,
+            method = "fREML", discrete = TRUE, select = TRUE, fit = FALSE)
+stopifnot(is.null(G52a$drop), isTRUE(all.equal(xbd_of(G52a, coef(b14)), unname(b14$linear.predictors))))
+beta52a <- unname(coef(b14)); B52a <- cbind(beta52a, seq_along(beta52a) / length(beta52a))
+lt52a <- c(4L, 8L, length(G52a$ts)); stopifnot(G52a$qc[8] == -1)
+put("xbd_exit_formula", c(xbd_inputs(G52a), list(beta = beta52a, xb = xbd_of(G52a, beta52a),
+  lt = lt52a, beta_lt = beta52a[unlist(attr(G52a$Xd, "lpip")[lt52a])], xb_lt = xbd_of(G52a, beta52a, lt = lt52a),
+  beta_matrix = B52a, xb_matrix = xbd_of(G52a, B52a),
+  levels = list(FaceSize = levels(f$FaceSize), Smoke = levels(f$Smoke)))))
+set.seed(52); n52 <- 500
+d52 <- data.frame(x = runif(n52), z = runif(n52), fac = factor(sample(c("a", "b", "c"), n52, TRUE)))
+d52$y <- sin(3 * d52$x) * cos(2 * d52$z) + as.numeric(d52$fac) / 4 + rnorm(n52, sd = 0.3)
+f52 <- y ~ fac + te(x, z, k = c(5, 4)) + s(x, by = fac, k = 6) + te(x, z, by = fac, k = c(4, 4))
+b52 <- bam(f52, data = d52, method = "fREML", discrete = TRUE)
+G52b <- bam(f52, data = d52, method = "fREML", discrete = TRUE, fit = FALSE)
+drop52b <- G52b$drop; lt52b <- c(3L, 6L, length(G52b$ts)); stopifnot(G52b$qc[3] == 1)
+stopifnot(length(drop52b) > 0, isTRUE(all.equal(xbd_of(G52b, coef(b52), drop = drop52b), unname(b52$linear.predictors))))
+beta52b <- unname(coef(b52)); full52b <- numeric(length(beta52b) + length(drop52b)); full52b[-drop52b] <- beta52b
+put("xbd_te_factor_by", c(xbd_inputs(G52b), list(beta = beta52b, drop = drop52b, xb = xbd_of(G52b, beta52b, drop = drop52b),
+  lt = lt52b, beta_lt = full52b[unlist(attr(G52b$Xd, "lpip")[lt52b])],
+  xb_lt = xbd_of(G52b, beta52b, drop = drop52b, lt = lt52b))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -1512,4 +1512,13 @@ m50 <- gam(as.formula(f50), data = d50, method = "REML")
 put("readme_gam_gaussian_sz_reml", c(gam_case(m50, d50, f50, "gaussian"), by_extra(m50, nd50)))
 b50 <- bam(as.formula(f50), data = d50, method = "fREML", discrete = TRUE)
 put("readme_bam_discrete_gaussian_sz", bam_disc_case(b50, d50, f50, "gaussian", by_extra(b50, nd50)))
+# 51. The large-frame benchmark (benchmarks/large_frame.R, docs/PLAN.md "0.2: speed and large data"). 51a: the
+# frame's integer codes at the first 2000 rows and the last 2000 of 3e7, so tests/test_benchmarks.py holds
+# benchmarks/large_frame.py's frame to R's exactly, up to the largest rung. 51b: the benchmark's own record of the
+# exit fit on the 4000-row frame (no times), which the test holds hgam's run of large_frame.py to through compare.py.
+source("benchmarks/large_frame.R")
+i51 <- c(0:1999, 29998000:29999999)
+put("bench_frame_integers", list(i = i51, codes = bench_frame_integers(as.numeric(i51))))
+b51 <- bench_fit(bench_frame(4000))
+put("bench_large_frame_4000", bench_summary(b51, 4000))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

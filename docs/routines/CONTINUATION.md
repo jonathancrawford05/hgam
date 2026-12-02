@@ -1,8 +1,8 @@
 # Continuation
 
-Last updated: 2026-11-30, by the development run's seventieth slice: PLAN step 4 (packaging), first step, the
-README's usage section, run and held to mgcv by `tests/test_readme.py` (section 50). The sixty-ninth, unused factor
-levels, merged as PR #81. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-02, by the development run's seventy-second slice: 0.2 slice 1 (Measure), the large-frame
+benchmark scripts (`benchmarks/`), section 51 and `docs/findings/0003-large-frame.md`. Read `docs/PRIORITIES.md`
+before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -557,22 +557,24 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-0.1.0 is released (2026-12-01; PyPI and GitHub release `v0.1.0`). The work now is **0.2: speed and large data**,
-specified in `docs/PLAN.md` ("0.2: speed and large data"): the starting measurements, the definition of done, the
-stop rules, the large-frame benchmark contract, and eight slices. Follow that section; do not tune past its gates.
+0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slice 1 (Measure) is done on this
+run's PR: `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` build the same integer-arithmetic frame,
+which section 51 and `tests/test_benchmarks.py` check exactly, including rows near 3e7. Starting table, tier 1:
+every key result meets its gate at 10^5 and 10^6. hgam takes 1.24 and 1.04 times mgcv's time there, and its peak
+memory is 3.4 GB at 10^6 against mgcv's 0.9 GB, about 3.3 KB a row. At 2e5 rows, 55% of the time is the dense
+X'WX and 19% is `np.unique`'s sort (`docs/findings/0003-large-frame.md`).
 
-Take **slice 1, Measure**:
-- `benchmarks/large_frame.py --n N --out FILE` and `benchmarks/large_frame.R N FILE`, building the same frame from
-  integer arithmetic (as README's section 50 frame does) with the exit model's columns, fitting the exit formula with
-  `bam(discrete = TRUE, select = TRUE)` and the section 3 knots, and writing the JSON the plan lists.
-- `benchmarks/compare.py HGAM.json MGCV.json`: the key-result gates and the run-time and memory gates of
-  `docs/PRIORITIES.md`, exit status non-zero on a miss.
-- `docs/findings/0003-large-frame.md`: both sides at 10^5 and 10^6 (tier 1, this session's R), and hgam's profile.
-- `.github/workflows/bench.yml` is already on `main` and calls these three files; check it runs them as written.
-No engine change in this slice. A test (`tests/test_benchmarks.py`) runs `large_frame.py` at a small n (for example
-4000) and checks the JSON has every field.
+Take **slice 2, `Xbd`**:
+- Port `Xbd` (misc.r wrapper over discrete.c, mgcv 1.9-4) as `hgam.engine.discrete_ops.xbd`. It gives X beta from
+  the marginal designs and per-row indices, including tensor products (`ts`, `dt`, `qc` constraint handling) and
+  `by` columns (`v`), and `drop` and `lt`.
+- Add a fixture section (52) that calls `mgcv:::Xbd` on a `bam(discrete = TRUE)` fit's `Xd`, `kd`, `ks`, `ts`,
+  `dt`, `v`, `qc`, and records the inputs and the result. Use the exit fit (section 14) and a small fit with a te
+  and a factor by, if the exit fit does not reach every branch.
+- Hold `xbd` to that fixture at 1e-8 relative, and to hgam's dense `X @ beta` on the exit model at 1e-8.
+- No change to `bam_fitd` in this slice. The fit switches to the discrete products in slice 3.
 
-After it: slice 2 (`Xbd`).
+Re-measure with `benchmarks/` after slice 3, at 10^5 and 10^6, and add rows to finding 0003.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
 slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;
@@ -582,6 +584,10 @@ Fixture rule (from PR #32): every test module reads fixtures through `conftest.F
 test that holds a key result calls `margin(...)` so CI's `oracle` job prints it.
 
 ## Open items for Jonathan
+
+`bench.yml` (2026-12-02, slice 1): fixed on PR #85 at Jonathan's request. The compare step now has `shell: bash`,
+so `-o pipefail` makes a missed gate fail the step through `tee`. Because of this change PR #85 touches `.github/`,
+so it waits for Jonathan's merge (SETTINGS condition 4).
 
 Decided on PR #34 (2026-11-17): option (a), `threadpoolctl` stays in the `dev` extra so CI runs the cap. To remove it
 later: drop it from `dev` in `pyproject.toml`, run `uv lock`, and make `tests/test_nthreads.py` skip the tests that need

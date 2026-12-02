@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# The one-thread gate compares single-threaded BLAS and OpenMP on both sides: mgcv's nthreads = 1 does not limit R's
+# BLAS, and hgam's nthreads=1 limits BLAS only through the optional threadpoolctl extra.
+env:
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+
 jobs:
   mgcv:
     runs-on: ubuntu-latest

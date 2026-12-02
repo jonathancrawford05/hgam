@@ -119,6 +119,8 @@ compared at the largest rung both can fit; say so on the pull request and in the
   `round(seq(1, n, length = 1000))` (1-based, the same rows on both sides).
 - `benchmarks/compare.py HGAM.json MGCV.json` checks the key-result gates and the time and memory gates and prints a
   table; it exits non-zero on a miss.
+- Both scripts time with single-threaded BLAS and OpenMP (`OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, which
+  `bench.yml` sets for every job), so the one-thread gate compares like with like.
 - `.github/workflows/bench.yml` (merged with this plan) runs both on `workflow_dispatch` with an input `n`, in the
   pinned oracle image for mgcv and on `ubuntu-latest` for hgam, then runs `compare.py` and writes the table to the job
   summary. It never runs on pull requests; a slice that needs a tier-3 number asks for a dispatch under "Questions
@@ -133,9 +135,12 @@ already held to mgcv.
 
 1. **Measure.** `benchmarks/large_frame.py`, `large_frame.R` and `compare.py` as above; `docs/findings/0003-large-frame.md`
    with the starting table for both sides at 10^5 and 10^6 (tier 1), and the hgam profile. No engine change.
-2. **`Xbd`.** Port discrete.c's `Xbd` (X beta from the marginal designs and row indices, including tensor products
-   and `by` columns) as `hgam.engine.discrete_ops.xbd`. Held to the dense `X @ beta` at 1e-8 on the exit model and
-   to a fixture from mgcv's own `Xbd` (via `mgcv:::Xbd` on a `bam` fit's `Xd`, `kd`, `ts`, `dt`, `v`, `qc`).
+2. **`Xbd`.** Port `Xbd` (X beta from the marginal designs and row indices, including tensor products and `by`
+   columns) as `hgam.engine.discrete_ops.xbd`. Its R wrapper is `Xbd(X, beta, k, ks, ts, dt, v, qc, drop, lt)`
+   (misc.r, mgcv 1.9-4) over the C code in discrete.c; `XWXd`, `XWyd` and `diagXVXd` have their wrappers in
+   misc.r too. Held to the dense `X @ beta` at 1e-8 on the exit model and to a fixture from mgcv's own
+   `mgcv:::Xbd` called on a `bam(discrete = TRUE)` fit's `Xd`, `kd`, `ks`, `ts`, `dt`, `v`, `qc` (and `drop`, `lt`
+   where the fit sets them).
 3. **`XWXd` and `XWyd`.** Port both; `bam_fitd` uses them instead of `_weighted_cross_products`, and the discrete
    fit stops materialising the n x p design. Every discrete fixture test and the exit test pass with margins no
    larger than before. Measure the ladder at tier 1 to 10^6.

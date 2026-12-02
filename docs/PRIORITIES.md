@@ -38,7 +38,7 @@ class (4 vCPU, 16 GB).
 
 | Quantity | Gate |
 |---|---|
-| Wall time of `hgam.bam(..., discrete=True, nthreads=1)` | no slower than `mgcv::bam(discrete = TRUE, nthreads = 1)` on the same frame, at every rung of the ladder up to 30 million rows |
+| Wall time of `hgam.bam(..., discrete=True, nthreads=1)` | no slower than `mgcv::bam(discrete = TRUE, nthreads = 1)` on the same frame, both with single-threaded BLAS and OpenMP, at every rung of the ladder up to 30 million rows |
 | Peak resident memory of the hgam fit at 30 million rows | 8 GB or less |
 | Key results at every rung | the gates above, against mgcv's fit of the same frame |
 

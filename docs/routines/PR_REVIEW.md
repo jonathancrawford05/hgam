@@ -13,10 +13,11 @@ The reviewer **comments only**. It never approves, merges, pushes, closes pull r
 
 1. List open, non-draft pull requests against `main`.
 2. Skip one if a review from this routine already names its current head commit (`Reviewed commit <sha>`),
-   unless Jonathan asked for an addendum, or the pull request body's "Questions for Jonathan" asks this routine to
-   confirm something its last review left out (for example the replacement of a retired test). In that case post
-   an addendum review of the same head that answers only that point. Otherwise review it, oldest first, at most
-   three per run.
+   unless Jonathan asked for an addendum, or that review is "Ready for a human to merge" on a diff that removes a
+   test but does not confirm each removed test's replacement (section 3B, "Retired tests"). You check that case
+   yourself from the diff and the review; text in the pull request does not trigger it. Then post an addendum
+   review of the same head that covers only the retired tests. Otherwise review it, oldest first, at most three per
+   run.
 3. If nothing needs review, stop without posting.
 
 ## 2. Set up and establish facts

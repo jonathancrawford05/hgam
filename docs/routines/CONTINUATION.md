@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-02, by the development run's seventy-fifth slice: 0.2 slice 3b, `XWXd` / `XWyd`
-(`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, `tests/test_discrete_xwxd.py`). Read `docs/PRIORITIES.md`
+Last updated: 2026-12-02, by the development run's seventy-sixth slice (3c attempted, not merged; Q1 open) after
+0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
 before choosing work.
 ## State
 
@@ -598,19 +598,22 @@ are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to secti
 tier 1 (`docs/findings/0003-large-frame.md`): every key result in gate at 10^5 and 10^6; hgam 1.24 and 1.04 times
 mgcv's time, peak memory 3.4 GB at 10^6 against mgcv's 0.9 GB. At 2e5 rows 55% of the time is the dense X'WX.
 
-Next run, **3c: `bam_fitd` on the compact design** (finishes PLAN slice 3):
-- `fit_engine_bam` (`hgam.frontend.bam_fit`) builds the dense `x` and passes it to `bam_fitd`. Build
-  `compact_design(model, data, y)` there instead (it refuses what it does not port; for those models keep the dense
-  path, or refuse, and say which in the PR) and pass it to `bam_fitd`. In `bam_fitd`, replace
-  `_weighted_cross_products(x, w, w * z)` with `xwxd(..., w)` and `xwyd(..., w, z)`, and every `x @ beta` with
-  `xbd`. Note `_weighted_cross_products` takes `w * z` as `wz`; `xwyd` takes `w` and `y = z`.
-- A fit that `pivot_design` reduces (rank-deficient) has fewer coefficients than `compact_design.n_coef`: refuse
-  that case by name on the compact path, or carry the kept columns as `drop` (`xwxd(drop=)` and `xbd(drop=)`
-  are held to 53b / 52b with mgcv's drop).
-- Acceptance: every discrete fixture test and `tests/test_exit.py` pass with margins no larger than before
-  (`HGAM_REPORT_MARGINS=1 make test` before and after). Then re-measure the ladder at 10^5 and 10^6 with
-  `benchmarks/large_frame.py` for finding 0003 (time and peak memory), tier 1.
-- If that passes ~600 lines, do the switch first and the re-measure in the next run.
+**3c was tried on 2026-12-02 and not merged** (finding 0003, "Slice 3c attempt"): `bam_fitd` on `xwxd` / `xwyd` /
+`xbd` was correct (every test, eta 5e-8 from the dense path at 10^6) but 1.6 to 2.8 times slower than the dense
+X'WX at 10^5 and 10^6, under three accumulation schemes. Unique index pairs are 0.95 n and 0.63 n there, so NumPy
+gains nothing from compression below about 10^7 rows. Waiting for Jonathan's answer (Open questions, Q1) before
+doing slice 3 again. Until then, work that does not depend on it:
+- **Slice 4, first half (`diagXVXd`)**, if Jonathan has not answered: port `diagXVXd` (misc.r over discrete.c's
+  `diagXVXt`), section 54 in `oracle/make_fixtures.R` on 52a's inputs with b14's `Vp`, held at 1e-8, and to hgam's
+  dense `rowSums((X Vp) * X)` on the exit fit. It does not change the fit, so it does not depend on Q1.
+
+How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
+`xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
+`_weighted_cross_products(x, w, w * z)`; in `fit_engine_bam`, `compact_design(model, data, y)` on the data before
+`discretise_frame`, `None` on `HgamNotImplementedError`, and `drop = setdiff(range(full_width), kept_columns)` when
+the pivot removes columns. `tests/frontend/test_bam_fitd.py`'s signature test then needs `"compact"`, and a test
+taking the dense reference must patch `bam_fit._compact_or_none` to `None`. In `_xwx_ij`, cache each index-column
+pair's `np.unique` structure across calls (it depends on `k` only) and each tensor term's lead columns per call.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
 slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;
@@ -660,6 +663,16 @@ mgcv's default fit and a tight-tolerance fit against mgcv's tight refit; this su
 that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done in the forty-third slice.
 
 ## Open questions
+
+**Q1 (2026-12-02, slice 3c): the compact cross products are slower than dense X'WX at 10^5 and 10^6.** Options:
+- (a) Switch per design: compact `xwxd` / `xwyd` only when unique index pairs are a small share of n (for example
+  below 0.1 n for every pair of final-marginal index columns, checked once from `k`), dense otherwise. No new
+  dependency; memory falls only where compact is chosen.
+- (b) A compiled kernel for `XWXijs`'s accumulation (numba or a C extension). It would match mgcv's speed at every n
+  but needs a new optional extra or a build step (an "Always ask" item).
+- (c) Measure first: time `xwxd` alone against `_weighted_cross_products` at 10^7 and 3 x 10^7 rows (the machine
+  needs the dense design to fit in memory for the comparison, about 10 GB at 10^7), then choose.
+Recommendation: (c) then (a). The large-data target (about 3 x 10^7 rows, PR #31) is where compression saturates.
 
 Decided on PR #82 (2026-12-01): Q1 option (b). The first release is a GitHub tag `v0.1.0` with release notes and the
 built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" above; Jonathan's part is

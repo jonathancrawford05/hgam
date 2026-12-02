@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-02 (seventy-sixth slice): 0.2 slice 3c attempted, not merged
+
+Merged PR #88 under `auto_merge` (six conditions listed on #88). Switched `bam_fitd` to `xwxd` / `xwyd` / `xbd` on `compact_design`: correct (1094 passed, every margin in gate; 14 of 415 rose at rounding level, 34 fell), but one fit took 15 to 26 s against 8 to 10 s dense at 10^5, and 259 s against 91 s at 10^6, under three accumulation schemes.
+Cause: unique index pairs are 0.95 n and 0.63 n at those sizes; NumPy cannot fuse XWXijs's per-sub-block passes as mgcv's C does. Code discarded; finding 0003 has the table. Docs-only PR with Q1 for Jonathan (per-design switch, compiled kernel, or measure at 10^7 first).
+Tests: unchanged (1093). Next: Q1's answer; meanwhile `diagXVXd` (slice 4, first half).
+
 ## 2026-12-02 (seventy-fifth slice): 0.2 slice 3b, `XWXd` / `XWyd`
 
 No open PR. Ported `XWXd` (misc.r over `XWXd0`, `XWXd1`, `XWXijs`, `indReduce`, `Ztb`) and `XWyd` (over `singleXty`, `tensorXty`) as `hgam.engine.discrete_ops.xwxd` / `xwyd` / `ztb`; `bam_fitd` unchanged (slice would pass 600 lines). PR #86 nit done: `xbd(lt=[])` is an `HgamValidationError`.

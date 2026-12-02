@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-02, by the development run's seventy-third slice: 0.2 slice 2, `Xbd`
-(`hgam.engine.discrete_ops.xbd`, section 52, `tests/test_discrete_ops.py`). Read `docs/PRIORITIES.md` before
+Last updated: 2026-12-02, by the development run's seventy-fourth slice: 0.2 slice 3a, the compact design
+(`hgam.frontend.discrete_design.compact_design`, section 52a, `tests/test_discrete_design.py`). Read `docs/PRIORITIES.md` before
 choosing work.
 ## State
 
@@ -568,6 +568,20 @@ own `drop` from gam.side). Tier 1 (mgcv 1.9.1): 5.7e-15 rel against `Xbd`, 2.4e-
 as 52a's `levels`): built from plain strings hgam sorts FaceSize alphabetically and its coefficients are in another
 gauge. `bam_fitd` is unchanged. Tests: 1083.
 
+The compact design (2026-12-02, seventy-fourth slice; section 52a, `tests/test_discrete_design.py`):
+`compact_design(model, data, y)` in `hgam.frontend.discrete_design` ports bam's `if (discretize)` block (bam.r,
+mgcv 1.9-4) over `discrete.mf`: `discrete_index` (`hgam.frontend.discrete`, which `discrete_model_frame` now wraps)
+returns `mf0` with `k` (one column per compression and an intercept column), each variable's column and `nr`. Bases
+are built on `mf0` under `constraint_frame` and cut to each variable's first `nr` rows. Ported: intercept, factor
+mains and two-factor interactions beside both mains (terms2tensor, margins last variable first), cr alone or with a
+numeric by, two-margin cr ti (`ti_margins` in `gam_basis_cr`, `ti_term_knots` / `ti_constraint_rows` in
+`gam_term_build`), sz (qc -1, v = (1, n_levels, p0)). Refused by name: every other basis, any factor by, a by on
+anything but cr, interactions without both mains or of three factors; `drop` is never set. Exit fit, tier 1: `ts`,
+`dt`, `qc`, `ks`, `kd`, `lpip`, `v` and labels exact (mgcv's row order reproduced, no reordering), `Xd` 5.4e-15 rel,
+`xbd(compact, hgam coef)` vs hgam's eta 9.5e-16, `xbd(compact, mgcv coef)` vs `Xbd` 1.6e-15 (gate 1e-8). 52b is not
+held: hgam refuses te and factor-by there, and 52b's data (R's `runif`/`rnorm`) are not in the fixture. The fit
+still uses the dense design. Tests: 1085.
+
 ## Next slice
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slice 1 (Measure) and slice 2
@@ -575,19 +589,21 @@ gauge. `bam_fitd` is unchanged. Tests: 1083.
 10^5 and 10^6; hgam takes 1.24 and 1.04 times mgcv's time, and its peak memory is 3.4 GB at 10^6 against mgcv's
 0.9 GB. At 2e5 rows 55% of the time is the dense X'WX and 19% `np.unique`'s sort.
 
-Slice 3 (`XWXd` / `XWyd`, `bam_fitd` on the compact design) is larger than one run. hgam has no compact design of its
-own yet: `xbd` is held to mgcv's `Xd`/`kd`, and hgam's discrete fit builds the n x p matrix at the discretised rows.
-Take it in two steps, first step this run:
-- **3a, the compact design.** Build hgam's `Xd`, `kd`, `ks`, `ts`, `dt`, `v`, `qc`, `drop` and `lpip` for a discrete
-  fit, following the block in `bam` (bam.r, mgcv 1.9-4, "kb indexes blocks, k indexes marginal matrices", around
-  lines 2415-2560) over `discrete.mf`'s `k` and `ks` and `terms2tensor` for the parametric part. Hold it to sections
-  52a and 52b: `ts`, `dt`, `qc`, `ks`, `lpip`, `drop` and `kd` exact (up to the 1-based shift), `Xd` and `v` at 1e-8
-  relative, up to row order of each marginal only if mgcv's order is not reproducible (say so if so). Then
-  `xbd(hgam's compact design, coef)` equals the fit's `eta` at 1e-8. 52b needs a te in a discrete fit, which hgam may
-  not accept yet: if it refuses te or factor-by te in discrete fits, hold 52a only and note it.
-- **3b.** Port `XWXd` and `XWyd` (misc.r over discrete.c) against a section 53 fixture on the same inputs (1e-8),
-  then switch `bam_fitd` from `_weighted_cross_products` to them; every discrete fixture test and the exit test
-  pass with margins no larger than before. Re-measure the ladder at 10^5 and 10^6 and add rows to finding 0003.
+Slice 3 (`XWXd` / `XWyd`, `bam_fitd` on the compact design) is larger than one run. 3a (hgam's own compact design,
+`compact_design`, held to 52a) is done. Next run, **3b**:
+- Port `XWXd` and `XWyd` (misc.r over discrete.c: `XWXd`, `XWXij`, `XWyd`, mgcv 1.9-4) into
+  `hgam.engine.discrete_ops`, 0-based as `xbd`. Add section 53 to `oracle/make_fixtures.R`: on 52a's inputs
+  (`G52a`) call `mgcv:::XWXd(G$Xd, w, G$kd, G$ks, G$ts, G$dt, G$v, G$qc)` and `mgcv:::XWyd(G$Xd, w, y, G$kd, G$ks,
+  G$ts, G$dt, G$v, G$qc)` with `w` = b14's working weights and `y` its working response (or any recorded n-vectors;
+  record them), and with `lt`/`rt` subsets. Hold both at 1e-8 relative, on mgcv's inputs and on `compact_design`'s.
+  Also hold them to hgam's dense `X'WX` / `X'Wy` on the exit fit. Keep `bam_fitd` unchanged in this step if the
+  slice passes ~600 lines; otherwise switch `bam_fitd` from `_weighted_cross_products` to them (every discrete
+  fixture test and the exit test pass with margins no larger than before) and re-measure the ladder at 10^5 and
+  10^6 for finding 0003.
+- A discrete fit that `pivot_design` reduces (rank-deficient) has fewer coefficients than `compact_design.n_coef`:
+  when `bam_fitd` moves onto the compact design, refuse that case by name or carry the kept columns as `drop`.
+- PR #86 review nit, carried: `xbd(lt=[], lpip=...)` gives a bare NumPy `ValueError`; make it an
+  `HgamValidationError` when that file is next touched.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
 slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;

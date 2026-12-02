@@ -268,6 +268,7 @@ __all__ = [
     "sum_to_zero_null_space",
     "sz_basis",
     "ti_basis",
+    "ti_margins",
 ]
 
 _MIN_K = 3
@@ -673,6 +674,24 @@ def _leading_eigenvalue(matrix: np.ndarray) -> float:
     return float(np.max(np.linalg.eigvalsh(matrix)))
 
 
+def ti_margins(
+    x1: np.ndarray,
+    x2: np.ndarray,
+    knots1: np.ndarray,
+    knots2: np.ndarray,
+    *,
+    constraint_rows1: np.ndarray | None = None,
+    constraint_rows2: np.ndarray | None = None,
+) -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """A two-margin ``ti(x1, x2, bs="cr")``'s margins: each the cr basis with its own sum-to-zero constraint
+    absorbed (``smooth.construct.tensor.smooth.spec``'s ``inter = TRUE`` margins, smooth.r, mgcv 1.9-4), as
+    ``(design, penalty)`` per margin. :func:`ti_basis` is their row-wise tensor product;
+    ``bam(discrete=TRUE)`` keeps them apart as the term's marginal matrices ``Xd``."""
+    design1, s1 = absorb_sum_to_zero_constraint(*cr_basis(x1, knots1), constraint_rows1)
+    design2, s2 = absorb_sum_to_zero_constraint(*cr_basis(x2, knots2), constraint_rows2)
+    return (design1, s1), (design2, s2)
+
+
 def ti_basis(
     x1: np.ndarray,
     x2: np.ndarray,
@@ -713,10 +732,9 @@ def ti_basis(
             "value per row is required for both margins."
         )
 
-    design1_unc, s1_unc = cr_basis(x1, knots1)
-    design2_unc, s2_unc = cr_basis(x2, knots2)
-    design1, s1_marg = absorb_sum_to_zero_constraint(design1_unc, s1_unc, constraint_rows1)
-    design2, s2_marg = absorb_sum_to_zero_constraint(design2_unc, s2_unc, constraint_rows2)
+    (design1, s1_marg), (design2, s2_marg) = ti_margins(
+        x1, x2, knots1, knots2, constraint_rows1=constraint_rows1, constraint_rows2=constraint_rows2
+    )
     # Step 2 (no-op for cr margins — module docstring): mgcv's np=TRUE
     # reparameterization is skipped whenever every margin sets `noterp`, which
     # smooth.construct.cr.smooth.spec always does. Nothing to apply here.

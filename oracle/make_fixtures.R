@@ -1557,4 +1557,26 @@ beta52b <- unname(coef(b52)); full52b <- numeric(length(beta52b) + length(drop52
 put("xbd_te_factor_by", c(xbd_inputs(G52b), list(beta = beta52b, drop = drop52b, xb = xbd_of(G52b, beta52b, drop = drop52b),
   lt = lt52b, beta_lt = full52b[unlist(attr(G52b$Xd, "lpip")[lt52b])],
   xb_lt = xbd_of(G52b, beta52b, drop = drop52b, lt = lt52b))))
+# 53. XWXd and XWyd (misc.r over discrete.c's XWXd0, XWXd1, XWXijs, Ztb and XWyd, mgcv 1.9-4): X'WX and X'Wy from
+# the compact design of section 52, without the n-row model matrix. 53a: on 52a's exit-fit inputs with w = b14's
+# final working weights and y = its working response (both recorded), a two-column y, a symmetric subset of terms
+# (lt = rt, as gamlss.r passes it; lt alone with rt = NULL stops R with a floating point exception in XWXd1 at mgcv
+# 1.9-1, so it is not called), and XWyd over lt. A rectangular lt/rt pair is not recorded: XWXd1's result there
+# disagrees with the matching block of mgcv's own full XWXd (lt = 5, rt = 6 by 109% relative at 1.9-1; DEFERRED). 53b: on 52b's inputs (qc = 1, three marginals, mgcv's drop) with
+# recorded positive weights and response; XWyd over lt with drop (rebased through lpip).
+xwxd_of <- function(G, w, drop = NULL, lt = NULL, rt = NULL)
+  mgcv:::XWXd(G$Xd, w, G$kd, G$ks, G$ts, G$dt, G$v, G$qc, drop = drop, lt = lt, rt = rt)
+xwyd_of <- function(G, w, y, drop = NULL, lt = NULL)
+  mgcv:::XWyd(G$Xd, w, y, G$kd, G$ks, G$ts, G$dt, G$v, G$qc, drop = drop, lt = lt)
+w53a <- unname(b14$weights); z53a <- unname(b14$linear.predictors + (b14$y - b14$fitted.values) / b14$family$mu.eta(b14$linear.predictors))
+stopifnot(length(w53a) == nrow(G52a$kd), all(w53a > 0), all(is.finite(z53a)), isTRUE(all.equal(w53a,
+  unname(b14$prior.weights * b14$family$mu.eta(b14$linear.predictors)^2 / b14$family$variance(b14$fitted.values)))))
+Y53a <- cbind(z53a, seq_along(z53a) / length(z53a))
+put("xwxd_exit_formula", list(w = w53a, y = z53a, xwx = xwxd_of(G52a, w53a), xwy = xwyd_of(G52a, w53a, z53a),
+  y_matrix = Y53a, xwy_matrix = xwyd_of(G52a, w53a, Y53a), lt = lt52a,
+  xwx_lt = xwxd_of(G52a, w53a, lt = lt52a, rt = lt52a), xwy_lt = xwyd_of(G52a, w53a, z53a, lt = lt52a)))
+w53b <- 0.5 + (seq_len(n52) %% 7) / 7; y53b <- d52$y
+put("xwxd_te_factor_by", list(w = w53b, y = y53b, xwx = xwxd_of(G52b, w53b, drop = drop52b),
+  xwy = xwyd_of(G52b, w53b, y53b, drop = drop52b), lt = lt52b,
+  xwx_lt = xwxd_of(G52b, w53b, lt = lt52b, rt = lt52b), xwy_lt = xwyd_of(G52b, w53b, y53b, drop = drop52b, lt = lt52b)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

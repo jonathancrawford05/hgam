@@ -1,8 +1,8 @@
 # Continuation
 
-Last updated: 2026-12-02, by the development run's seventy-fourth slice: 0.2 slice 3a, the compact design
-(`hgam.frontend.discrete_design.compact_design`, section 52a, `tests/test_discrete_design.py`). Read `docs/PRIORITIES.md` before
-choosing work.
+Last updated: 2026-12-02, by the development run's seventy-fifth slice: 0.2 slice 3b, `XWXd` / `XWyd`
+(`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, `tests/test_discrete_xwxd.py`). Read `docs/PRIORITIES.md`
+before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -582,28 +582,35 @@ anything but cr, interactions without both mains or of three factors; `drop` is 
 held: hgam refuses te and factor-by there, and 52b's data (R's `runif`/`rnorm`) are not in the fixture. The fit
 still uses the dense design. Tests: 1085.
 
+`XWXd` / `XWyd` (2026-12-02, seventy-fifth slice; section 53, `tests/test_discrete_xwxd.py`): `xwxd(X, w, k, ks, ts,
+dt, v, qc, drop=, lt=, rt=)` and `xwyd(X, w, y, k, ks, ts, dt, v, qc, drop=, lt=, lpip=)` in
+`hgam.engine.discrete_ops`, with `ztb` (`Ztb`). Each term pair's unconstrained block follows `XWXijs`'s branches
+(n-row singles direct; diagonal `wb` for i == j; dense `Wbar` when n > m_i m_j, else sparse via SciPy COO for
+`indReduce`; `rfac` / `alpha` choose C or D first), then `Z'` on rows and `Z` on columns. Refused by name: `rt !=
+lt` (mgcv's own `XWXd1` is wrong there; DEFERRED), `drop` with `lt` in `xwxd`, sparse marginals, the summation
+convention. Tier 1: every product 1e-15 against mgcv and against hgam's dense X'WX / X'Wz on the exit fit (gate
+1e-8). The fit still uses the dense design. Tests: 1093.
+
 ## Next slice
 
-0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slice 1 (Measure) and slice 2
-(`Xbd`) are done. Starting table, tier 1 (`docs/findings/0003-large-frame.md`): every key result meets its gate at
-10^5 and 10^6; hgam takes 1.24 and 1.04 times mgcv's time, and its peak memory is 3.4 GB at 10^6 against mgcv's
-0.9 GB. At 2e5 rows 55% of the time is the dense X'WX and 19% `np.unique`'s sort.
+0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
+are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Starting table,
+tier 1 (`docs/findings/0003-large-frame.md`): every key result in gate at 10^5 and 10^6; hgam 1.24 and 1.04 times
+mgcv's time, peak memory 3.4 GB at 10^6 against mgcv's 0.9 GB. At 2e5 rows 55% of the time is the dense X'WX.
 
-Slice 3 (`XWXd` / `XWyd`, `bam_fitd` on the compact design) is larger than one run. 3a (hgam's own compact design,
-`compact_design`, held to 52a) is done. Next run, **3b**:
-- Port `XWXd` and `XWyd` (misc.r over discrete.c: `XWXd`, `XWXij`, `XWyd`, mgcv 1.9-4) into
-  `hgam.engine.discrete_ops`, 0-based as `xbd`. Add section 53 to `oracle/make_fixtures.R`: on 52a's inputs
-  (`G52a`) call `mgcv:::XWXd(G$Xd, w, G$kd, G$ks, G$ts, G$dt, G$v, G$qc)` and `mgcv:::XWyd(G$Xd, w, y, G$kd, G$ks,
-  G$ts, G$dt, G$v, G$qc)` with `w` = b14's working weights and `y` its working response (or any recorded n-vectors;
-  record them), and with `lt`/`rt` subsets. Hold both at 1e-8 relative, on mgcv's inputs and on `compact_design`'s.
-  Also hold them to hgam's dense `X'WX` / `X'Wy` on the exit fit. Keep `bam_fitd` unchanged in this step if the
-  slice passes ~600 lines; otherwise switch `bam_fitd` from `_weighted_cross_products` to them (every discrete
-  fixture test and the exit test pass with margins no larger than before) and re-measure the ladder at 10^5 and
-  10^6 for finding 0003.
-- A discrete fit that `pivot_design` reduces (rank-deficient) has fewer coefficients than `compact_design.n_coef`:
-  when `bam_fitd` moves onto the compact design, refuse that case by name or carry the kept columns as `drop`.
-- PR #86 review nit, carried: `xbd(lt=[], lpip=...)` gives a bare NumPy `ValueError`; make it an
-  `HgamValidationError` when that file is next touched.
+Next run, **3c: `bam_fitd` on the compact design** (finishes PLAN slice 3):
+- `fit_engine_bam` (`hgam.frontend.bam_fit`) builds the dense `x` and passes it to `bam_fitd`. Build
+  `compact_design(model, data, y)` there instead (it refuses what it does not port; for those models keep the dense
+  path, or refuse, and say which in the PR) and pass it to `bam_fitd`. In `bam_fitd`, replace
+  `_weighted_cross_products(x, w, w * z)` with `xwxd(..., w)` and `xwyd(..., w, z)`, and every `x @ beta` with
+  `xbd`. Note `_weighted_cross_products` takes `w * z` as `wz`; `xwyd` takes `w` and `y = z`.
+- A fit that `pivot_design` reduces (rank-deficient) has fewer coefficients than `compact_design.n_coef`: refuse
+  that case by name on the compact path, or carry the kept columns as `drop` (`xwxd(drop=)` and `xbd(drop=)`
+  are held to 53b / 52b with mgcv's drop).
+- Acceptance: every discrete fixture test and `tests/test_exit.py` pass with margins no larger than before
+  (`HGAM_REPORT_MARGINS=1 make test` before and after). Then re-measure the ladder at 10^5 and 10^6 with
+  `benchmarks/large_frame.py` for finding 0003 (time and peak memory), tier 1.
+- If that passes ~600 lines, do the switch first and the re-measure in the next run.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
 slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;

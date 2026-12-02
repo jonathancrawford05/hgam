@@ -557,29 +557,29 @@ there from main's eigen route): basis 1.4e-14, eta 1.3e-13 in a REML gam and dis
 
 ## Next slice
 
-- PLAN step 4 (packaging), first step done in the seventieth slice: README.md's "Usage" section (a REML `gam`, `predict`
-  with se, a discrete `bam`) on a frame built from integer arithmetic, so R builds the same one exactly (section 50).
-  `tests/test_readme.py` runs every python block, compares each printed output with the text block after it, and
-  holds both fits to mgcv: tier 1 eta 6.8e-8 (gam) and 6.2e-15 (bam), edf 1.3e-6, predict 2.9e-8, se 5.3e-8 relative.
-- Release slice (Jonathan's option (b) on PR #82), done in one PR from Jonathan's own session (2026-12-01):
-  version `0.1.0` single-sourced from `hgam.__version__` (hatch `dynamic` version), `CHANGELOG.md`, classifiers
-  and project URLs, the sdist trimmed to the package and its metadata (7.3 MB to 0.23 MB; the tests and fixtures
-  stay in the repository), README links made absolute for PyPI plus an "Install" section, `tests/test_packaging.py`,
-  and `.github/workflows/release.yml` (on a `v*` tag: check the tag against the version and the changelog, run the
-  tests, `uv build`, `twine check`, publish with PyPI trusted publishing in environment `pypi`, then create the
-  GitHub release with the changelog section as notes). Jonathan's steps: the pending trusted publisher on PyPI
-  (owner `jonathancrawford05`, repo `hgam`, workflow `release.yml`, environment `pypi`), the `pypi` environment on
-  GitHub, merge, then push tag `v0.1.0`. A routine run never pushes a tag or publishes.
-- After 0.1.0: a release adds a CHANGELOG section and bumps `hgam.__version__` in the same PR; Jonathan tags it.
-- Optional later cleanup (not blocking): remove the `"hgam"` Newton iteration and its tests once nothing relies on it;
-  ask Jonathan in that slice's PR whether to keep it as a diagnostic.
-- Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`; `edge.correct`; quasipoisson's log-scale
-  coordinate.
+0.1.0 is released (2026-12-01; PyPI and GitHub release `v0.1.0`). The work now is **0.2: speed and large data**,
+specified in `docs/PLAN.md` ("0.2: speed and large data"): the starting measurements, the definition of done, the
+stop rules, the large-frame benchmark contract, and eight slices. Follow that section; do not tune past its gates.
+
+Take **slice 1, Measure**:
+- `benchmarks/large_frame.py --n N --out FILE` and `benchmarks/large_frame.R N FILE`, building the same frame from
+  integer arithmetic (as README's section 50 frame does) with the exit model's columns, fitting the exit formula with
+  `bam(discrete = TRUE, select = TRUE)` and the section 3 knots, and writing the JSON the plan lists.
+- `benchmarks/compare.py HGAM.json MGCV.json`: the key-result gates and the run-time and memory gates of
+  `docs/PRIORITIES.md`, exit status non-zero on a miss.
+- `docs/findings/0003-large-frame.md`: both sides at 10^5 and 10^6 (tier 1, this session's R), and hgam's profile.
+- `.github/workflows/bench.yml` is already on `main` and calls these three files; check it runs them as written.
+No engine change in this slice. A test (`tests/test_benchmarks.py`) runs `large_frame.py` at a small n (for example
+4000) and checks the JSON has every field.
+
+After it: slice 2 (`Xbd`).
+
+Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
+slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;
+`edge.correct`; quasipoisson's log-scale coordinate.
 
 Fixture rule (from PR #32): every test module reads fixtures through `conftest.FIXTURES` or `load_fixture`, and a new
 test that holds a key result calls `margin(...)` so CI's `oracle` job prints it.
-
-Large data (about 30 million rows) is deferred: see `docs/DEFERRED.md`.
 
 ## Open items for Jonathan
 

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from hgam.engine.discrete_ops import xbd
+from hgam.engine.discrete_ops import xbd, xwxd, xwyd
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_term_build import (
@@ -44,7 +44,8 @@ __all__ = ["CompactDesign", "compact_design"]
 @dataclass(frozen=True)
 class CompactDesign:
     """mgcv's ``G$Xd``, ``G$kd``, ``G$ks``, ``G$ts``, ``G$dt``, ``G$v``, ``G$qc`` and ``attr(G$Xd, "lpip")``,
-    0-based, with each block's label (``names(G$ts)``). ``drop`` is always ``None`` here (refused)."""
+    0-based, with each block's label (``names(G$ts)``). ``compact_design`` never sets ``drop``; the fit
+    sets it to the columns hgam's rank pivot removes (0-based positions in the full layout)."""
 
     X: tuple[np.ndarray, ...]
     k: np.ndarray
@@ -76,6 +77,14 @@ class CompactDesign:
             lt=lt,
             lpip=self.lpip,
         )
+
+    def xwx(self, w: np.ndarray) -> np.ndarray:
+        """``X'WX`` (:func:`~hgam.engine.discrete_ops.xwxd`) on this design, without the ``drop`` columns."""
+        return xwxd(self.X, w, self.k, self.ks, self.ts, self.dt, self.v, self.qc, drop=self.drop)
+
+    def xwy(self, w: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """``X'Wy`` (:func:`~hgam.engine.discrete_ops.xwyd`) on this design, without the ``drop`` rows."""
+        return xwyd(self.X, w, y, self.k, self.ks, self.ts, self.dt, self.v, self.qc, drop=self.drop)
 
 
 class _Builder:

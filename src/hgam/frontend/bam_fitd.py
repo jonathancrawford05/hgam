@@ -61,6 +61,7 @@ from scipy.linalg import cho_factor, cho_solve
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_initial_sp import initial_log10_lambda_from_xx_diag
 from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValidationError
+from hgam.frontend.discrete_design import CompactDesign
 
 __all__ = [
     "BamFitdIteration",
@@ -396,6 +397,7 @@ def bam_fitd(
     maxit: int = MAXIT,
     epsilon: float = EPSILON,
     structure: PenaltyBlockStructure | None = None,
+    compact: CompactDesign | None = None,
 ) -> BamFitdResult:
     """mgcv counterpart: ``bgam.fitd`` (bam.r), read from mgcv 1.9-1; the ``scale <= 0`` branch
     (additive and not) read from mgcv 1.9-4.
@@ -415,6 +417,9 @@ def bam_fitd(
         maxit, epsilon: ``gam.control()`` defaults; exposed only so the iteration trace
             can be compared with ``bam(control = gam.control(maxit = k))``.
         structure: precomputed :func:`penalty_block_structure` (computed if omitted).
+        compact: the same design in ``bam(discrete = TRUE)``'s compact form. When given, ``X beta``,
+            ``X'WX`` and ``X'Wz`` are formed from it (``Xbd``, ``XWXd``, ``XWyd``, as ``bgam.fitd`` does)
+            instead of from ``x``, which then fixes only the dimensions.
 
     Raises:
         HgamValidationError: an unsupported family/link or malformed input.
@@ -424,6 +429,17 @@ def bam_fitd(
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     n, p = x.shape
+    if compact is not None:
+        n_drop = 0 if compact.drop is None else len(compact.drop)
+        if compact.k.shape[0] != n or compact.n_coef - n_drop != p:
+            raise HgamValidationError(
+                f"bam_fitd: the compact design has {compact.k.shape[0]} rows and "
+                f"{compact.n_coef - n_drop} coefficients; x is {n} by {p}."
+            )
+
+    def x_beta(beta: np.ndarray) -> np.ndarray:
+        return x @ beta if compact is None else compact.xb(beta)
+
     off = np.zeros(n) if offset is None else np.asarray(offset, dtype=np.float64)
     wt = np.ones(n) if prior_weights is None else np.asarray(prior_weights, dtype=np.float64)
     additive = _additive(family)
@@ -473,7 +489,7 @@ def bam_fitd(
         n_halv = 0
         if it == 1 or not additive:
             if it > 1:
-                eta = x @ coef + off
+                eta = x_beta(coef) + off
                 slam = s_lambda(lsp)
                 beta_cur = coef.copy()
                 if it > 2:
@@ -506,7 +522,10 @@ def bam_fitd(
             z = (eta - off) + (y - mu) / mu_eta
             w = (wt * mu_eta**2) / family.variance(mu)
             y_norm2 = float(np.sum(w * z**2))
-            xx, f = _weighted_cross_products(x, w, w * z)
+            if compact is None:
+                xx, f = _weighted_cross_products(x, w, w * z)
+            else:
+                xx, f = compact.xwx(w), compact.xwy(w, z)
         else:
             # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
             # is the penalised deviance at the current coefficients (no step control on beta).
@@ -565,7 +584,7 @@ def bam_fitd(
         )
     if prop is None:
         raise HgamComputationError("bam_fitd: converged before any smoothing step.")
-    eta_out = x @ coef + off
+    eta_out = x_beta(coef) + off
     f_mat = prop.pp @ xx
     scale = float(np.exp(log_phi))
     return BamFitdResult(

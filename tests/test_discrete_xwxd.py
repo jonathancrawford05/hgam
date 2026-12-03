@@ -15,6 +15,7 @@ from test_discrete_ops import HGAM_FORMULA, _drop, _inputs
 
 import hgam
 import hgam.frontend.api as api
+import hgam.frontend.bam_fit as bam_fit
 import hgam.frontend.bam_fitd as bam_fitd
 from hgam.engine.discrete_ops import xbd, xwxd, xwyd, zb, ztb
 from hgam.errors import HgamNotImplementedError, HgamValidationError
@@ -84,10 +85,7 @@ def test_xwxd_reaches_every_branch(load_fixture):
     assert min(rows) ** 2 < n < max(rows) ** 2
 
 
-@pytest.fixture(scope="module")
-def exit_fit_steps():
-    """The exit fit through ``hgam.bam``, with the model and data it received and the dense design, weights
-    and ``w z`` of its last ``X'WX`` / ``X'Wz`` (``_weighted_cross_products``)."""
+def _exit_data() -> tuple[dict[str, object], dict]:
     ref, rows = _load("xbd_exit_formula"), _load("bam_discrete_exit_formula")
     data: dict[str, object] = {}
     for name in rows["data"][0]:
@@ -97,6 +95,28 @@ def exit_fit_steps():
         data[name] = (
             Factor(values, ref["levels"][name]) if name in ref["levels"] else np.asarray(values, float)
         )
+    return data, rows
+
+
+def _exit_bam(data: dict[str, object], rows: dict):
+    return hgam.bam(
+        HGAM_FORMULA,
+        data=data,
+        family="binomial",
+        link="cloglog",
+        weights="ExposCnt",
+        knots=rows["knots"],
+        discrete=True,
+        select=True,
+    )
+
+
+@pytest.fixture(scope="module")
+def exit_fit_steps():
+    """The exit fit through ``hgam.bam`` on the dense path (no compact design), with the model and data it
+    received and the weights, ``w z`` and dense ``X'WX`` / ``X'Wz`` of its last
+    ``_weighted_cross_products``."""
+    data, rows = _exit_data()
     seen: dict[str, object] = {}
     fit_engine, cross = api.fit_engine_bam, bam_fitd._weighted_cross_products
 
@@ -112,16 +132,8 @@ def exit_fit_steps():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(api, "fit_engine_bam", capture_fit)
         mp.setattr(bam_fitd, "_weighted_cross_products", capture_cross)
-        hgam.bam(
-            HGAM_FORMULA,
-            data=data,
-            family="binomial",
-            link="cloglog",
-            weights="ExposCnt",
-            knots=rows["knots"],
-            discrete=True,
-            select=True,
-        )
+        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        seen["fit"] = _exit_bam(data, rows)
     return seen
 
 
@@ -147,6 +159,27 @@ def test_xwxd_on_hgams_compact_design(exit_fit_steps, load_fixture, margin):
     diff_dy = _rel(xwyd(w=np.ones_like(seen["w"]), y=seen["wz"], **a), seen["xy"])
     margin("xwyd", "vs hgam dense X'Wz, max rel", diff_dy, "1e-8 rel", "xwxd_exit_formula")
     assert diff_dy < GATE
+
+
+def test_the_fit_on_the_compact_design_is_the_dense_fit(exit_fit_steps, margin):
+    """``bam_fitd`` forms its products from the compact design when ``compact_design`` ports every term (the
+    exit formula does); the fit is the one the dense path gives. A harness check: both sides are hgam."""
+    dense = exit_fit_steps["fit"]
+    calls: list[int] = []
+    cross = bam_fitd._weighted_cross_products
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return cross(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(bam_fitd, "_weighted_cross_products", counting)
+        data, rows = _exit_data()
+        fit = _exit_bam(data, rows)
+    assert not calls  # the dense cross products were not formed
+    diff = _rel(fit.eta, dense.eta)
+    margin("bam_fitd", "eta, compact vs dense design", diff, "1e-8 rel", "bam_discrete_exit_formula")
+    assert diff < GATE
 
 
 def test_xwxd_with_n_row_marginals_is_the_dense_product():

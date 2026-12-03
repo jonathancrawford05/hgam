@@ -201,6 +201,7 @@ class TestBamFitd:
             "maxit",
             "epsilon",
             "structure",
+            "compact",
         }
 
 

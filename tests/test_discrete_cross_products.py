@@ -87,18 +87,32 @@ def test_cross_products_are_the_dense_products(exit_fits, margin):
     (_, seen), _ = exit_fits
     cd, x = seen["compact"], seen["x"]
     rng = np.random.default_rng(3)
-    w = rng.uniform(0.1, 2.0, size=x.shape[0])
+    positive = rng.uniform(0.1, 2.0, size=x.shape[0])
+    mixed = positive.copy()
+    mixed[::7] *= -1.0  # a negative weight takes the general product instead of dsyrk
     wz = rng.normal(size=x.shape[0])
-    xx_ref, xy_ref = _weighted_cross_products(x, w, wz)
-    # The default block (all rows at once here) and blocks of 997 rows, so the last block is short.
-    for block_bytes in (None, 997 * 8 * cd.width):
-        kwargs = {} if block_bytes is None else {"block_bytes": block_bytes}
-        xx, xy = cd.cross_products(w, wz, **kwargs)
-        diff, diff_y = _rel(xx, xx_ref), _rel(xy, xy_ref)
-        margin("chunked X'WX", "X'WX vs dense, max rel", diff, "1e-12 rel", "xbd_exit_formula")
-        margin("chunked X'WX", "X'Wz vs dense, max rel", diff_y, "1e-12 rel", "xbd_exit_formula")
-        assert diff < ROUNDING
-        assert diff_y < ROUNDING
+    for w in (positive, mixed):
+        xx_ref, xy_ref = _weighted_cross_products(x, w, wz)
+        # The default block (all 4000 rows at once) and blocks of 997 rows, so the last block is short.
+        for block_bytes in (None, 997 * 8 * cd.width):
+            kwargs = {} if block_bytes is None else {"block_bytes": block_bytes}
+            xx, xy = cd.cross_products(w, wz, **kwargs)
+            if w is positive:  # dsyrk's triangle, mirrored
+                np.testing.assert_array_equal(xx, xx.T)
+            diff, diff_y = _rel(xx, xx_ref), _rel(xy, xy_ref)
+            margin("chunked X'WX", "X'WX vs dense, max rel", diff, "1e-12 rel", "xbd_exit_formula")
+            margin("chunked X'WX", "X'Wz vs dense, max rel", diff_y, "1e-12 rel", "xbd_exit_formula")
+            assert diff < ROUNDING
+            assert diff_y < ROUNDING
+
+
+def test_dense_rows_into_a_buffer(exit_fits):
+    (_, seen), _ = exit_fits
+    cd = seen["compact"]
+    buf = np.full((cd.width, 300), np.nan)
+    np.testing.assert_array_equal(cd.dense_rows(slice(10, 210), out=buf), cd.dense_rows(slice(10, 210)))
+    with pytest.raises(ValueError, match="dense_rows: out"):
+        cd.dense_rows(slice(0, 301), out=buf)
 
 
 def test_drop_removes_the_pivoted_columns(exit_fits):

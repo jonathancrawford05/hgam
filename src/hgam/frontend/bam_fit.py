@@ -41,7 +41,7 @@ from hgam.engine.gam_predict import fit_term_state
 from hgam.engine.gam_term_spec import ModelSpec
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.bam_fitd import bam_fitd
-from hgam.frontend.discrete import discrete_model_frame, discretise_frame
+from hgam.frontend.discrete import DiscreteIndex, discrete_index, discretise_frame
 from hgam.frontend.discrete_design import CompactDesign, compact_design
 
 __all__ = ["fit_engine_bam"]
@@ -87,8 +87,9 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     # fit, its edf and its term states (prediction) are at the discretised covariates.
     # gam.setup builds every smooth on discrete.mf's padded frame, so smoothCon's sum-to-zero
     # constraints are colMeans over its rows (discrete_model_frame), not over the data rows.
-    mf0 = discrete_model_frame(model, data, y)
-    compact = _compact_or_none(model, data, y)
+    index = discrete_index(model, data, y)
+    mf0 = index.mf0
+    compact = _compact_or_none(model, data, y, index)
     data = discretise_frame(model, data)
     with constraint_frame(mf0):
         full_design = assemble_model_design(model, data)
@@ -157,11 +158,13 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     )
 
 
-def _compact_or_none(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray) -> CompactDesign | None:
+def _compact_or_none(
+    model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray, index: DiscreteIndex
+) -> CompactDesign | None:
     """bam's compact design (:func:`~hgam.frontend.discrete_design.compact_design`) for ``bgam.fitd``'s
     products, or ``None`` for a model with a term it does not port yet. Those models keep the dense design's
     ``X beta`` and cross products, which give the same results (``tests/test_discrete_cross_products.py``)."""
     try:
-        return compact_design(model, data, y)
+        return compact_design(model, data, y, index)
     except HgamNotImplementedError:
         return None

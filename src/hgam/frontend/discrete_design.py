@@ -20,6 +20,7 @@ Everything else is refused by name. ``drop`` (``gam.side`` on te terms) is never
 reaches it.
 """
 
+import functools
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -41,12 +42,26 @@ from hgam.frontend.discrete import DiscreteIndex, discrete_index
 
 __all__ = ["BLOCK_BYTES", "CompactDesign", "compact_design"]
 
-BLOCK_BYTES = 8 * 2**20
-"""The largest dense block of design rows :meth:`CompactDesign.cross_products` forms at once (8 MB: about
-7 900 rows at the exit model's 132 coefficients). Below the plan's 256 MB ceiling because it is faster: the
-two block buffers are reused for every block, and at 10^5 rows, one thread, 4 and 8 MB blocks took 0.11 s per
-X'WX against 0.16 s at 16 MB and 0.23 s at 256 MB (larger blocks fall out of cache between the gather and
-the product)."""
+BLOCK_BYTES = 4 * 2**20
+"""The largest dense block of design rows :meth:`CompactDesign.cross_products` forms at once (4 MB: about
+3 970 rows at the exit model's 132 coefficients). Far below the plan's 256 MB ceiling because it is faster:
+the two block buffers are reused for every block and stay in cache between the gather and the product.
+Measured at 10^5 rows of the large-frame benchmark, one thread, best of nine: 0.104 to 0.108 s per X'WX at
+4 MB, against 0.110 to 0.123 s at 8 MB, 0.16 s at 16 MB, 0.23 s at 256 MB, and 0.109 to 0.119 s for the dense
+product."""
+
+
+@dataclass(frozen=True)
+class _GatherTerm:
+    """One term's entry in ``CompactDesign._gather_plan``."""
+
+    margins_t: tuple[np.ndarray, ...]
+    columns: tuple[int, ...]
+    v: np.ndarray
+    qc: int
+    mask: np.ndarray
+    target: np.ndarray
+    run: slice | None
 
 
 @dataclass(frozen=True)
@@ -110,38 +125,55 @@ class CompactDesign:
         elif out.shape[0] != self.width or out.shape[1] < n:
             raise ValueError(f"dense_rows: out is {out.shape}; need ({self.width}, >= {n}).")
         out_t = out[:, :n]
-        keep = np.ones(self.n_coef, dtype=bool)
-        if self.drop is not None:
-            keep[np.asarray(self.drop, dtype=np.intp)] = False
-        position = np.cumsum(keep) - 1  # full-layout coefficient -> column of the result
-        for first, d, v, qc, lpip in zip(self.ts, self.dt, self.v, self.qc, self.lpip, strict=True):
-            mask = keep[lpip]
-            target = position[lpip[mask]]
-            run = bool(mask.all()) and bool(np.all(np.diff(target) == 1))
-            dest = out_t[target[0] : target[-1] + 1] if run else None
-            block = self._margin_t(first)[:, k[:, self.ks[first, 0]]]
-            for q in range(first + 1, first + d):
-                margin = self._margin_t(q)[:, k[:, self.ks[q, 0]]]
-                product = (block.shape[0], margin.shape[0], n)
-                if dest is not None and qc == 0 and q == first + d - 1:
+        for term in self._gather_plan:
+            dest = out_t[term.run] if term.run is not None else None
+            margins = term.margins_t
+            block = margins[0][:, k[:, term.columns[0]]]
+            for j in range(1, len(margins)):
+                margin = margins[j][:, k[:, term.columns[j]]]
+                if dest is not None and term.qc == 0 and j == len(margins) - 1:
                     # The last factor of an unconstrained tensor goes straight into its rows of out.
+                    product = (block.shape[0], margin.shape[0], n)
                     np.multiply(block[:, None, :], margin[None, :, :], out=dest.reshape(product))
                     block = None
                     break
                 block = (block[:, None, :] * margin[None, :, :]).reshape(-1, n)
             if block is None:
                 continue
-            if d > 1 and qc != 0:
-                block = ztb(block, v, qc, block.shape[0])
+            if len(margins) > 1 and term.qc != 0:
+                block = ztb(block, term.v, term.qc, block.shape[0])
             if dest is not None:
                 dest[...] = block
             else:
-                out_t[target] = block[mask]
+                out_t[term.target] = block[term.mask]
         return out_t.T
 
-    def _margin_t(self, q: int) -> np.ndarray:
-        """Marginal ``q`` transposed and contiguous, so a gather along its second axis reads whole rows."""
-        return np.ascontiguousarray(self.X[q].T)
+    @functools.cached_property
+    def _gather_plan(self) -> tuple["_GatherTerm", ...]:
+        """Per term, what :meth:`dense_rows` needs that does not depend on the rows: each marginal transposed
+        and contiguous (a gather along its second axis then reads whole rows), its index column, and where
+        its kept columns go (a slice when they are one run)."""
+        keep = np.ones(self.n_coef, dtype=bool)
+        if self.drop is not None:
+            keep[np.asarray(self.drop, dtype=np.intp)] = False
+        position = np.cumsum(keep) - 1  # full-layout coefficient -> column of the result
+        plan = []
+        for first, d, v, qc, lpip in zip(self.ts, self.dt, self.v, self.qc, self.lpip, strict=True):
+            mask = keep[lpip]
+            target = position[lpip[mask]]
+            one_run = target.size > 0 and bool(mask.all()) and bool(np.all(np.diff(target) == 1))
+            plan.append(
+                _GatherTerm(
+                    margins_t=tuple(np.ascontiguousarray(self.X[q].T) for q in range(first, first + d)),
+                    columns=tuple(int(self.ks[q, 0]) for q in range(first, first + d)),
+                    v=v,
+                    qc=int(qc),
+                    mask=mask,
+                    target=target,
+                    run=slice(int(target[0]), int(target[-1]) + 1) if one_run else None,
+                )
+            )
+        return tuple(plan)
 
     def cross_products(
         self, w: np.ndarray, wz: np.ndarray, block_bytes: int = BLOCK_BYTES
@@ -296,7 +328,12 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
     )
 
 
-def compact_design(model: ModelSpec, data: Mapping[str, np.ndarray], response: np.ndarray) -> CompactDesign:
+def compact_design(
+    model: ModelSpec,
+    data: Mapping[str, np.ndarray],
+    response: np.ndarray,
+    index: DiscreteIndex | None = None,
+) -> CompactDesign:
     """mgcv counterpart: the ``if (discretize)`` block of ``bam`` (bam.r), mgcv 1.9-4, over ``discrete.mf``.
 
     ``data`` and ``response`` are what :func:`~hgam.frontend.bam_fit.fit_engine_bam` receives (factors as
@@ -305,11 +342,14 @@ def compact_design(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
 
     ``select`` changes the penalties only, so it does not reach this design. A fit that hgam's rank pivot
     reduces (``pivot_design``) carries fewer coefficients than ``n_coef``; that is the caller's to refuse.
+    ``index``, when the caller already has :func:`~hgam.frontend.discrete.discrete_index` of the same model,
+    data and response, is used instead of computing it again.
 
     Raises:
         HgamNotImplementedError: a term this module does not port (module docstring).
     """
-    index = discrete_index(model, data, response)
+    if index is None:
+        index = discrete_index(model, data, response)
     frame = index.mf0
     builder = _Builder(index)
     with constraint_frame(frame):

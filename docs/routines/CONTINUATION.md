@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-03, review follow-up on PR #89 (Q1 decided: option (d)); the seventy-sixth slice tried 3c (not merged)
+Last updated: 2026-12-03, review follow-up on PR #89 (Q1 decided: option (d); step 1 split into 1a and 1b); the seventy-sixth slice tried 3c (not merged)
 after 0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
 before choosing work.
 ## State
@@ -604,19 +604,44 @@ X'WX at 10^5 and 10^6, under three accumulation schemes. Unique index pairs are 
 **Jonathan decided Q1 on PR #89 (2026-12-03): option (d)**, as proposed in the PR comment of 2026-12-02 (the
 reason: at 3 x 10^7 the gate that fails is memory, not time, and at 10^5 to 10^6 dense BLAS is the faster path).
 
-Next run, **3c redone, step 1: chunked dense X'WX from the compact design** (no new dependency):
-- `bam_fitd` keeps the compact design only. For X'WX and X'Wz it builds the dense rows of one block of data rows at
-  a time from the compact design (the gather `xbd` already does per row) and accumulates `X_b' W_b X_b` and
-  `X_b' W_b z_b`. Block size a module constant so one dense block is at most 256 MB (p = 132: about 250 000 rows).
-  `X beta` stays `xbd`. Hold the result to the current dense `_weighted_cross_products` at 1e-12 relative (only the
-  summation order changes).
-- Acceptance: every discrete fixture test and `tests/test_exit.py` pass with margins no larger than at rounding
-  level; ladder re-measured at 10^5 and 10^6 (and 10^7 if the machine allows), time against mgcv and peak memory; at
-  10^6 peak memory below the current 3.4 GB and time no worse than the dense path beyond run-to-run noise.
-- **Step 2 (next run after):** the per-design choice. Compute the share of unique final-marginal index pairs once
+Step 1 is split in two (Jonathan, PR #89, 2026-12-03). Chunking `bam_fitd`'s products alone does not lower peak
+memory: `fit_engine_bam` still builds the n x p design (`assemble_model_design`) for the rank pivot, the per-term edf
+and the copy kept on the fit. The archived 3c variants (branch `experiment/0.2-3c-compact-bam-fitd`) moved peak RSS
+at 10^5 from 482 to 492 MB.
+
+Next run, **3c redone, step 1a: chunked dense X'WX from the compact design** (no new dependency):
+- `bam_fitd` takes the compact design (wire it as the archive branch's `53cbea2` does: `bam_fitd(..., compact=)`,
+  `compact_design` in `fit_engine_bam`, pivoted-out columns as `drop`). For X'WX and X'Wz it builds the dense rows of
+  one block of data rows at a time from the compact design (the gather `xbd` already does per row) and accumulates
+  `X_b' W_b X_b` and `X_b' W_b z_b`. Block size a module constant so one dense block is at most 256 MB (p = 132: about
+  250 000 rows). `X beta` stays `xbd`. The docstring says this is hgam's substitution for `XWXd`, not mgcv's path.
+- Acceptance: the chunked products equal the current dense `_weighted_cross_products` at 1e-12 relative (only the
+  summation order changes); every discrete fixture test and `tests/test_exit.py` pass with margins no larger than at
+  rounding level; at 10^5 and 10^6 one fit's time is no worse than the dense path beyond run-to-run noise. Peak memory
+  is measured and recorded, not gated, in this step.
+
+Then **step 1b: no n x p design in the discrete fit** (the memory acceptance):
+- Rank pivot from cross products: `unidentified_directions` (`gam_rank_pivot.py`) takes `qr(X N)` for a penalty
+  null-space basis `N`; take the same rank from the eigenvalues of `N' X'X N` (X'X by the chunked path, unit weights).
+  The rank decision must not change: hold it on the rank-deficient fixtures (`tests/test_rank_deficient_sz.py`,
+  the ADR-256 warning tests) and say in the docstring where the tolerance moves (eigenvalues are squared singular
+  values). `pivot_out` then drops columns from the compact design as `drop`, not from `x`.
+- Per-term edf: `_per_term_edf` forms `X'WX` from `x` at the final weights; take it from the chunked path at those
+  weights (or `bam_fitd`'s final `xwx`, if its weights are the same; check before reusing).
+- The fit keeps the compact design, not `design["x"]`. Find every later reader of `design["x"]` on a discrete fit
+  (`grep -n 'design\["x"\]' src/`; for example `vcov(unconditional=True)` via `coefficient_covariance`, `k_check`,
+  `gam_check`, `predict`) and give it the compact design or chunked products, or refuse by name until slice 4.
+- Acceptance: every test passes with margins no larger than at rounding level; at 10^6 peak memory below the current
+  3.4 GB, time no worse than dense beyond noise; ladder re-measured at 10^5 and 10^6 (10^7 if the machine allows),
+  time against mgcv and peak memory, in finding 0003.
+- If 1a is small, 1a and 1b may share a run (~600 lines); otherwise one run each.
+
+- **Step 2 (after 1b):** the per-design choice. Compute the share of unique final-marginal index pairs once
   from `k`; use `xwxd` / `xwyd` below a threshold, chunked dense otherwise. Set the threshold by timing both paths
   at 10^6 and 10^7 with `benchmarks/large_frame.py` (tier 1), record the crossover in finding 0003, and state the
-  value in the code with the measurement it came from. If step 1 is small, steps 1 and 2 may share a run (~600 lines).
+  value in the code with the measurement it came from. Also time both paths on a frame with integer ages and policy
+  years (few unique pairs, as real experience data have): the synthetic frame's 1000 bins per covariate are the
+  compact path's worst case.
 - Fallback, not taken now: (b), a compiled kernel, stays an "Always ask" item; raise it only if the tier-3 ladder
   (slice 7) misses the time gate after slices 4 to 6.
 

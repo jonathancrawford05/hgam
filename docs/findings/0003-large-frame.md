@@ -87,3 +87,7 @@ separate passes over n-length arrays, where mgcv's C fuses them in one loop. At 
 rows the share is at most 0.033 and the compact products should win; at 10^5 and 10^6 they lose. Not merged: it
 would move the time gate the wrong way. Jonathan decided on PR #89 (option (d)): chunked dense X'WX by default,
 compact `xwxd` / `xwyd` where the share of unique pairs is small, the threshold set by measurement.
+
+The three variants, rebuilt on 2026-12-03 with the scripts and margin reports behind this table, are on the
+branch `experiment/0.2-3c-compact-bam-fitd` (one commit each: `53cbea2`, `62ebc10`, `6a8ed73`; README in
+`benchmarks/experiment_3c/`). Not for merging.

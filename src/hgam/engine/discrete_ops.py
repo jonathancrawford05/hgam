@@ -315,6 +315,9 @@ def _lead_columns(
     return out
 
 
+_DIRECT_SHARE = 0.25  # unique index pairs per data row above which _xwx_ij multiplies gathered rows
+
+
 @dataclass(frozen=True)
 class _PairIndex:
     """The sparsity of ``Wbar`` for one pair of index columns: the data rows' unique ``(a, b)`` index pairs,
@@ -413,6 +416,12 @@ def _xwx_ij(
         if key not in cache:
             cache[key] = _pair_index(Ki, Kj, mjm) if rfac else _pair_index(Kj, Ki, mim)
         pair = cache[key]
+    # hgam's choice, not mgcv's: when most index pairs are unique, Wbar has nearly n entries and its NumPy
+    # accumulation costs more than one BLAS product of the gathered final-marginal rows (n by p, a term's
+    # few columns, not the n by p design). The product is the same either way.
+    direct = not acc_w and pair.cols.size > _DIRECT_SHARE * n
+    if direct:
+        gi, gj = Xi[Ki], Xj[Kj]
     for r in range(rt):
         for c in range(ct):
             wr = w
@@ -426,6 +435,8 @@ def _xwx_ij(
                     blk = Xi.T @ (Wbar @ Xj)  # C = Wbar Xj, then Xi'C
                 else:
                     blk = (Wbar.T @ Xi).T @ Xj  # D = Wbar'Xi, then D'Xj
+            elif direct:
+                blk = (gi * wr[:, None]).T @ gj  # few repeated index pairs: Xi[Ki]' W Xj[Kj] by BLAS
             elif rfac:
                 blk = Xi.T @ _sparse_product(pair, wr, Xj, mim)
             else:

@@ -91,3 +91,28 @@ compact `xwxd` / `xwyd` where the share of unique pairs is small, the threshold 
 The three variants, rebuilt on 2026-12-03 with the scripts and margin reports behind this table, are on the
 branch `experiment/0.2-3c-compact-bam-fitd` (one commit each: `53cbea2`, `62ebc10`, `6a8ed73`; README in
 `benchmarks/experiment_3c/`). Not for merging.
+
+## Slice 3c step 1a: chunked dense X'WX from the compact design (2026-12-03)
+
+`bam_fitd(..., compact=)` forms `X beta` with `xbd` and X'WX / X'Wz with `CompactDesign.cross_products`: the dense
+rows of 4 MB blocks of data rows gathered from the compact design (transposed, into two buffers reused across
+blocks) and accumulated by `dsyrk` on `sqrt(w) X` (non-negative weights) or the general product. Against the dense
+`_weighted_cross_products` on the exit fit: X'WX 4.2e-16, X'Wz 9.2e-16 relative. The fit still builds the n x p
+design (step 1b removes it), so peak memory does not fall yet. Tier 1, one thread, median of three after a warm-up,
+the same machine and session for both paths (`benchmarks/large_frame.py`, the compact path switched off by
+patching `bam_fit._compact_or_none`):
+
+| n | dense (s) | chunked (s) | ratio | peak RSS dense / chunked (MB) | eta, max abs diff | se, max rel diff |
+|---|---|---|---|---|---|---|
+| 100 000 | 7.01 (6.94 to 7.21) | 8.10 (7.79 to 8.74) | 1.16 | 492 / 527 | 7.7e-7 | 1.2e-5 |
+| 1 000 000 | 80.96 (79.54 to 81.07) | 89.16 (88.93 to 90.30) | 1.10 | 3463 / 3478 | 7.6e-9 | 2.9e-8 |
+
+What the first version cost and what removed it (10^5, per X'WX, one thread): the first version (a fancy-index
+column scatter into a fresh row-major 256 MB block, the general product) took 0.41 s against 0.11 s dense, and the
+fit 16.9 s against 7.1 s. Slice assignment into a transposed block, buffers reused across blocks, the last Kronecker
+factor of an unconstrained tensor written in place, `dsyrk`, and 4 MB blocks brought one X'WX to 0.104 to 0.108 s
+(dense 0.109 to 0.119 s). The remaining fit-level gap at 10^5 (profile, 7.45 s against 6.71 s): `xbd`'s `tensor_xb`
+(0.48 s against 0.28 s for `x @ beta`), the per-block gather (1.9 s, which `dsyrk`'s halved flops pay back) and one
+more outer iteration on this frame (36 against 35; the smoothing parameters sit on a flat ridge and the paths differ at
+rounding level). The fit's `discrete_index` is now computed once and handed to `compact_design` (it was computed
+twice: 0.6 s of sorting at 10^5).

@@ -1,8 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-03, review follow-up on PR #89 (Q1 decided: option (d); step 1 split into 1a and 1b); the seventy-sixth slice tried 3c (not merged)
-after 0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
-before choosing work.
+Last updated: 2026-12-03, the seventy-seventh slice: 0.2 slice 3c step 1a, chunked dense X'WX from the compact design
+(PR from `dev/2026-12-03-chunked-xwx`, with Q1 for Jonathan on time). Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -609,18 +608,17 @@ memory: `fit_engine_bam` still builds the n x p design (`assemble_model_design`)
 and the copy kept on the fit. The archived 3c variants (branch `experiment/0.2-3c-compact-bam-fitd`) moved peak RSS
 at 10^5 from 482 to 492 MB.
 
-Next run, **3c redone, step 1a: chunked dense X'WX from the compact design** (no new dependency):
-- `bam_fitd` takes the compact design (wire it as the archive branch's `53cbea2` does: `bam_fitd(..., compact=)`,
-  `compact_design` in `fit_engine_bam`, pivoted-out columns as `drop`). For X'WX and X'Wz it builds the dense rows of
-  one block of data rows at a time from the compact design (the gather `xbd` already does per row) and accumulates
-  `X_b' W_b X_b` and `X_b' W_b z_b`. Block size a module constant so one dense block is at most 256 MB (p = 132: about
-  250 000 rows). `X beta` stays `xbd`. The docstring says this is hgam's substitution for `XWXd`, not mgcv's path.
-- Acceptance: the chunked products equal the current dense `_weighted_cross_products` at 1e-12 relative (only the
-  summation order changes); every discrete fixture test and `tests/test_exit.py` pass with margins no larger than at
-  rounding level; at 10^5 and 10^6 one fit's time is no worse than the dense path beyond run-to-run noise. Peak memory
-  is measured and recorded, not gated, in this step.
+**Step 1a is done (2026-12-03, PR from `dev/2026-12-03-chunked-xwx`).** `bam_fitd(..., compact=)` forms `X beta` by
+`xbd` and X'WX / X'Wz by `CompactDesign.cross_products` (`discrete_design.py`): `dense_rows` gathers 4 MB blocks of
+rows from the compact design (transposed, one contiguous row per coefficient, into buffers reused across blocks;
+per-term plan cached in `_gather_plan`), `dsyrk` on `sqrt(w) X` for non-negative weights. `fit_engine_bam` computes
+`discrete_index` once and hands it to `compact_design` (`_compact_or_none`, `None` for terms it refuses, which keep the
+dense path); pivoted columns go in as `drop`. Products vs dense 4.2e-16; every test passes (1099). Time: 1.16x dense
+at 10^5, 1.10x at 10^6 (finding 0003, "Slice 3c step 1a"); what remains is `xbd`'s `tensor_xb` (about 0.2 s more
+than `x @ beta` at 10^5) and the gather. Q1 on that PR asks Jonathan whether to merge with this gap (recommended:
+yes, step 1b drops the dense design build and is where memory is gated) or hold 1a until 1b recovers it.
 
-Then **step 1b: no n x p design in the discrete fit** (the memory acceptance):
+Next run, if the PR is merged: **step 1b: no n x p design in the discrete fit** (the memory acceptance):
 - Rank pivot from cross products: `unidentified_directions` (`gam_rank_pivot.py`) takes `qr(X N)` for a penalty
   null-space basis `N`; take the same rank from the eigenvalues of `N' X'X N` (X'X by the chunked path, unit weights).
   The rank decision must not change: hold it on the rank-deficient fixtures (`tests/test_rank_deficient_sz.py`,
@@ -634,7 +632,8 @@ Then **step 1b: no n x p design in the discrete fit** (the memory acceptance):
 - Acceptance: every test passes with margins no larger than at rounding level; at 10^6 peak memory below the current
   3.4 GB, time no worse than dense beyond noise; ladder re-measured at 10^5 and 10^6 (10^7 if the machine allows),
   time against mgcv and peak memory, in finding 0003.
-- If 1a is small, 1a and 1b may share a run (~600 lines); otherwise one run each.
+- In 1b, tests that need the dense reference patch `bam_fit._compact_or_none` to `None` (as
+  `tests/test_discrete_cross_products.py` and `tests/test_discrete_xwxd.py` do); check that still gives a dense fit.
 
 - **Step 2 (after 1b):** the per-design choice. Compute the share of unique final-marginal index pairs once
   from `k`; use `xwxd` / `xwyd` below a threshold, chunked dense otherwise. Set the threshold by timing both paths
@@ -701,6 +700,13 @@ mgcv's default fit and a tight-tolerance fit against mgcv's tight refit; this su
 that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done in the forty-third slice.
 
 ## Open questions
+
+Q1 on the step 1a PR (2026-12-03): the chunked path is 1.10x to 1.16x the dense fit time at 10^6 and 10^5, against
+1a's acceptance "no worse than dense beyond noise". Options: (a) merge, and judge time at 1b, which removes the dense
+design build, and at step 2 (compact products where pairs are few); (b) hold 1a and fold it into 1b's PR; (c) keep
+the dense products whenever the n x p design fits in memory and use the chunked path only above a size threshold.
+Recommendation: (a). Time is a milestone gate measured on the ladder, not a PR gate, and (c) keeps the n x p design
+that 1b exists to remove.
 
 Decided on PR #89 (2026-12-03): Q1 option (d), chunked dense X'WX by default and compact `xwxd` / `xwyd` where the
 share of unique index pairs is small, threshold set by measurement; (b), a compiled kernel, stays an "Always ask"

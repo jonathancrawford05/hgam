@@ -145,7 +145,8 @@ already held to mgcv.
    `tests/test_discrete_design.py`. 3b done 2026-12-02: `xwxd` / `xwyd` in `hgam.engine.discrete_ops`, held to
    section 53, `tests/test_discrete_xwxd.py`; `bam_fitd` not yet switched. 3c tried 2026-12-02: slower than
    dense X'WX at 10^5 and 10^6, not merged; finding 0003. Redo decided on PR #89: chunked dense X'WX by
-   default, compact where unique index pairs are few.) Port both; `bam_fitd` uses them instead of `_weighted_cross_products`, and the discrete
+   default, compact where unique index pairs are few. Step 1a done 2026-12-03: `bam_fitd` on
+   `CompactDesign.cross_products`, `tests/test_discrete_cross_products.py`; 1.10x to 1.16x the dense time.) Port both; `bam_fitd` uses them instead of `_weighted_cross_products`, and the discrete
    fit stops materialising the n x p design. Every discrete fixture test and the exit test pass with margins no
    larger than before. Measure the ladder at tier 1 to 10^6.
 4. **`diagXVXd` and chunked predict.** Standard errors of eta without the dense design, and `predict` on large new

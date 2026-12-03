@@ -1,7 +1,7 @@
 # Continuation
 
 Last updated: 2026-12-03, review follow-up on PR #89 (Q1 decided: option (d)); the seventy-sixth slice tried 3c (not merged)
-0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
+after 0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
 before choosing work.
 ## State
 

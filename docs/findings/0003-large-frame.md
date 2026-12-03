@@ -91,3 +91,32 @@ compact `xwxd` / `xwyd` where the share of unique pairs is small, the threshold 
 The three variants, rebuilt on 2026-12-03 with the scripts and margin reports behind this table, are on the
 branch `experiment/0.2-3c-compact-bam-fitd` (one commit each: `53cbea2`, `62ebc10`, `6a8ed73`; README in
 `benchmarks/experiment_3c/`). Not for merging.
+
+## Slice 3c, step 1a: chunked dense X'WX from the compact design (2026-12-03)
+
+`bam_fitd(..., compact=)` forms X'WX and X'Wz by `CompactDesign.cross_products`: the dense rows of one block of
+data rows are gathered from the compact design (transposed, so each gather is `np.take` along a small marginal's
+rows, and an unconstrained tensor's last Kronecker factor is written in place) and accumulated with BLAS. The
+block is 4 MB (`CHUNK_BYTES`, about 4 000 rows at p = 132), so the gather and the product stay in cache. Single
+X'WX + X'Wz, tier 1, one thread:
+
+| n | dense `_weighted_cross_products` (s) | chunked, 2 048 rows (s) | 4 096 rows (s) | 8 192 rows (s) | 65 536 or 250 000 rows (s) |
+|---|---|---|---|---|---|
+| 100 000 | 0.121 | 0.122 | 0.120 | 0.130 | 0.19 |
+| 1 000 000 | 1.28 | 1.36 | 1.25 | 1.27 | — |
+
+`X beta` stays the dense `x @ beta` in this step: `xbd` on the same design took 0.32 s per call against 0.13 s at
+10^6 (17 ms against 6 ms at 10^5), one call per P-IRLS iteration, which made a whole fit 10% slower at 10^6
+(88.8 s against 80.9 s) when it was used. A vectorised `tensor_xb` (einsum over row blocks) was no faster. Step 1b
+removes `x`, so `X beta` must come from the compact design there; that cost is 1b's to solve or record.
+
+One fit, `benchmarks/large_frame.py`, tier 1, one thread, median of the timed fits (main = the dense path):
+
+| n | main (s) | this step (s) | main peak RSS (MB) | this step peak RSS (MB) |
+|---|---|---|---|---|
+| 100 000 | 6.83 to 7.75 (6 runs) | 7.48, 8.17 (2 runs) | 482 | 492 to 503 |
+| 1 000 000 | 80.9, 93.3 | 92.1 | 3418, 3421 | 3470 |
+
+Run-to-run spread on this machine is about 10%; the two paths are inside it. Peak memory is unchanged in
+substance (the n x p design is still built, step 1b). eta against the dense path at 10^6: 2.6e-9 absolute, se
+1.4e-8 relative, edf 2.9e-7 absolute.

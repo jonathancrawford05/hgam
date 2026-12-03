@@ -68,3 +68,26 @@ This is `cProfile` of one fit at 2 x 10^5 rows, which took 15.0 s under the prof
 This matches Jonathan's profile in the plan (54% and 23%). Slices 2 to 4 (`Xbd`, `XWXd`/`XWyd`, `diagXVXd`) remove
 the n x p design and the X'WX over n rows. Slice 5 (compression) is due only if the sort is still above 20% after
 slice 4. The factor encoding is not in the plan; it is about 4%, so it waits under the stop rules.
+
+## Slice 3c attempt: `bam_fitd` on the compact design (2026-12-02, not merged)
+
+`bam_fitd` was switched to `xwxd` / `xwyd` / `xbd` on `compact_design` (dense path kept for terms `compact_design`
+refuses; rank-pivoted columns as `drop`). Every test passed: 1094, with every fixture margin inside its gate. 14 of
+415 margins rose at rounding level (largest: exit eta 7.5e-8 to 9.2e-8 abs, gate 1e-3), 34 fell. eta against the
+dense path: 2.2e-9 relative at 4000 rows, 5.2e-8 absolute at 10^6. But one fit took longer, tier 1, one thread:
+
+| n | dense (s) | compact, SciPy COO per sub-block (s) | compact, cached pair structure (s) | cached + BLAS on gathered rows (s) |
+|---|---|---|---|---|
+| 100 000 | 8.4 to 9.8 | 25.5 | 15.2 | 21.9 |
+| 1 000 000 | 90.9 | — | 258.5 | — |
+
+The reason: the two 1000-row final marginals (AttdAge, PolYear) give 0.95 n unique index pairs at 10^5 and 0.63 n
+at 10^6, so `Wbar` is barely smaller than the data, and NumPy forms each of the roughly 80 term pairs' sub-blocks as
+separate passes over n-length arrays, where mgcv's C fuses them in one loop. At most 10^6 pairs exist, so at 3 x 10^7
+rows the share is at most 0.033 and the compact products should win; at 10^5 and 10^6 they lose. Not merged: it
+would move the time gate the wrong way. Jonathan decided on PR #89 (option (d)): chunked dense X'WX by default,
+compact `xwxd` / `xwyd` where the share of unique pairs is small, the threshold set by measurement.
+
+The three variants, rebuilt on 2026-12-03 with the scripts and margin reports behind this table, are on the
+branch `experiment/0.2-3c-compact-bam-fitd` (one commit each: `53cbea2`, `62ebc10`, `6a8ed73`; README in
+`benchmarks/experiment_3c/`). Not for merging.

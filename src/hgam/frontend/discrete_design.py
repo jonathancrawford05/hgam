@@ -21,7 +21,7 @@ reaches it.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -57,6 +57,7 @@ class CompactDesign:
     lpip: tuple[np.ndarray, ...]
     labels: tuple[str, ...]
     drop: np.ndarray | None = None
+    _pairs: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @property
     def n_coef(self) -> int:
@@ -80,7 +81,9 @@ class CompactDesign:
 
     def xwx(self, w: np.ndarray) -> np.ndarray:
         """``X'WX`` (:func:`~hgam.engine.discrete_ops.xwxd`) on this design, without the ``drop`` columns."""
-        return xwxd(self.X, w, self.k, self.ks, self.ts, self.dt, self.v, self.qc, drop=self.drop)
+        return xwxd(
+            self.X, w, self.k, self.ks, self.ts, self.dt, self.v, self.qc, drop=self.drop, cache=self._pairs
+        )
 
     def xwy(self, w: np.ndarray, y: np.ndarray) -> np.ndarray:
         """``X'Wy`` (:func:`~hgam.engine.discrete_ops.xwyd`) on this design, without the ``drop`` rows."""

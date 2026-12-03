@@ -85,4 +85,5 @@ The reason: the two 1000-row final marginals (AttdAge, PolYear) give 0.95 n uniq
 at 10^6, so `Wbar` is barely smaller than the data, and NumPy forms each of the roughly 80 term pairs' sub-blocks as
 separate passes over n-length arrays, where mgcv's C fuses them in one loop. At most 10^6 pairs exist, so at 3 x 10^7
 rows the share is at most 0.033 and the compact products should win; at 10^5 and 10^6 they lose. Not merged: it
-would move the time gate the wrong way. Question for Jonathan in `docs/routines/CONTINUATION.md`.
+would move the time gate the wrong way. Jonathan decided on PR #89 (option (d)): chunked dense X'WX by default,
+compact `xwxd` / `xwyd` where the share of unique pairs is small, the threshold set by measurement.

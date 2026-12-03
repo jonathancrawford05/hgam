@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-02, by the development run's seventy-sixth slice (3c attempted, not merged; Q1 open) after
+Last updated: 2026-12-03, review follow-up on PR #89 (Q1 decided: option (d)); the seventy-sixth slice tried 3c (not merged)
 0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
 before choosing work.
 ## State
@@ -600,12 +600,25 @@ mgcv's time, peak memory 3.4 GB at 10^6 against mgcv's 0.9 GB. At 2e5 rows 55% o
 
 **3c was tried on 2026-12-02 and not merged** (finding 0003, "Slice 3c attempt"): `bam_fitd` on `xwxd` / `xwyd` /
 `xbd` was correct (every test, eta 5e-8 from the dense path at 10^6) but 1.6 to 2.8 times slower than the dense
-X'WX at 10^5 and 10^6, under three accumulation schemes. Unique index pairs are 0.95 n and 0.63 n there, so NumPy
-gains nothing from compression below about 10^7 rows. Waiting for Jonathan's answer (Open questions, Q1) before
-doing slice 3 again. Until then, work that does not depend on it:
-- **Slice 4, first half (`diagXVXd`)**, if Jonathan has not answered: port `diagXVXd` (misc.r over discrete.c's
-  `diagXVXt`), section 54 in `oracle/make_fixtures.R` on 52a's inputs with b14's `Vp`, held at 1e-8, and to hgam's
-  dense `rowSums((X Vp) * X)` on the exit fit. It does not change the fit, so it does not depend on Q1.
+X'WX at 10^5 and 10^6, under three accumulation schemes. Unique index pairs are 0.95 n and 0.63 n there.
+**Jonathan decided Q1 on PR #89 (2026-12-03): option (d)**, as proposed in the PR comment of 2026-12-02 (the
+reason: at 3 x 10^7 the gate that fails is memory, not time, and at 10^5 to 10^6 dense BLAS is the faster path).
+
+Next run, **3c redone, step 1: chunked dense X'WX from the compact design** (no new dependency):
+- `bam_fitd` keeps the compact design only. For X'WX and X'Wz it builds the dense rows of one block of data rows at
+  a time from the compact design (the gather `xbd` already does per row) and accumulates `X_b' W_b X_b` and
+  `X_b' W_b z_b`. Block size a module constant so one dense block is at most 256 MB (p = 132: about 250 000 rows).
+  `X beta` stays `xbd`. Hold the result to the current dense `_weighted_cross_products` at 1e-12 relative (only the
+  summation order changes).
+- Acceptance: every discrete fixture test and `tests/test_exit.py` pass with margins no larger than at rounding
+  level; ladder re-measured at 10^5 and 10^6 (and 10^7 if the machine allows), time against mgcv and peak memory; at
+  10^6 peak memory below the current 3.4 GB and time no worse than the dense path beyond run-to-run noise.
+- **Step 2 (next run after):** the per-design choice. Compute the share of unique final-marginal index pairs once
+  from `k`; use `xwxd` / `xwyd` below a threshold, chunked dense otherwise. Set the threshold by timing both paths
+  at 10^6 and 10^7 with `benchmarks/large_frame.py` (tier 1), record the crossover in finding 0003, and state the
+  value in the code with the measurement it came from. If step 1 is small, steps 1 and 2 may share a run (~600 lines).
+- Fallback, not taken now: (b), a compiled kernel, stays an "Always ask" item; raise it only if the tier-3 ladder
+  (slice 7) misses the time gate after slices 4 to 6.
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
@@ -664,15 +677,9 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-**Q1 (2026-12-02, slice 3c): the compact cross products are slower than dense X'WX at 10^5 and 10^6.** Options:
-- (a) Switch per design: compact `xwxd` / `xwyd` only when unique index pairs are a small share of n (for example
-  below 0.1 n for every pair of final-marginal index columns, checked once from `k`), dense otherwise. No new
-  dependency; memory falls only where compact is chosen.
-- (b) A compiled kernel for `XWXijs`'s accumulation (numba or a C extension). It would match mgcv's speed at every n
-  but needs a new optional extra or a build step (an "Always ask" item).
-- (c) Measure first: time `xwxd` alone against `_weighted_cross_products` at 10^7 and 3 x 10^7 rows (the machine
-  needs the dense design to fit in memory for the comparison, about 10 GB at 10^7), then choose.
-Recommendation: (c) then (a). The large-data target (about 3 x 10^7 rows, PR #31) is where compression saturates.
+Decided on PR #89 (2026-12-03): Q1 option (d), chunked dense X'WX by default and compact `xwxd` / `xwyd` where the
+share of unique index pairs is small, threshold set by measurement; (b), a compiled kernel, stays an "Always ask"
+fallback. The plan is in "Next slice" above.
 
 Decided on PR #82 (2026-12-01): Q1 option (b). The first release is a GitHub tag `v0.1.0` with release notes and the
 built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" above; Jonathan's part is

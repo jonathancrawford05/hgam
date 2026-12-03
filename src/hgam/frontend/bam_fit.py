@@ -22,6 +22,7 @@ iteration (``bgam.fitd``'s ``scale <= 0`` branch, additive and not); the fit car
 anything needing the exact-REML Hessian (``vcov(unconditional=True)``); ``summary()`` reports no REML score.
 """
 
+import dataclasses
 from collections.abc import Mapping
 
 import numpy as np
@@ -41,6 +42,7 @@ from hgam.engine.gam_term_spec import ModelSpec
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.bam_fitd import bam_fitd
 from hgam.frontend.discrete import discrete_model_frame, discretise_frame
+from hgam.frontend.discrete_design import CompactDesign, compact_design
 
 __all__ = ["fit_engine_bam"]
 
@@ -86,6 +88,7 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     # gam.setup builds every smooth on discrete.mf's padded frame, so smoothCon's sum-to-zero
     # constraints are colMeans over its rows (discrete_model_frame), not over the data rows.
     mf0 = discrete_model_frame(model, data, y)
+    compact = _compact_or_none(model, data, y)
     data = discretise_frame(model, data)
     with constraint_frame(mf0):
         full_design = assemble_model_design(model, data)
@@ -100,8 +103,22 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     )
     offset = None if model.offset_column is None else np.asarray(data[model.offset_column], dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
-    res = bam_fitd(design["x"], design["penalty_blocks"], y, family, offset=offset, prior_weights=weights)
-    eta = (np.zeros_like(y) if offset is None else offset) + design["x"] @ res.coef
+    kept = design.get("kept_columns")
+    if compact is not None and kept is not None:
+        # The columns the rank pivot removed carry no coefficient: Xbd inserts zeros there and the cross
+        # products leave them out, as with bam's own G$drop.
+        dropped = np.setdiff1d(np.arange(int(design["full_width"])), np.asarray(kept, dtype=np.intp))
+        compact = dataclasses.replace(compact, drop=dropped)
+    res = bam_fitd(
+        design["x"],
+        design["penalty_blocks"],
+        y,
+        family,
+        offset=offset,
+        prior_weights=weights,
+        compact=compact,
+    )
+    eta = res.eta
     mu = family.link.linkinv(eta)
     lam = np.exp(res.log_sp)
     penalty = np.zeros_like(design["penalty_blocks"][0])
@@ -138,3 +155,13 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         fit_method="fREML-discrete",
         scale_override=None if family.dispersion_fixed else res.scale,
     )
+
+
+def _compact_or_none(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray) -> CompactDesign | None:
+    """bam's compact design (:func:`~hgam.frontend.discrete_design.compact_design`) for ``bgam.fitd``'s
+    products, or ``None`` for a model with a term it does not port yet. Those models keep the dense design's
+    ``X beta`` and cross products, which give the same results (``tests/test_discrete_cross_products.py``)."""
+    try:
+        return compact_design(model, data, y)
+    except HgamNotImplementedError:
+        return None

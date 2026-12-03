@@ -15,6 +15,7 @@ from test_discrete_ops import HGAM_FORMULA, _drop, _inputs
 
 import hgam
 import hgam.frontend.api as api
+import hgam.frontend.bam_fit as bam_fit
 import hgam.frontend.bam_fitd as bam_fitd
 from hgam.engine.discrete_ops import xbd, xwxd, xwyd, zb, ztb
 from hgam.errors import HgamNotImplementedError, HgamValidationError
@@ -87,7 +88,8 @@ def test_xwxd_reaches_every_branch(load_fixture):
 @pytest.fixture(scope="module")
 def exit_fit_steps():
     """The exit fit through ``hgam.bam``, with the model and data it received and the dense design, weights
-    and ``w z`` of its last ``X'WX`` / ``X'Wz`` (``_weighted_cross_products``)."""
+    and ``w z`` of its last ``X'WX`` / ``X'Wz`` (``_weighted_cross_products``, the dense path: the compact
+    design is switched off so the fit forms its products from the n-row model matrix)."""
     ref, rows = _load("xbd_exit_formula"), _load("bam_discrete_exit_formula")
     data: dict[str, object] = {}
     for name in rows["data"][0]:
@@ -112,6 +114,7 @@ def exit_fit_steps():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(api, "fit_engine_bam", capture_fit)
         mp.setattr(bam_fitd, "_weighted_cross_products", capture_cross)
+        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
         hgam.bam(
             HGAM_FORMULA,
             data=data,

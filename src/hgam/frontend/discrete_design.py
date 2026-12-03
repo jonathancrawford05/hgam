@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from hgam.engine.discrete_ops import xbd
+from hgam.engine.discrete_ops import xbd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_term_build import (
@@ -38,13 +38,18 @@ from hgam.engine.gam_term_spec import ModelSpec, TermSpec
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.discrete import DiscreteIndex, discrete_index
 
-__all__ = ["CompactDesign", "compact_design"]
+__all__ = ["BLOCK_BYTES", "CompactDesign", "compact_design"]
+
+BLOCK_BYTES = 256 * 2**20
+"""The largest dense block of design rows :meth:`CompactDesign.cross_products` forms at once (256 MB: about
+250 000 rows at the exit model's 132 coefficients)."""
 
 
 @dataclass(frozen=True)
 class CompactDesign:
     """mgcv's ``G$Xd``, ``G$kd``, ``G$ks``, ``G$ts``, ``G$dt``, ``G$v``, ``G$qc`` and ``attr(G$Xd, "lpip")``,
-    0-based, with each block's label (``names(G$ts)``). ``drop`` is always ``None`` here (refused)."""
+    0-based, with each block's label (``names(G$ts)``). ``compact_design`` never sets ``drop``; the fit sets
+    it to the columns hgam's rank pivot removes (0-based, in the full layout), as bam's ``G$drop``."""
 
     X: tuple[np.ndarray, ...]
     k: np.ndarray
@@ -76,6 +81,61 @@ class CompactDesign:
             lt=lt,
             lpip=self.lpip,
         )
+
+    @property
+    def width(self) -> int:
+        """The number of coefficients the fit carries: ``n_coef`` less the ``drop`` columns."""
+        return self.n_coef - (0 if self.drop is None else len(self.drop))
+
+    def dense_rows(self, rows: slice) -> np.ndarray:
+        """The model matrix at data rows ``rows``, without the ``drop`` columns, in coefficient order.
+
+        Not an mgcv function: each term's rows are gathered from its marginals at their index (a single
+        marginal's indexed rows, or the row-wise Kronecker product of a tensor's, first marginal slowest, as
+        ``tensorXj`` forms them) and mapped through the term's constraint, ``X Z = (Z' X')'`` by
+        :func:`~hgam.engine.discrete_ops.ztb`; columns go to ``lpip``'s positions.
+        """
+        k = self.k[rows]
+        out = np.empty((k.shape[0], self.width), dtype=np.float64)
+        keep = np.ones(self.n_coef, dtype=bool)
+        if self.drop is not None:
+            keep[np.asarray(self.drop, dtype=np.intp)] = False
+        position = np.cumsum(keep) - 1  # full-layout coefficient -> column of out
+        for first, d, v, qc, lpip in zip(self.ts, self.dt, self.v, self.qc, self.lpip, strict=True):
+            block = self.X[first][k[:, self.ks[first, 0]]]
+            for q in range(first + 1, first + d):
+                margin = self.X[q][k[:, self.ks[q, 0]]]
+                block = (block[:, :, None] * margin[:, None, :]).reshape(k.shape[0], -1)
+            if d > 1 and qc != 0:
+                block = ztb(block.T, v, qc, block.shape[1]).T
+            mask = keep[lpip]
+            out[:, position[lpip[mask]]] = block[:, mask]
+        return out
+
+    def cross_products(
+        self, w: np.ndarray, wz: np.ndarray, block_bytes: int = BLOCK_BYTES
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``X'WX`` and ``X'(w z)`` over blocks of data rows, each block's dense rows from :meth:`dense_rows`.
+
+        Not mgcv's path: ``bgam.fitd`` calls ``XWXd`` / ``XWyd``
+        (:func:`~hgam.engine.discrete_ops.xwxd`), which accumulate over unique index pairs. Where most pairs
+        are unique, as on the large-frame benchmark, NumPy cannot fuse those passes as mgcv's C does, and the
+        dense BLAS product of gathered rows is faster (``docs/findings/0003-large-frame.md``, "Slice 3c
+        attempt"; Jonathan's option (d) on PR #89). Only the summation order differs from the full dense
+        product, and peak memory is one block of at most ``block_bytes``, not the n-row model matrix.
+        """
+        w = np.asarray(w, dtype=np.float64)
+        wz = np.asarray(wz, dtype=np.float64)
+        n, p = self.k.shape[0], self.width
+        step = max(1, block_bytes // (8 * max(p, 1)))
+        xx = np.zeros((p, p), dtype=np.float64)
+        xy = np.zeros(p, dtype=np.float64)
+        for start in range(0, n, step):
+            rows = slice(start, start + step)
+            xb = self.dense_rows(rows)
+            xx += (xb * w[rows, None]).T @ xb
+            xy += xb.T @ wz[rows]
+        return xx, xy
 
 
 class _Builder:

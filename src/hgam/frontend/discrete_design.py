@@ -43,8 +43,8 @@ __all__ = ["BLOCK_BYTES", "CompactDesign", "compact_design"]
 
 BLOCK_BYTES = 8 * 2**20
 """The largest dense block of design rows :meth:`CompactDesign.cross_products` forms at once (8 MB: about
-7 900 rows at the exit model's 132 coefficients). Below the plan's 256 MB ceiling because it is faster: the two
-block buffers are reused for every block, and at 10^5 rows, one thread, 4 and 8 MB blocks took 0.11 s per
+7 900 rows at the exit model's 132 coefficients). Below the plan's 256 MB ceiling because it is faster: the
+two block buffers are reused for every block, and at 10^5 rows, one thread, 4 and 8 MB blocks took 0.11 s per
 X'WX against 0.16 s at 16 MB and 0.23 s at 256 MB (larger blocks fall out of cache between the gather and
 the product)."""
 

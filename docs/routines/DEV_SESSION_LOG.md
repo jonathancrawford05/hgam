@@ -4,7 +4,7 @@
 
 No open PR. `bam_fitd(..., compact=)`: `X beta` by `xbd`, X'WX / X'Wz by `CompactDesign.cross_products` (dense rows of 4 MB row blocks gathered from the compact design, `dsyrk` on `sqrt(w) X`); `fit_engine_bam` builds the compact design from the fit's one `discrete_index`, pivoted columns as `drop`, dense path kept for terms it refuses.
 Tests: 1093 → 1099 (+6 in `tests/test_discrete_cross_products.py`). `make lint` clean. No fixture change. vs dense products: X'WX 4.2e-16, X'Wz 9.2e-16 rel; exit fit vs dense path eta 1.1e-8; vs mgcv (tier 1) exit eta 7.4e-8 (was 7.5e-8), Ve 5.7e-5 (was 8.5e-5); 16 of 415 margins rose (largest quasibinomial Ve 1.4e-9, gate 1e-2), 32 fell.
-Time not met: 1.16x dense at 10^5 (8.10 vs 7.01 s), 1.10x at 10^6 (89.2 vs 81.0 s), after three rounds (first version 2.4x); finding 0003. Peak memory unchanged (step 1b). Q1 for Jonathan on the PR. Next: 3c step 1b.
+Time not met: 1.16x dense at 10^5 (8.10 vs 7.01 s), 1.10x at 10^6 (89.2 vs 81.0 s), after three rounds (first version 2.4x); finding 0003. Peak memory unchanged (step 1b). Overlap: PR #90 (another session, same slice) opened at 03:46 UTC during this run's benchmarks, so no PR was opened; work kept on `dev/2026-12-03-chunked-xwx` (it adds `dsyrk` and one shared `discrete_index`, which #90 lacks). Next: as #90 decides.
 
 ## 2026-12-02 (seventy-sixth slice): 0.2 slice 3c attempted, not merged
 

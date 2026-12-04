@@ -2,9 +2,9 @@
 
 ## 2026-12-04 (eighty-first slice): 0.2 slice 3c, step 3a, the distinct-row reduction in the fit
 
-Merged PR #93 under `auto_merge` (six conditions in a comment on #93; the proxy refused deleting its branch). `compact_design` sets `rows = distinct_rows(k, ks)`; `cross_products` and `xb` run on the distinct rows (hgam's step; Jonathan's option (c)).
-Tests: 1114 → 1120 (+6 in `tests/test_discrete_rows.py`; one existing test sets `rows=None` where it cuts `k` to 300 rows). `make lint` clean. No fixture change. Products vs dense 9e-16; fit vs `rows` unset eta 6.3e-7, edf 4.1e-5 (flat sp; held at 1e-5 / 1e-3).
-Tier 1 one fit: integer frame 10^5 5.5 s vs 7.7 s (eta 4.3e-10); synthetic 10^6 96 to 101 s both, RSS 805 vs 720 MB. Integer frame fails at 2e4 and 10^6 on main too (non-finite deviance; DEFERRED, carried). Next: 3b (kernel), or that failure first with R.
+Merged PR #93 under `auto_merge` (six conditions in a comment on #93; the proxy refused deleting its branch). `compact_design` sets `rows = distinct_rows(k, ks)` (data order) when at most 0.9 of rows are distinct; `cross_products` and `xb` run on the distinct rows (hgam's step; Jonathan's option (c)).
+Tests: 1114 → 1122 (+8 in `tests/test_discrete_rows.py`; one existing test sets `rows=None` where it cuts `k` to 300 rows). `make lint` clean. No fixture change. Products vs dense 9e-16; exit fit x 3 vs `rows` unset eta 9.2e-8, edf 6.2e-9.
+Tier 1 one fit: integer 10^5 5.2 to 5.8 s vs 7.0 to 7.5 s (eta 2.4e-10); synthetic 10^6 bit for bit main's. CI's first run failed (reduction on every design tipped two near-limit fits on 3.14); fixed by the share rule. Integer frame fails at 2e4 and 10^6 on main too (DEFERRED, carried). Next: 3b, or that failure first with R.
 
 ## 2026-12-04 (on PR #93, review follow-up): Q1 decided, review nits done
 

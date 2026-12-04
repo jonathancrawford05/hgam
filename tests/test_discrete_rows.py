@@ -13,11 +13,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from test_discrete_ops import HGAM_FORMULA
 
+import hgam
 import hgam.frontend.discrete_design as discrete_design
 from hgam.errors import HgamValidationError
 from hgam.frontend.api import Factor
-from hgam.frontend.discrete_design import DistinctRows, distinct_rows
+from hgam.frontend.discrete_design import DISTINCT_SHARE, DistinctRows, distinct_rows
 
 GATE = 1e-12
 N = 20_000
@@ -38,7 +40,25 @@ def _rel(x, y) -> float:
 
 @pytest.fixture(scope="module")
 def integer_design():
-    return xwx_paths.design(N, integer=True)
+    """The design with the reduction set explicitly: at n = 2e4, 0.904 of rows are distinct, above
+    ``DISTINCT_SHARE``, so ``compact_design`` itself leaves ``rows`` unset (``test_the_share_rule``)."""
+    cd = xwx_paths.design(N, integer=True)
+    return dataclasses.replace(cd, rows=distinct_rows(cd.k, cd.ks))
+
+
+def test_the_share_rule(integer_design):
+    """``compact_design`` reduces only when at most ``DISTINCT_SHARE`` of rows are distinct."""
+    assert integer_design.rows.size > DISTINCT_SHARE * N
+    assert xwx_paths.design(N, integer=True).rows is None
+    small = xwx_paths.design(4000, integer=False)
+    assert small.rows is None, "the synthetic frame: every row distinct, nothing to gain"
+
+
+def test_distinct_rows_keep_data_order():
+    k = np.array([[2, 0], [1, 1], [2, 0], [0, 1], [1, 1]])
+    rows = distinct_rows(k, np.array([[0, 1], [1, 2]]))
+    assert rows.first.tolist() == [0, 1, 3]
+    assert rows.inverse.tolist() == [0, 1, 0, 2, 1]
 
 
 def test_distinct_rows_rebuild_the_index(integer_design):
@@ -52,7 +72,8 @@ def test_distinct_rows_rebuild_the_index(integer_design):
     # The packed-key route and the column-by-column route find the same rows.
     by_rows = np.unique(cd.k[:, cols], axis=0, return_inverse=True)[1].reshape(-1)
     assert np.array_equal(np.unique(rows.inverse), np.arange(rows.size))
-    assert np.array_equal(by_rows, rows.inverse)
+    # The same partition of the data rows as np.unique(axis=0) (labels differ: data order, not sorted).
+    assert np.array_equal(by_rows[rows.first][rows.inverse], by_rows)
 
 
 def test_distinct_rows_without_a_packed_key():
@@ -103,36 +124,46 @@ def test_stale_rows_are_refused(integer_design):
         dataclasses.replace(integer_design, k=integer_design.k[:100])
 
 
-def test_the_fit_on_distinct_rows_is_the_fit_on_every_row(margin):
-    """The whole fit with the reduction against the fit with ``rows`` left unset (every data row), on the
-    4000-row large frame repeated three times, so every distinct row stands for three data rows."""
-    one = xwx_paths.large_frame.frame(4000)
-    data = {
-        name: Factor(np.tile(np.asarray(col.values), 3), levels=col.levels)
-        if isinstance(col, Factor)
-        else np.tile(col, 3)
-        for name, col in one.items()
-    }
-    reduced = xwx_paths.large_frame.fit(data)
+def test_the_fit_on_distinct_rows_is_the_fit_on_every_row(load_fixture, margin):
+    """The exit fit with the reduction against the fit with ``rows`` left unset (every data row), on section
+    14's frame (the exit test's, held to mgcv) repeated three times, so every distinct row stands for three
+    data rows (one third distinct, under ``DISTINCT_SHARE``)."""
+    ref, rows = load_fixture("xbd_exit_formula"), load_fixture("bam_discrete_exit_formula")
+    data: dict[str, object] = {}
+    for name in rows["data"][0]:
+        if name == "p":
+            continue
+        values = [r[name] for r in rows["data"]] * 3
+        data[name] = (
+            Factor(values, ref["levels"][name]) if name in ref["levels"] else np.asarray(values, float)
+        )
+
+    def fit():
+        return hgam.bam(
+            HGAM_FORMULA,
+            data=data,
+            family="binomial",
+            link="cloglog",
+            weights="ExposCnt",
+            knots=rows["knots"],
+            discrete=True,
+            select=True,
+        )
+
+    calls: list[bool] = []
+    reduction = discrete_design._reduction
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(discrete_design, "distinct_rows", lambda k, ks: None)
-        full = xwx_paths.large_frame.fit(data)
+        mp.setattr(discrete_design, "_reduction", lambda k, ks: calls.append(True) or reduction(k, ks))
+        reduced = fit()
+    assert calls, "the reduction was considered"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(discrete_design, "_reduction", lambda k, ks: None)
+        full = fit()
     eta = float(np.max(np.abs(np.asarray(reduced.eta) - np.asarray(full.eta))))
     edf = max(abs(reduced.edf_per_term[t] - full.edf_per_term[t]) for t in full.edf_per_term)
-    margin("distinct rows", "fit eta vs every data row, max abs", eta, "1e-5 abs", "large frame 4000 x 3")
-    margin("distinct rows", "fit edf vs every data row, max abs", edf, "1e-3 abs", "large frame 4000 x 3")
+    label = "section 14 frame x 3"
+    margin("distinct rows", "exit fit eta vs every data row, max abs", eta, "1e-6 abs", label)
+    margin("distinct rows", "exit fit edf vs every data row, max abs", edf, "1e-6 abs", label)
     assert reduced.converged and full.converged
-    # The two routes' products agree to 1e-15 (above), but fREML is flat along the smoothing parameters of
-    # terms penalised almost to zero, and the outer search amplifies that rounding there: measured, log sp
-    # moved by up to 0.29 where log sp > 7 and by less than 1e-4 everywhere else. So the moderate
-    # smoothing parameters are held tight, and eta and edf at 1e-5 and 1e-3 (10 to 20 times the measured
-    # 6.3e-7 and 4.1e-5, for other BLAS; key-result gates 1e-3 and 0.05), as on PR #92.
-    moderate = np.asarray(full.log_lambda) < 5.0
-    lsp = float(np.max(np.abs(np.asarray(reduced.log_lambda) - np.asarray(full.log_lambda))[moderate]))
-    margin(
-        "distinct rows", "fit log sp (log sp < 5) vs every data row", lsp, "1e-3 abs", "large frame 4000 x 3"
-    )
-    assert moderate.sum() >= 5
-    assert lsp < 1e-3
-    assert eta < 1e-5
-    assert edf < 1e-3
+    assert eta < 1e-6  # measured 9.2e-8: summation order through the outer search, as on PR #92
+    assert edf < 1e-6

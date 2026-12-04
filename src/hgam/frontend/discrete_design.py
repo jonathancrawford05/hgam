@@ -51,7 +51,14 @@ from hgam.engine.gam_term_spec import ModelSpec, TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.discrete import DiscreteIndex, discrete_index
 
-__all__ = ["CHUNK_BYTES", "CompactDesign", "DistinctRows", "compact_design", "distinct_rows"]
+__all__ = [
+    "CHUNK_BYTES",
+    "DISTINCT_SHARE",
+    "CompactDesign",
+    "DistinctRows",
+    "compact_design",
+    "distinct_rows",
+]
 
 CHUNK_BYTES = 4 * 2**20
 """The memory one block of dense design rows takes in :meth:`CompactDesign.cross_products`: 4 MB, about
@@ -63,7 +70,7 @@ n = 10^5, p = 132, single-threaded BLAS (0.2 slice 3c, step 1a): one X'WX and X'
 @dataclass(frozen=True)
 class DistinctRows:
     """The distinct rows of the index columns a compact design refers to: ``first`` holds the first data row
-    taking each (in the order of their sorted keys), and ``inverse`` the distinct row each data row takes,
+    taking each (in data order), and ``inverse`` the distinct row each data row takes,
     so ``k[first][inverse]`` equals ``k`` on those columns. hgam's, no mgcv counterpart."""
 
     first: np.ndarray
@@ -76,6 +83,14 @@ class DistinctRows:
     def sum(self, values: np.ndarray) -> np.ndarray:
         """``values`` summed over the data rows taking each distinct row."""
         return np.bincount(self.inverse, weights=values, minlength=self.size)
+
+
+DISTINCT_SHARE = 0.9
+"""``compact_design`` uses the distinct-row reduction only when at most this share of the data rows is
+distinct. Measured, one X'WX + X'Wz, tier 1, one thread (finding 0003, "Slice 3c, step 2"): at 0.99 and
+0.999 distinct (the synthetic large frame) it gained nothing (1.44 s both at 10^6; 0.162 against 0.136 s at
+10^5); at 0.64 it took 0.095 against 0.164 s, and at 0.13 0.234 against 1.47 s. Above the share the fit runs
+on every data row exactly as before the reduction, so its rounding is unchanged where nothing is gained."""
 
 
 def distinct_rows(k: np.ndarray, ks: np.ndarray) -> DistinctRows:
@@ -95,7 +110,11 @@ def distinct_rows(k: np.ndarray, ks: np.ndarray) -> DistinctRows:
         _, first, inverse = np.unique(key, return_index=True, return_inverse=True)
     else:
         _, first, inverse = np.unique(sub, axis=0, return_index=True, return_inverse=True)
-    return DistinctRows(first.astype(np.intp), inverse.reshape(-1).astype(np.intp))
+    # Data order, not key order: where every row is distinct the products sum in the data rows' own order.
+    order = np.argsort(first, kind="stable")
+    rank = np.empty_like(order)
+    rank[order] = np.arange(order.size)
+    return DistinctRows(first[order].astype(np.intp), rank[inverse.reshape(-1)].astype(np.intp))
 
 
 @dataclass(frozen=True)
@@ -405,7 +424,8 @@ def compact_design(
     reduces (``pivot_design``) carries fewer coefficients than ``n_coef``; the caller sets ``drop``.
     ``index``, when given, is :func:`~hgam.frontend.discrete.discrete_index` of the same arguments, so a
     caller that already has it does not compute it twice. ``rows`` is set to the distinct-row reduction
-    (:func:`distinct_rows`, hgam's), once per design.
+    (:func:`distinct_rows`, hgam's), once per design, when at most :data:`DISTINCT_SHARE` of rows are
+    distinct.
 
     Raises:
         HgamNotImplementedError: a term this module does not port (module docstring).
@@ -431,5 +451,11 @@ def compact_design(
         qc=tuple(builder.qc),
         lpip=tuple(builder.lpip),
         labels=tuple(builder.labels),
-        rows=distinct_rows(index.k, np.asarray(builder.ks, dtype=np.intp)),
+        rows=_reduction(index.k, np.asarray(builder.ks, dtype=np.intp)),
     )
+
+
+def _reduction(k: np.ndarray, ks: np.ndarray) -> DistinctRows | None:
+    """:func:`distinct_rows`, when at most :data:`DISTINCT_SHARE` of the data rows are distinct."""
+    rows = distinct_rows(k, ks)
+    return rows if rows.size <= DISTINCT_SHARE * k.shape[0] else None

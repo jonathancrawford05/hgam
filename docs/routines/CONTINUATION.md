@@ -618,12 +618,15 @@ Finding 0003, "a compiled `XWXd` kernel, measured": at 10^6, one thread, 1.25 to
 at 10^7, 4 threads, 6.2 against 10.7 and 2.25 against 10.4. Kernel on the reduced rows: 0.126 s (one thread) and
 0.043 s (4 threads) on the integer frame at 10^6. Agreement with chunked within 1.2e-14 (X'WX) and 2.8e-14 (X'Wz).
 
-**Step 3a done (2026-12-04, eighty-first slice, PR on `dev/2026-12-04-row-reduction`).** Jonathan decided Q1 on
-PR #93 (2026-12-04): option (c). `compact_design` sets `rows = distinct_rows(k, ks)` (hgam's step, once per design);
-`cross_products` and `xb` run on the distinct rows; `r_factor` and `dense_rows` stay on every data row; a
-`CompactDesign` whose `rows` does not match `k` is refused. `tests/test_discrete_rows.py`: products 9e-16 against
-the dense design; the fit on a repeated frame against `rows` unset, eta 6.3e-7 (fREML is flat in the near-zero
-terms' sp; PR #92's rule). One fit on the integer frame at 10^5: 5.5 s against main's 7.7 s; synthetic 10^6 unchanged.
+**Step 3a done (2026-12-04, eighty-first slice, PR #94 on `dev/2026-12-04-row-reduction`).** Jonathan decided Q1
+on PR #93 (2026-12-04): option (c). `compact_design` sets `rows` (`distinct_rows(k, ks)`, data order) when at most
+`DISTINCT_SHARE` = 0.9 of rows are distinct; `cross_products` and `xb` then run on the distinct rows; `r_factor` and
+`dense_rows` stay on every data row; a `CompactDesign` whose `rows` does not match `k` is refused. Above the share the
+fit is main's, bit for bit (every fixture test, the synthetic large frame). `tests/test_discrete_rows.py`: products
+9e-16 against the dense design; the exit fit on section 14's frame x 3 against `rows` unset, eta 9.2e-8, edf 6.2e-9.
+One fit on the integer frame at 10^5: 5.2 to 5.8 s against main's 7.0 to 7.5 s. The share rule came from CI: reducing
+every design reordered sums and tipped two fits near their limits on Python 3.14 (finding 0003; DEFERRED's
+flat-ridge line).
 
 **Next slice: step 3b, the kernel**, unless Jonathan puts the integer-frame failure first (below):
 

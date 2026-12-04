@@ -248,19 +248,29 @@ What this says:
 ## Slice 3c, step 3a: the distinct-row reduction in the fit (2026-12-04)
 
 Jonathan's option (c) on PR #93, first part. `compact_design` finds the distinct rows of the index columns `ks`
-refers to once per design (`distinct_rows`: one sort of packed int64 keys); `CompactDesign.cross_products` sums `w`
-and `w z` over the data rows sharing one and forms the products on the distinct rows, and `CompactDesign.xb` forms
-`X beta` there and gathers it back. `r_factor` (the rank pivot, once per fit) stays on every data row. Products
-against every data row and the dense design: 2.5e-16 (X'WX), 8.7e-16 (X'Wz), 3.0e-16 (X beta) relative.
+refers to once per design (`distinct_rows`: one sort of packed int64 keys, rows kept in data order) and keeps them as
+`CompactDesign.rows` when at most `DISTINCT_SHARE` = 0.9 of the data rows are distinct. `cross_products` then sums `w`
+and `w z` over the data rows sharing one and forms the products on the distinct rows, and `xb` forms `X beta` there
+and gathers it back. `r_factor` (the rank pivot, once per fit) stays on every data row. Products against every data
+row and the dense design: 2.5e-16 (X'WX), 8.7e-16 (X'Wz), 3.0e-16 (X beta) relative.
 
 One fit, tier 1, one thread, main and this step run alternately (`hgam.bam` as `benchmarks/large_frame.py`):
 
 | frame | n | distinct rows / n | main (s) | this step (s) | main peak RSS (MB) | this step peak RSS (MB) | eta vs main, max abs |
 |---|---|---|---|---|---|---|---|
-| integer | 10^5 | 0.643 | 7.7, 7.3, 7.7 | 5.5, 5.3, 5.7 | 173 | 179 | 4.3e-10 |
-| synthetic | 10^6 | 0.991 | 95.5, 101.0 | 96.4, 100.8 | 720 | 802, 809 | 3.7e-8 |
+| integer | 10^5 | 0.643 | 7.5, 7.0 | 5.8, 5.2 | 173 | 179 | 2.4e-10 |
+| synthetic | 10^6 | 0.991 (not reduced) | 95.5, 101.0 | 102.2 | 720 | 719 | 0 |
+
+**Why the share rule and data order.** The first version reduced every design and ordered the distinct rows by key.
+CI then failed: on Python 3.14 the 4000-row large-frame fit (`tests/test_benchmarks.py`) stopped in `_fit_chol`
+("X'WX + S_lambda is not positive definite"), and `test_outer_info`'s Hessian missed its asserted 1e-5 by 2.2e-5.
+Neither failed locally (3.13). Where nearly every row is distinct the reduction only reorders the sum, so these were
+rounding changes tipping fits that sit near their limits: the large frame at 4000 rows drives seven log smoothing
+parameters to 11 to 14. With the share rule, every design above 0.9 distinct (both of those, and every fixture test)
+runs exactly as on main. On the large frame at 4000 rows repeated three times, the fit with the reduction (data
+order) and without differed by 5.7e-3 in eta and 0.34 in edf: that fit sits on a flat fREML ridge, where a
+rounding-level change moves a key result past its gate (DEFERRED). The exit model on section 14's data repeated three
+times moved by 9.2e-8 in eta and 6.2e-9 in edf, and that is the fit `tests/test_discrete_rows.py` holds.
 
 The integer frame at 10^6 (13% distinct rows, where the products alone were 6.3 times faster) does not fit on main
-or here: `bam_fitd` stops with a non-finite deviance (also at 2 x 10^4; DEFERRED). On the synthetic frame nearly
-every row is distinct, so the reduction saves nothing and costs the one-time sort and the inverse index (about 85 MB
-at 10^6), inside this machine's spread for time.
+or here: `bam_fitd` stops with a non-finite deviance (also at 2 x 10^4; DEFERRED).

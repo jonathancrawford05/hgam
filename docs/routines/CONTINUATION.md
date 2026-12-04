@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-04, the seventy-ninth slice: 0.2 slice 3c, step 1b, rest (the discrete fit never forms the
-n x p design; penalties on `mf0`). Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-04, the eightieth slice: 0.2 slice 3c, step 2 (the per-design choice of `xwxd`), measured;
+no fit change; Q1 for Jonathan on the PR. Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -597,32 +597,28 @@ design has no `"x"`. Tests: 1113, no xfail.
 ## Next slice
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
-are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. 3c's first attempt
-(2026-12-02, not merged) was slower than dense X'WX; Jonathan decided Q1 on PR #89 (2026-12-03): option (d), chunked
-dense X'WX by default, compact `xwxd` / `xwyd` where unique index pairs are few.
+are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Jonathan decided Q1
+on PR #89 (2026-12-03): option (d), chunked dense X'WX by default, compact `xwxd` / `xwyd` where unique index pairs
+are few. Step 1 (1a, 1b) is done: the discrete fit never forms the n x p design (PR #92, merged 2026-12-04).
 
-**Step 1 is done.** 1a (2026-12-03): X'WX / X'Wz by `CompactDesign.cross_products` (4 MB row blocks). 1b first part
-(2026-12-04): rank pivot by `CompactDesign.r_factor` (TSQR of X N), per-term edf by the chunked X'WX. **1b rest
-(2026-12-04, seventy-ninth slice, PR on `dev/2026-12-04-no-dense-design`):** where the compact design is ported,
-`fit_engine_bam` builds the penalties and term layout on `mf0` (`assemble_model_design(model, mf0)`, as
-`gam.setup(..., data = mf0)`; section 54 holds every smooth's S to mgcv at 2.1e-10, the data rows missed by 6e-2 on
-the ti), `bam_fitd(None, ..., compact=)` takes `X beta` by `Xbd`, and the fit's `design` has no `"x"`
-(`design_width` gives the width; `vcov()`'s rebuild without `vp_override` is refused by name). `bam_fit.DENSE_REFERENCE`
-is the tests' reference route (the n-row design on the data rows, same `mf0` penalties). Tier 1, one thread: 10^6
-peak RSS 761 MB against main's 3401 MB, time 88 to 91 s against 95 to 104 s; 10^5 193 MB against 496 MB, time within
-noise. Exit-fit sp against mgcv 6.8e-3 (was 5.6e-2). Finding 0003, "Slice 3c, step 1b, rest".
+**Step 2 (2026-12-04, eightieth slice, PR on `dev/2026-12-04-xwxd-choice`): measured, no threshold.** `xwxd` (now with
+the index-pair cache kept between calls) is 2.6 to 3.1 times slower than the chunked products at 10^6 and 10^7 at
+every share of unique AttdAge x PolYear pairs, 0.63 down to 0.0002 (finding 0003, "Slice 3c, step 2";
+`benchmarks/xwx_paths.py`). The fit keeps the chunked products; nothing in the fit changed. Summing `w` and `w z`
+over distinct rows of the referenced index columns, then forming the products on those rows, is exact up to summation
+order and took 0.234 s against 1.47 s on the integer-age frame at 10^6 (13% distinct rows), and the same 1.44 s on the
+synthetic frame. That changes PR #89's mechanism, so it is **Q1 on this step's PR**:
 
-If that PR's question (below) is answered with option (b), do it first: one test file, no fixture.
+- (a) Recommended: wire the row reduction into the fit: an inverse index over the distinct referenced rows of `k`
+  found once per fit; `cross_products` and `xb` run on the distinct rows (weights summed by `bincount`, `X beta`
+  gathered back); always on, since it costs nothing measurable when every row is distinct (or switch it off above
+  a share of 0.9, set by measurement). About 60 lines plus a test holding it to the dense reference at 1e-12.
+  `xwxd` stays ported and tested but unused by the fit.
+- (b) Leave the fit on the chunked products (as now) and close step 2; go to slice 4.
+- (c) A compiled `XWXd` kernel (an "Always ask" dependency item); not needed on this evidence.
 
-Next run, **step 2: the per-design choice.**
-- Compute the share of unique final-marginal index pairs once
-  from `k`; use `xwxd` / `xwyd` below a threshold, chunked dense otherwise. Set the threshold by timing both paths
-  at 10^6 and 10^7 with `benchmarks/large_frame.py` (tier 1), record the crossover in finding 0003, and state the
-  value in the code with the measurement it came from. Also time both paths on a frame with integer ages and policy
-  years (few unique pairs, as real experience data have): the synthetic frame's 1000 bins per covariate are the
-  compact path's worst case.
-- Fallback, not taken now: (b), a compiled kernel, stays an "Always ask" item; raise it only if the tier-3 ladder
-  (slice 7) misses the time gate after slices 4 to 6.
+If (a): do it as the next run's slice, then measure one fit at 10^6 on both frames (`large_frame.py`, plus an
+`--integer` option there if useful). If (b): slice 4 (`diagXVXd` and chunked predict) next.
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
@@ -681,7 +677,9 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-None open.
+Q1 on the step 2 PR (`dev/2026-12-04-xwxd-choice`, 2026-12-04): wire the distinct-row reduction into the fit
+(option (a), recommended), leave the fit on the chunked products and go to slice 4 (b), or a compiled kernel (c).
+Options and numbers in "Next slice" above.
 
 Decided on PR #92 (2026-12-04, Jonathan in the development session): Q1 option (a). The route-equivalence check in
 `test_a_rank_deficient_discrete_fit_pivots_the_same_column` stays at `atol=1e-6`. Jonathan's guidance: such a widening

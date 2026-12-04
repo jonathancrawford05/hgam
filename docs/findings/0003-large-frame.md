@@ -161,3 +161,40 @@ Peak memory falls by 61% at 10^5 and 78% at 10^6. Time is main's within this mac
 7 ms more per call than the dense gemv at 10^5 (15 ms against 8 ms, 35 calls a fit), and not assembling the n-row
 design saves about as much. Against main, at the 1000 benchmark rows: eta 1.5e-8 (10^5) and 1.2e-7 (10^6)
 absolute, se 3.3e-7 and 2.9e-6 relative, edf 3.1e-6 and 6.1e-5, sp 1.5e-2 relative (the ti penalty's scale).
+
+## Slice 3c, step 2: the per-design choice of `xwxd` (2026-12-04)
+
+Step 2 was to use `xwxd` / `xwyd` where the share of unique final-marginal index pairs is small and the chunked
+products otherwise, with the threshold set by timing. `xwxd` now keeps each index-column pair's `np.unique`
+structure between calls (the experiment branch's variant 2, `62ebc10`; `tests/test_discrete_xwxd.py` holds it to
+section 53). One X'WX + X'Wz on the exit model's compact design, random weights, tier 1, one thread, median of three
+after one call (10^7: one call after one), `benchmarks/xwx_paths.py` and the session's scratch script for 10^7. The
+integer frame is the large frame with `AttdAge` and `PolYear` floored to whole years (95 and 21 values, not binned),
+as real experience data hold them.
+
+| frame | n | unique AttdAge x PolYear pairs / n | chunked (s) | `xwxd` + `xwyd` (s) | unique index rows / n | reduced (s) |
+|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 0.950 | 0.136 | 0.365 | 0.999 | 0.162 |
+| synthetic | 10^6 | 0.629 | 1.44 | 4.29 | 0.991 | 1.44 |
+| synthetic | 10^7 | 0.100 | 15.1 | 46.3 | — | — |
+| integer | 10^5 | 0.019 | 0.164 | 0.217 | 0.643 | 0.095 |
+| integer | 10^6 | 0.002 | 1.47 | 3.99 | 0.132 | 0.234 |
+| integer | 10^7 | 0.0002 | 15.2 | 46.0 | — | — |
+
+Every route agrees with chunked to 1.2e-14 relative on X'WX and 2.9e-14 on X'Wz.
+
+**There is no threshold.** `xwxd` is 2.6 to 3.1 times slower than chunked at 10^6 and 10^7 whether the share is 0.63
+or 0.0002. Its cost does not follow the share: the exit model has about 210 sub-blocks (20 lead columns over the
+term pairs), and each is a few NumPy passes over all n rows (the product of lead columns and weights, then a
+`bincount`), at 17 ms a sub-block at 10^6 (`cProfile`: 3.6 of 4.1 s in `_xwx_ij` itself). mgcv's C fuses those
+passes into one loop per term pair; NumPy cannot. Under option (d) as decided, the choice is therefore always the
+chunked products, and the fit is unchanged.
+
+**What does scale with the data's repetition** is the number of distinct rows of the index columns the design
+refers to. X'WX and X'Wz depend on a data row only through that row of `k` and its weight, so summing `w` and `w z`
+over rows that share it (one `bincount` each, on an inverse index found once per fit) and forming the products on
+the distinct rows is exact up to summation order. It is hgam's own step, not mgcv's. On the integer frame at 10^6,
+13% of rows are distinct and the products take 0.234 s against 1.47 s; on the synthetic frame nearly every row is
+distinct and it costs nothing (1.44 s both). Finding the inverse took 0.2 s at 10^6, once. The same reduction
+applies to `X beta` (`Xbd` on the distinct rows, then gathered). Not wired into the fit: it changes the mechanism
+Jonathan chose on PR #89, so it is his question on this step's pull request.

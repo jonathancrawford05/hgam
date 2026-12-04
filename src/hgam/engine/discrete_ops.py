@@ -11,17 +11,18 @@ and ``Zb`` (discrete.c); ``XWXd`` (misc.r) over ``XWXd0``, ``XWXd1``, ``XWXijs``
 ``XWyd`` (misc.r) over ``XWyd``, ``singleXty`` and ``tensorXty``. The C loops are NumPy array operations in
 the same order: ``dgemv`` / ``dgemm`` are ``@``, the per-row gathers are fancy indexing, the per-row
 scatter-adds are ``np.bincount``, and ``indReduce``'s hash-table accumulation of the sparse weight matrix is
-a SciPy COO matrix (duplicates summed) converted to CSR. OpenMP threading and the cost-ordered block
-schedule are not ported: they change only the order blocks are computed in.
+a sum over each data row's unique index pair, found once per design by ``np.unique`` (CSR order). OpenMP
+threading and the cost-ordered block schedule are not ported: they change only the order blocks are
+computed in.
 
 Indices here are 0-based: ``k``, ``ts`` and ``lt`` are mgcv's minus one, ``ks`` is mgcv's ``ks - 1`` (so each
 row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-based coefficient positions.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
-from scipy import sparse
 
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 
@@ -314,6 +315,35 @@ def _lead_columns(
     return out
 
 
+@dataclass(frozen=True)
+class _PairIndex:
+    """The sparsity of ``Wbar`` for one pair of index columns: the data rows' unique ``(a, b)`` index pairs,
+    sorted by ``a`` then ``b`` (CSR order), each data row's pair (``inverse``), and the start of each
+    non-empty row ``a`` among the pairs. It depends on ``k`` only, so it is built once per design."""
+
+    inverse: np.ndarray
+    cols: np.ndarray
+    rows: np.ndarray
+    starts: np.ndarray
+
+
+def _pair_index(ka: np.ndarray, kb: np.ndarray, mb: int) -> _PairIndex:
+    key = ka.astype(np.int64) * mb + kb
+    uniq, inverse = np.unique(key, return_inverse=True)
+    a, b = np.divmod(uniq, mb)
+    rows, starts = np.unique(a, return_index=True)
+    return _PairIndex(inverse=inverse.reshape(-1), cols=b.astype(np.intp), rows=rows, starts=starts)
+
+
+def _sparse_product(pair: _PairIndex, wr: np.ndarray, X_other: np.ndarray, m: int) -> np.ndarray:
+    """``Wbar X_other`` with ``Wbar`` (``m`` rows) accumulated on ``pair``'s structure: ``indReduce``'s
+    hash-table sum, then its product over the unique entries only."""
+    vals = np.bincount(pair.inverse, weights=wr, minlength=pair.cols.size)
+    out = np.zeros((m, X_other.shape[1]), dtype=np.float64)
+    out[pair.rows] = np.add.reduceat(vals[:, None] * X_other[pair.cols], pair.starts, axis=0)
+    return out
+
+
 def _xwx_ij(
     Xs: list[np.ndarray],
     k: np.ndarray,
@@ -323,6 +353,8 @@ def _xwx_ij(
     w: np.ndarray,
     i: int,
     j: int,
+    leads: dict[int, list[np.ndarray]],
+    cache: dict[tuple[int, int], _PairIndex],
 ) -> np.ndarray:
     """mgcv counterpart: ``XWXijs`` (discrete.c), mgcv 1.9-4, over every sub-block ``r, c`` of the term pair.
 
@@ -338,17 +370,23 @@ def _xwx_ij(
       ``D = Wbar' Xim`` first, whichever ``rfac`` says is cheaper; if not, accumulate ``Wbar`` sparsely
       (``indReduce``, or the C's direct loop for at most 15 columns, which gives the same product) and form
       ``C`` or ``D`` by the C's ``alpha`` cost rule.
+
+    ``leads`` holds each tensor term's ``dX`` columns and ``cache`` each index-column pair's sparsity
+    (:class:`_PairIndex`), filled on first use: neither depends on ``w``.
     """
     n = k.shape[0]
     im, jm = ts[i] + dt[i] - 1, ts[j] + dt[j] - 1
     Xi, Xj = Xs[im], Xs[jm]
     mim, mjm = Xi.shape[0], Xj.shape[0]
     pim, pjm = Xi.shape[1], Xj.shape[1]
-    Ki, Kj = k[:, ks[im, 0]], k[:, ks[jm, 0]]
+    ci, cj = int(ks[im, 0]), int(ks[jm, 0])
+    Ki, Kj = k[:, ci], k[:, cj]
     if dt[i] == 1 and dt[j] == 1 and Xs[ts[i]].shape[0] == n and Xs[ts[j]].shape[0] == n:
         return (Xi[Ki] * w[:, None]).T @ Xj[Kj]
-    dXi = _lead_columns(Xs, k, ks, ts[i], dt[i]) if dt[i] > 1 else [np.ones(n, dtype=np.float64)]
-    dXj = dXi if i == j else (_lead_columns(Xs, k, ks, ts[j], dt[j]) if dt[j] > 1 else [np.ones(n)])
+    for t in (i, j):
+        if t not in leads:
+            leads[t] = _lead_columns(Xs, k, ks, ts[t], dt[t]) if dt[t] > 1 else [np.ones(n, dtype=np.float64)]
+    dXi, dXj = leads[i], leads[j]
     rt, ct = len(dXi), len(dXj)
     out = np.zeros((rt * pim, ct * pjm), dtype=np.float64)
     if i == j:
@@ -371,6 +409,10 @@ def _xwx_ij(
             rfac = False
         elif mjm == n:
             rfac = True
+        key = (ci, cj) if rfac else (cj, ci)
+        if key not in cache:
+            cache[key] = _pair_index(Ki, Kj, mjm) if rfac else _pair_index(Kj, Ki, mim)
+        pair = cache[key]
     for r in range(rt):
         for c in range(ct):
             wr = w
@@ -380,12 +422,14 @@ def _xwx_ij(
                 wr = wr * dXj[c]
             if acc_w:
                 Wbar = np.bincount(Ki + mim * Kj, weights=wr, minlength=mim * mjm).reshape(mjm, mim).T
+                if rfac:
+                    blk = Xi.T @ (Wbar @ Xj)  # C = Wbar Xj, then Xi'C
+                else:
+                    blk = (Wbar.T @ Xi).T @ Xj  # D = Wbar'Xi, then D'Xj
+            elif rfac:
+                blk = Xi.T @ _sparse_product(pair, wr, Xj, mim)
             else:
-                Wbar = sparse.coo_matrix((wr, (Ki, Kj)), shape=(mim, mjm)).tocsr()
-            if rfac:
-                blk = Xi.T @ np.asarray(Wbar @ Xj)  # C = Wbar Xj, then Xi'C
-            else:
-                blk = np.asarray(Wbar.T @ Xi).T @ Xj  # D = Wbar'Xi, then D'Xj
+                blk = _sparse_product(pair, wr, Xi, mjm).T @ Xj
             out[r * pim : (r + 1) * pim, c * pjm : (c + 1) * pjm] = blk
     return out
 
@@ -402,6 +446,7 @@ def xwxd(
     drop: Sequence[int] | None = None,
     lt: Sequence[int] | None = None,
     rt: Sequence[int] | None = None,
+    cache: dict | None = None,
 ) -> np.ndarray:
     """mgcv counterpart: ``XWXd`` (misc.r) over ``XWXd0`` and ``XWXd1`` (discrete.c), mgcv 1.9-4.
 
@@ -417,8 +462,13 @@ def xwxd(
     full ``XWXd`` there, and the 1.9-4 code is the same; DEFERRED); ``drop`` together with ``lt`` (misc.r
     re-bases it through ``lpip`` and then drops columns only); sparse marginals (``sXWXd``); a marginal with
     more than one index column; AR weights (``ar.stop``, not an argument here).
+
+    ``cache`` (optional, hgam's): a dict kept between calls on the same ``k``, to hold each index-column
+    pair's sparsity, which does not change with ``w``. Not an mgcv argument; the result does not depend on it.
     """
     fn = "xwxd"
+    pairs = {} if cache is None else cache
+    leads: dict[int, list[np.ndarray]] = {}
     Xs, k, ks, vs, pt, width = _check_compact(fn, X, k, ks, ts, dt, v, qc)
     nt = len(ts)
     w = np.asarray(w, dtype=np.float64).reshape(-1)
@@ -439,7 +489,7 @@ def xwxd(
             )
 
     def constrained(r: int, c: int) -> np.ndarray:
-        blk = _xwx_ij(Xs, k, ks, ts, dt, w, r, c)
+        blk = _xwx_ij(Xs, k, ks, ts, dt, w, r, c, leads, pairs)
         if dt[r] > 1 and qc[r] != 0:
             blk = ztb(blk, vs[r], int(qc[r]), pt[r])
         if dt[c] > 1 and qc[c] != 0:

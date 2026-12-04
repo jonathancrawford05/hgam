@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-04 (eightieth slice): 0.2 slice 3c, step 2, the per-design choice of `xwxd`, measured
+
+No open PR. `xwxd` keeps each index-column pair's structure between calls (`cache=`, experiment variant 2); `benchmarks/xwx_paths.py` times chunked, `xwxd` and a distinct-row reduction. No fit change.
+Tests: 1113 → 1114 (+1, the pair cache vs section 53 at 2e-15 and unchanged across calls). `make lint` clean. No fixture change.
+Tier 1, one X'WX + X'Wz: `xwxd` 2.6 to 3.1x slower than chunked at 10^6 and 10^7, pair share 0.63 to 0.0002: no threshold. Distinct-row reduction 0.234 vs 1.47 s on integer ages at 10^6, equal on the synthetic frame; all routes within 2.9e-14.
+Q1 for Jonathan: wire the row reduction (recommended), or close step 2 as is. Next: per his answer.
+
 ## 2026-12-04 (follow-up on PR #92): Q1 decided
 
 Jonathan answered Q1 in the development session: option (a), keep `atol=1e-6` on the route-equivalence check; such widenings need no question. Recorded in `CONTINUATION.md` and the PR body. No code change; tests unchanged at 1113.

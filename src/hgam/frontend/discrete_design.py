@@ -24,10 +24,17 @@ it gathers the dense rows of one block of data rows at a time from this design a
 ``X_b' W_b X_b`` and ``X_b' W_b z_b`` with BLAS. That is faster in NumPy than ``XWXd``'s per-sub-block
 passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10^5 to 10^7 rows (finding 0003,
 "Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
+
+The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
+on PR #93): ``X'WX``, ``X'Wz`` and ``X beta`` depend on a data row only through its row of the index columns
+the design refers to, so :meth:`CompactDesign.cross_products` sums ``w`` and ``w z`` over the data rows
+sharing one (``bincount``) and forms the products on the distinct rows, and :meth:`CompactDesign.xb` forms
+``X beta`` there and gathers it back. Exact up to summation order (finding 0003, "Slice 3c, step 2").
 """
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
@@ -44,7 +51,7 @@ from hgam.engine.gam_term_spec import ModelSpec, TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.discrete import DiscreteIndex, discrete_index
 
-__all__ = ["CHUNK_BYTES", "CompactDesign", "compact_design"]
+__all__ = ["CHUNK_BYTES", "CompactDesign", "DistinctRows", "compact_design", "distinct_rows"]
 
 CHUNK_BYTES = 4 * 2**20
 """The memory one block of dense design rows takes in :meth:`CompactDesign.cross_products`: 4 MB, about
@@ -54,10 +61,50 @@ n = 10^5, p = 132, single-threaded BLAS (0.2 slice 3c, step 1a): one X'WX and X'
 
 
 @dataclass(frozen=True)
+class DistinctRows:
+    """The distinct rows of the index columns a compact design refers to: ``first`` holds the first data row
+    taking each (in the order of their sorted keys), and ``inverse`` the distinct row each data row takes,
+    so ``k[first][inverse]`` equals ``k`` on those columns. hgam's, no mgcv counterpart."""
+
+    first: np.ndarray
+    inverse: np.ndarray
+
+    @property
+    def size(self) -> int:
+        return int(self.first.size)
+
+    def sum(self, values: np.ndarray) -> np.ndarray:
+        """``values`` summed over the data rows taking each distinct row."""
+        return np.bincount(self.inverse, weights=values, minlength=self.size)
+
+
+def distinct_rows(k: np.ndarray, ks: np.ndarray) -> DistinctRows:
+    """The :class:`DistinctRows` of ``k``'s columns that ``ks`` refers to. Each row's columns are packed into
+    one int64 key when their ranges allow (one sort of n keys); otherwise the rows are compared column by
+    column (``np.unique(axis=0)``)."""
+    k = np.asarray(k)
+    cols = sorted({c for a, b in np.asarray(ks) for c in range(int(a), int(b))})
+    sub = k[:, cols]
+    if sub.shape[0] == 0:
+        return DistinctRows(np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp))
+    sizes = [int(c.max()) + 1 for c in sub.T]
+    if float(np.prod(np.asarray(sizes, dtype=np.float64))) < 2.0**62:
+        key = np.zeros(sub.shape[0], dtype=np.int64)
+        for c, m in zip(sub.T, sizes, strict=True):
+            key = key * m + c
+        _, first, inverse = np.unique(key, return_index=True, return_inverse=True)
+    else:
+        _, first, inverse = np.unique(sub, axis=0, return_index=True, return_inverse=True)
+    return DistinctRows(first.astype(np.intp), inverse.reshape(-1).astype(np.intp))
+
+
+@dataclass(frozen=True)
 class CompactDesign:
     """mgcv's ``G$Xd``, ``G$kd``, ``G$ks``, ``G$ts``, ``G$dt``, ``G$v``, ``G$qc`` and ``attr(G$Xd, "lpip")``,
     0-based, with each block's label (``names(G$ts)``). ``compact_design`` never sets ``drop``; the fit sets
-    it to the columns hgam's rank pivot removes (0-based positions in the full layout)."""
+    it to the columns hgam's rank pivot removes (0-based positions in the full layout). ``rows``, when set,
+    is the distinct-row reduction :meth:`cross_products` and :meth:`xb` work on (hgam's); ``None`` works on
+    every data row."""
 
     X: tuple[np.ndarray, ...]
     k: np.ndarray
@@ -69,17 +116,26 @@ class CompactDesign:
     lpip: tuple[np.ndarray, ...]
     labels: tuple[str, ...]
     drop: np.ndarray | None = None
+    rows: DistinctRows | None = None
+
+    def __post_init__(self) -> None:
+        if self.rows is not None and self.rows.inverse.shape[0] != self.k.shape[0]:
+            raise HgamValidationError(
+                f"CompactDesign: rows maps {self.rows.inverse.shape[0]} data rows but k has "
+                f"{self.k.shape[0]}; recompute it with distinct_rows(k, ks) or set rows=None."
+            )
 
     @property
     def n_coef(self) -> int:
         return int(sum(ix.size for ix in self.lpip))
 
     def xb(self, beta: np.ndarray, lt: list[int] | None = None) -> np.ndarray:
-        """``X beta`` (:func:`~hgam.engine.discrete_ops.xbd`) on this design."""
-        return xbd(
+        """``X beta`` (:func:`~hgam.engine.discrete_ops.xbd`) on this design; with ``rows``, formed on the
+        distinct rows and gathered back to the data rows."""
+        eta = xbd(
             self.X,
             beta,
-            self.k,
+            self._k_rows,
             self.ks,
             self.ts,
             self.dt,
@@ -89,18 +145,27 @@ class CompactDesign:
             lt=lt,
             lpip=self.lpip,
         )
+        return eta if self.rows is None else eta[self.rows.inverse]
+
+    @cached_property
+    def _k_rows(self) -> np.ndarray:
+        """``k`` at the rows the products run over: the distinct rows with ``rows``, else every data row."""
+        return self.k if self.rows is None else self.k[self.rows.first]
 
     @property
     def width(self) -> int:
         """The number of columns left after ``drop``."""
         return self.n_coef - (0 if self.drop is None else len(self.drop))
 
-    def _rows_t(self, start: int, stop: int, XT: list[np.ndarray], out: np.ndarray) -> np.ndarray:
+    def _rows_t(
+        self, start: int, stop: int, XT: list[np.ndarray], out: np.ndarray, k_all: np.ndarray | None = None
+    ) -> np.ndarray:
         """Rows ``start`` to ``stop - 1`` of the dense model matrix, transposed (``n_coef`` by the rows) into
         ``out`` (C-contiguous), every column kept. ``XT`` holds each marginal transposed, so each gather is
         ``np.take`` along the rows of a small matrix, and a tensor term's last Kronecker factor is written
-        straight into its rows of ``out`` when the term has no constraint."""
-        k = self.k[start:stop]
+        straight into its rows of ``out`` when the term has no constraint. ``k_all`` is the index the rows are
+        taken from (default ``k``)."""
+        k = (self.k if k_all is None else k_all)[start:stop]
         nb = k.shape[0]
         for i, first in enumerate(self.ts):
             ix = np.asarray(self.lpip[i], dtype=np.intp)
@@ -150,8 +215,9 @@ class CompactDesign:
 
         hgam's substitution for ``XWXd`` / ``XWyd`` (misc.r), not mgcv's path (module docstring): each block's
         dense rows come from the compact design as in :meth:`dense_rows`, so no ``n x p`` matrix is formed.
-        The result is the dense ``X'WX`` up to summation order. ``block_rows`` defaults to the most rows that
-        fit in :data:`CHUNK_BYTES`.
+        With ``rows``, ``w`` and ``wz`` are first summed over the data rows sharing a distinct row and the
+        blocks run over the distinct rows. The result is the dense ``X'WX`` up to summation order.
+        ``block_rows`` defaults to the most rows that fit in :data:`CHUNK_BYTES`.
         """
         w = np.asarray(w, dtype=np.float64)
         wz = np.asarray(wz, dtype=np.float64)
@@ -160,9 +226,12 @@ class CompactDesign:
             raise HgamValidationError(
                 f"cross_products: w and wz must each have {n} entries; got {w.shape} and {wz.shape}."
             )
+        k_all = None
+        if self.rows is not None:
+            w, wz, k_all = self.rows.sum(w), self.rows.sum(wz), self._k_rows
         xx = np.zeros((p, p), dtype=np.float64)
         xy = np.zeros(p, dtype=np.float64)
-        for start, stop, xt in self._blocks_t(block_rows):
+        for start, stop, xt in self._blocks_t(block_rows, k_all):
             xx += (xt * w[start:stop]) @ xt.T
             xy += xt @ wz[start:stop]
         return xx, xy
@@ -188,11 +257,14 @@ class CompactDesign:
             r = np.linalg.qr(np.vstack([r, xt.T @ basis]), mode="r")
         return r if r.shape[0] else np.zeros((min(1, q), q), dtype=np.float64)
 
-    def _blocks_t(self, block_rows: int | None) -> Iterator[tuple[int, int, np.ndarray]]:
+    def _blocks_t(
+        self, block_rows: int | None, k_all: np.ndarray | None = None
+    ) -> Iterator[tuple[int, int, np.ndarray]]:
         """``(start, stop, X_b')`` for each block of data rows, the kept columns only, transposed. The array
         is reused between blocks, so a caller uses each before asking for the next. ``block_rows`` defaults
-        to the most rows that fit in :data:`CHUNK_BYTES`."""
-        n = self.k.shape[0]
+        to the most rows that fit in :data:`CHUNK_BYTES`. ``k_all`` is the index the rows are taken from
+        (default ``k``, every data row)."""
+        n = (self.k if k_all is None else k_all).shape[0]
         rows = block_rows if block_rows is not None else max(1, CHUNK_BYTES // (8 * self.n_coef))
         rows = min(rows, max(n, 1))
         XT = self._transposed_marginals()
@@ -201,7 +273,7 @@ class CompactDesign:
         for start in range(0, n, rows):
             stop = min(n, start + rows)
             out = buffer if stop - start == rows else np.empty((self.n_coef, stop - start), dtype=np.float64)
-            xt = self._rows_t(start, stop, XT, out)
+            xt = self._rows_t(start, stop, XT, out, k_all)
             yield start, stop, (xt if keep is None else xt[keep])
 
 
@@ -332,7 +404,8 @@ def compact_design(
     ``select`` changes the penalties only, so it does not reach this design. A fit that hgam's rank pivot
     reduces (``pivot_design``) carries fewer coefficients than ``n_coef``; the caller sets ``drop``.
     ``index``, when given, is :func:`~hgam.frontend.discrete.discrete_index` of the same arguments, so a
-    caller that already has it does not compute it twice.
+    caller that already has it does not compute it twice. ``rows`` is set to the distinct-row reduction
+    (:func:`distinct_rows`, hgam's), once per design.
 
     Raises:
         HgamNotImplementedError: a term this module does not port (module docstring).
@@ -358,4 +431,5 @@ def compact_design(
         qc=tuple(builder.qc),
         lpip=tuple(builder.lpip),
         labels=tuple(builder.labels),
+        rows=distinct_rows(index.k, np.asarray(builder.ks, dtype=np.intp)),
     )

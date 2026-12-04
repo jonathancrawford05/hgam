@@ -244,3 +244,23 @@ What this says:
   0.15, BLAS and Python 0.13; integer 0.61 s total, dense accumulation 0.50 s (memory-bound reads of `k`, the lead
   columns and `w`). Fusing more term pairs into one pass would cut the memory traffic further, but that goes beyond
   mgcv's own loop structure. Not tried.
+
+## Slice 3c, step 3a: the distinct-row reduction in the fit (2026-12-04)
+
+Jonathan's option (c) on PR #93, first part. `compact_design` finds the distinct rows of the index columns `ks`
+refers to once per design (`distinct_rows`: one sort of packed int64 keys); `CompactDesign.cross_products` sums `w`
+and `w z` over the data rows sharing one and forms the products on the distinct rows, and `CompactDesign.xb` forms
+`X beta` there and gathers it back. `r_factor` (the rank pivot, once per fit) stays on every data row. Products
+against every data row and the dense design: 2.5e-16 (X'WX), 8.7e-16 (X'Wz), 3.0e-16 (X beta) relative.
+
+One fit, tier 1, one thread, main and this step run alternately (`hgam.bam` as `benchmarks/large_frame.py`):
+
+| frame | n | distinct rows / n | main (s) | this step (s) | main peak RSS (MB) | this step peak RSS (MB) | eta vs main, max abs |
+|---|---|---|---|---|---|---|---|
+| integer | 10^5 | 0.643 | 7.7, 7.3, 7.7 | 5.5, 5.3, 5.7 | 173 | 179 | 4.3e-10 |
+| synthetic | 10^6 | 0.991 | 95.5, 101.0 | 96.4, 100.8 | 720 | 802, 809 | 3.7e-8 |
+
+The integer frame at 10^6 (13% distinct rows, where the products alone were 6.3 times faster) does not fit on main
+or here: `bam_fitd` stops with a non-finite deviance (also at 2 x 10^4; DEFERRED). On the synthetic frame nearly
+every row is distinct, so the reduction saves nothing and costs the one-time sort and the inverse index (about 85 MB
+at 10^6), inside this machine's spread for time.

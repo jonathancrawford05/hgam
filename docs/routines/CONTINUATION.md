@@ -681,16 +681,13 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-**Q1 (seventy-ninth slice's PR, 2026-12-04): a widened route-equivalence tolerance.**
-`tests/test_discrete_rank_pivot.py::test_a_rank_deficient_discrete_fit_pivots_the_same_column` compares the compact
-route's eta with the dense reference route's at `atol=1e-8`. With `X beta` now by `Xbd` (1.8e-15 from `x @ beta`), the
-two fits stop at different points along a flat fREML direction (s(x)'s log sp about 21, gradient 9e-6): log sp
-5e-4 apart, eta 5.0e-7 apart (it was 9.7e-10 with `x @ beta` on both). The PR widens that one check to `atol=1e-6`
-(not a gate; the pivoted columns, the warning and the per-term edf at 1e-6 are unchanged). Options: (a) keep 1e-6;
-(b) let the reference route take `X beta` from the compact design too, so it differs only in the cross products and
-the pivot, and keep 1e-8 (the `Xbd` route is held separately at 1.6e-9 on the exit fit); (c) compare at fixed
-smoothing parameters. Recommendation: (a), since the difference is rounding amplified by the flat criterion and the
-fitted-model checks are against mgcv elsewhere.
+None open.
+
+Decided on PR #92 (2026-12-04, Jonathan in the development session): Q1 option (a). The route-equivalence check in
+`test_a_rank_deficient_discrete_fit_pivots_the_same_column` stays at `atol=1e-6`. Jonathan's guidance: such a widening
+"hardly warrants my input". A tolerance on a check between two hgam routes (not a key result against mgcv, not a
+gate), widened to absorb rounding amplified by a flat criterion, is explained in the pull request body with the
+numbers and is not raised as a question for Jonathan. Gates and tolerances against mgcv fixtures still are.
 
 Decided on PR #89 (2026-12-03): Q1 option (d), chunked dense X'WX by default and compact `xwxd` / `xwyd` where the
 share of unique index pairs is small, threshold set by measurement; (b), a compiled kernel, stays an "Always ask"

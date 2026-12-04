@@ -1,5 +1,9 @@
 # Development session log
 
+## 2026-12-04 (follow-up on PR #92): Q1 decided
+
+Jonathan answered Q1 in the development session: option (a), keep `atol=1e-6` on the route-equivalence check; such widenings need no question. Recorded in `CONTINUATION.md` and the PR body. No code change; tests unchanged at 1113.
+
 ## 2026-12-04 (seventy-ninth slice): 0.2 slice 3c, step 1b, rest, no n x p design in the discrete fit
 
 No open PR. Where the compact design is ported, `fit_engine_bam` builds the penalties on `mf0` (as `gam.setup(..., data = mf0)`; new section 54) and never forms `x`: `bam_fitd(None, compact=)` takes X beta by `Xbd`; `DENSE_REFERENCE` is the tests' dense route.

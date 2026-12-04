@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-03, review follow-up on PR #89 (Q1 decided: option (d); step 1 split into 1a and 1b); the seventy-sixth slice tried 3c (not merged)
-after 0.2 slice 3b, `XWXd` / `XWyd` (`hgam.engine.discrete_ops.xwxd` / `xwyd`, section 53, merged as PR #88). Read `docs/PRIORITIES.md`
+Last updated: 2026-12-03, the seventy-seventh slice: 0.2 slice 3c, step 1a (chunked dense X'WX from the compact
+design), after the docs-only PR #89 (Q1 decided: option (d); step 1 split into 1a and 1b). Read `docs/PRIORITIES.md`
 before choosing work.
 ## State
 
@@ -609,18 +609,21 @@ memory: `fit_engine_bam` still builds the n x p design (`assemble_model_design`)
 and the copy kept on the fit. The archived 3c variants (branch `experiment/0.2-3c-compact-bam-fitd`) moved peak RSS
 at 10^5 from 482 to 492 MB.
 
-Next run, **3c redone, step 1a: chunked dense X'WX from the compact design** (no new dependency):
-- `bam_fitd` takes the compact design (wire it as the archive branch's `53cbea2` does: `bam_fitd(..., compact=)`,
-  `compact_design` in `fit_engine_bam`, pivoted-out columns as `drop`). For X'WX and X'Wz it builds the dense rows of
-  one block of data rows at a time from the compact design (the gather `xbd` already does per row) and accumulates
-  `X_b' W_b X_b` and `X_b' W_b z_b`. Block size a module constant so one dense block is at most 256 MB (p = 132: about
-  250 000 rows). `X beta` stays `xbd`. The docstring says this is hgam's substitution for `XWXd`, not mgcv's path.
-- Acceptance: the chunked products equal the current dense `_weighted_cross_products` at 1e-12 relative (only the
-  summation order changes); every discrete fixture test and `tests/test_exit.py` pass with margins no larger than at
-  rounding level; at 10^5 and 10^6 one fit's time is no worse than the dense path beyond run-to-run noise. Peak memory
-  is measured and recorded, not gated, in this step.
+**Step 1a is done (2026-12-03, seventy-seventh slice):** `bam_fitd(..., compact=)` forms X'WX and X'Wz by
+`CompactDesign.cross_products` (`src/hgam/frontend/discrete_design.py`): dense rows of 4 MB blocks of data rows
+(`CHUNK_BYTES`, about 4 000 rows; larger blocks were 1.6 times slower, finding 0003), gathered transposed from the
+compact design. `fit_engine_bam` builds the compact design from the same `discrete_index` as `mf0`
+(`_compact_or_none`, `None` for terms `compact_design` refuses) and passes pivoted-out columns as `drop`. Time is
+the dense path's within noise at 10^5 and 10^6; peak memory unchanged (3.47 GB at 10^6). **`X beta` is still
+`x @ coef`:** `xbd` took 0.32 s per call against 0.13 s at 10^6, which made the fit 10% slower when used.
 
-Then **step 1b: no n x p design in the discrete fit** (the memory acceptance):
+Next run, **step 1b: no n x p design in the discrete fit** (the memory acceptance):
+- `X beta` without `x`: `bam_fitd` computes `x @ coef` once per P-IRLS iteration (and at the end). From the
+  compact design that is `compact.xb` (`xbd`), 2.5 times the dense gemv at 10^6 (+0.19 s a call, about +7 s a fit,
+  finding 0003 "Slice 3c, step 1a"). Try first: the block gather of `cross_products` with `xt.T @ coef` per block
+  (measure; at 10^5 the full gather was 0.06 s against `xbd`'s 0.017 s, so probably not), or reuse of the
+  previous iteration's eta where `bgam.fitd` allows. If none is cheaper, take `xbd` and record the time cost
+  against the memory saved; if the fit is then slower than mgcv on a rung, say so under "Questions for Jonathan".
 - Rank pivot from cross products: `unidentified_directions` (`gam_rank_pivot.py`) takes `qr(X N)` for a penalty
   null-space basis `N`; take the same rank from the eigenvalues of `N' X'X N` (X'X by the chunked path, unit weights).
   The rank decision must not change: hold it on the rank-deficient fixtures (`tests/test_rank_deficient_sz.py`,
@@ -634,7 +637,6 @@ Then **step 1b: no n x p design in the discrete fit** (the memory acceptance):
 - Acceptance: every test passes with margins no larger than at rounding level; at 10^6 peak memory below the current
   3.4 GB, time no worse than dense beyond noise; ladder re-measured at 10^5 and 10^6 (10^7 if the machine allows),
   time against mgcv and peak memory, in finding 0003.
-- If 1a is small, 1a and 1b may share a run (~600 lines); otherwise one run each.
 
 - **Step 2 (after 1b):** the per-design choice. Compute the share of unique final-marginal index pairs once
   from `k`; use `xwxd` / `xwyd` below a threshold, chunked dense otherwise. Set the threshold by timing both paths

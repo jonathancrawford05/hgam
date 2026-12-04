@@ -8,6 +8,8 @@ X'Wy over ``lt``. 53b: the te / factor-by design (Householder constraint ``qc = 
 hgam's own compact design (``compact_design``), and to hgam's dense ``X'WX`` / ``X'Wz``
 (``bam_fitd._weighted_cross_products``) at the exit fit's last P-IRLS step."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 from test_discrete_design import _load
@@ -15,6 +17,7 @@ from test_discrete_ops import HGAM_FORMULA, _drop, _inputs
 
 import hgam
 import hgam.frontend.api as api
+import hgam.frontend.bam_fit as bam_fit
 import hgam.frontend.bam_fitd as bam_fitd
 from hgam.engine.discrete_ops import xbd, xwxd, xwyd, zb, ztb
 from hgam.errors import HgamNotImplementedError, HgamValidationError
@@ -86,8 +89,9 @@ def test_xwxd_reaches_every_branch(load_fixture):
 
 @pytest.fixture(scope="module")
 def exit_fit_steps():
-    """The exit fit through ``hgam.bam``, with the model and data it received and the dense design, weights
-    and ``w z`` of its last ``X'WX`` / ``X'Wz`` (``_weighted_cross_products``)."""
+    """The exit fit through ``hgam.bam`` on the dense path (``_compact_or_none`` patched to ``None``), with
+    the model and data it received and the dense design, weights and ``w z`` of its last ``X'WX`` / ``X'Wz``
+    (``_weighted_cross_products``), and the fit."""
     ref, rows = _load("xbd_exit_formula"), _load("bam_discrete_exit_formula")
     data: dict[str, object] = {}
     for name in rows["data"][0]:
@@ -106,13 +110,14 @@ def exit_fit_steps():
 
     def capture_cross(x, w, wz, *args, **kwargs):
         xx, xy = cross(x, w, wz, *args, **kwargs)
-        seen.update(w=w.copy(), wz=wz.copy(), xx=xx.copy(), xy=xy.copy())
+        seen.update(x=x, w=w.copy(), wz=wz.copy(), xx=xx.copy(), xy=xy.copy())
         return xx, xy
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(api, "fit_engine_bam", capture_fit)
         mp.setattr(bam_fitd, "_weighted_cross_products", capture_cross)
-        hgam.bam(
+        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        seen["fit"] = hgam.bam(
             HGAM_FORMULA,
             data=data,
             family="binomial",
@@ -147,6 +152,138 @@ def test_xwxd_on_hgams_compact_design(exit_fit_steps, load_fixture, margin):
     diff_dy = _rel(xwyd(w=np.ones_like(seen["w"]), y=seen["wz"], **a), seen["xy"])
     margin("xwyd", "vs hgam dense X'Wz, max rel", diff_dy, "1e-8 rel", "xwxd_exit_formula")
     assert diff_dy < GATE
+
+
+# The chunked dense products differ from _weighted_cross_products only in summation order (0.2 slice 3c,
+# step 1a): held at 1e-12 relative, well inside the deterministic-pieces gate.
+CHUNK_GATE = 1e-12
+
+
+def test_dense_rows_are_the_dense_design(exit_fit_steps, margin):
+    seen = exit_fit_steps
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    x = np.asarray(seen["x"])
+    assert cd.width == x.shape[1]
+    diff = _rel(cd.dense_rows(0, cd.k.shape[0]), x)
+    margin("dense_rows", "vs hgam dense design, max rel", diff, "1e-12 rel", "xwxd_exit_formula")
+    assert diff < CHUNK_GATE
+    np.testing.assert_array_equal(cd.dense_rows(5, 17), cd.dense_rows(0, cd.k.shape[0])[5:17])
+
+
+@pytest.mark.parametrize("block_rows", [None, 97, 1])
+def test_chunked_cross_products_are_the_dense_ones(exit_fit_steps, block_rows, margin):
+    seen = exit_fit_steps
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    if block_rows == 1:
+        # One row per block: the extreme summation order, on a prefix to keep the test quick.
+        n = 300
+        cd = dataclasses.replace(cd, k=cd.k[:n])
+        x = np.asarray(seen["x"])[:n]
+        w, wz = seen["w"][:n], seen["wz"][:n]
+        xx_ref, xy_ref = bam_fitd._weighted_cross_products(x, w, wz)
+    else:
+        w, wz, xx_ref, xy_ref = seen["w"], seen["wz"], seen["xx"], seen["xy"]
+    xx, xy = cd.cross_products(w, wz, block_rows=block_rows)
+    diff, diff_y = _rel(xx, xx_ref), _rel(xy, xy_ref)
+    label = f"block_rows={block_rows}"
+    margin("cross_products", f"X'WX vs dense, max rel ({label})", diff, "1e-12 rel", "xwxd_exit_formula")
+    margin("cross_products", f"X'Wz vs dense, max rel ({label})", diff_y, "1e-12 rel", "xwxd_exit_formula")
+    assert diff < CHUNK_GATE
+    assert diff_y < CHUNK_GATE
+
+
+def test_chunked_cross_products_leave_out_drop(exit_fit_steps):
+    """``drop`` (the columns hgam's rank pivot removes) is left out of the rows, X'WX and X'Wz, and Xbd
+    inserts zeros there, so ``dense_rows @ beta`` is ``xb(beta)``."""
+    seen = exit_fit_steps
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    drop = np.array([3, 40, cd.n_coef - 1])
+    keep = np.setdiff1d(np.arange(cd.n_coef), drop)
+    cdd = dataclasses.replace(cd, drop=drop)
+    x = np.asarray(seen["x"])
+    assert cdd.width == keep.size
+    xx, xy = cdd.cross_products(seen["w"], seen["wz"], block_rows=211)
+    assert _rel(xx, seen["xx"][np.ix_(keep, keep)]) < CHUNK_GATE
+    assert _rel(xy, seen["xy"][keep]) < CHUNK_GATE
+    beta = np.random.default_rng(3).normal(size=keep.size)
+    np.testing.assert_allclose(cdd.dense_rows(0, cd.k.shape[0]) @ beta, x[:, keep] @ beta, rtol=1e-12)
+    np.testing.assert_allclose(cdd.xb(beta), x[:, keep] @ beta, rtol=1e-10, atol=1e-12)
+
+
+def test_chunked_cross_products_check_their_inputs(exit_fit_steps):
+    seen = exit_fit_steps
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    with pytest.raises(HgamValidationError, match="cross_products"):
+        cd.cross_products(seen["w"][:-1], seen["wz"])
+
+
+def test_the_fit_on_the_compact_design_is_the_dense_fit(exit_fit_steps, margin):
+    """``fit_engine_bam`` now forms X'WX / X'Wz by the chunked products; the fitted model is the dense path's
+    up to rounding."""
+    seen = exit_fit_steps
+    dense = seen["fit"]
+    called: list[bool] = []
+    chunked = bam_fitd.CompactDesign.cross_products
+
+    def spy(self, *args, **kwargs):
+        called.append(True)
+        return chunked(self, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(bam_fitd.CompactDesign, "cross_products", spy)
+        fit = api.fit_engine_bam(seen["model"], seen["data"], seen["y"])
+    assert called
+    diff_eta = _rel(fit.eta, dense.eta)
+    diff_coef = _rel(fit.coef, dense.coef)
+    assert fit.edf_per_term.keys() == dense.edf_per_term.keys()
+    diff_edf = max(abs(fit.edf_per_term[t] - dense.edf_per_term[t]) for t in dense.edf_per_term)
+    margin("bam_fitd", "compact vs dense eta, max rel", diff_eta, "1e-8 rel", "bam_discrete_exit_formula")
+    # Reported, not gated: coefficients are not a key result, and with select=True some directions are weakly
+    # identified, so rounding moves them more than eta (1e-8 to 4e-8 relative when this test was written).
+    margin("bam_fitd", "compact vs dense coef, max rel", diff_coef, "reported", "bam_discrete_exit_formula")
+    margin("bam_fitd", "compact vs dense edf, max abs", diff_edf, "1e-6 abs", "bam_discrete_exit_formula")
+    assert diff_eta < 1e-8
+    assert diff_edf < 1e-6
+    assert fit.n_iterations == dense.n_iterations
+
+
+def test_a_rank_pivoted_fit_on_the_compact_design_is_the_dense_fit(margin):
+    """A factor main effect beside its sz smooth (ADR-256): hgam's rank pivot removes two columns, which the
+    compact design carries as ``drop``; the fit equals the dense path's up to rounding."""
+    rng = np.random.default_rng(8)
+    n = 600
+    x, f = rng.uniform(0.0, 1.0, n), rng.choice(["a", "b", "c"], n)
+    size = rng.integers(20, 60, n)
+    eta = -2.0 + np.sin(3.0 * x) + (f == "b") * 0.5 * x
+    data = {
+        "x": x,
+        "f": Factor(list(f), ["a", "b", "c"]),
+        "p": rng.binomial(size, 1.0 / (1.0 + np.exp(-eta))) / size,
+        "n": size.astype(float),
+    }
+    formula = 'p ~ f + s(x, bs="cr", k=6) + s(f, x, bs="sz", k=6, xt=list(bs="cr"))'
+    drops: list[object] = []
+    fitd = bam_fit.bam_fitd
+
+    def spy(*args, **kwargs):
+        drops.append(kwargs["compact"] and kwargs["compact"].drop)
+        return fitd(*args, **kwargs)
+
+    def fit():
+        with pytest.warns(UserWarning, match="redundant direction"):
+            return hgam.bam(formula, data=data, family="binomial", weights="n", discrete=True)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(bam_fit, "bam_fitd", spy)
+        compact = fit()
+        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        dense = fit()
+    assert len(drops) == 2 and drops[1] is None
+    np.testing.assert_array_equal(drops[0], compact.pivoted_columns)
+    assert len(compact.pivoted_columns) == 2
+    diff = _rel(compact.eta, dense.eta)
+    margin("bam_fitd", "compact (with drop) vs dense eta, max rel", diff, "1e-8 rel", "synthetic")
+    assert diff < 1e-8
 
 
 def test_xwxd_with_n_row_marginals_is_the_dense_product():

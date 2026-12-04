@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-03 (seventy-seventh slice): 0.2 slice 3c, step 1a, chunked dense X'WX from the compact design
+
+No open PR. `bam_fitd(..., compact=)` forms X'WX / X'Wz by `CompactDesign.cross_products` (4 MB row blocks gathered from the compact design; hgam's substitution for `XWXd`, decided on PR #89); `fit_engine_bam` wires it, sharing `discrete_index`, pivoted columns as `drop`. X beta stays `x @ coef`: `xbd` made the fit 10% slower at 10^6 (finding 0003).
+Tests: 1093 → 1101 (+8 in `tests/test_discrete_xwxd.py`). `make lint` clean. No fixture change. Chunked vs dense X'WX 7.2e-17, X'Wz 1.5e-15 rel (1e-12); fit vs dense path eta 1.4e-9 rel, edf 3.7e-7 abs; every fixture margin in gate, 19 of 415 rose at rounding level (largest Ve diag 8.5e-5 to 9.2e-5, gate 1e-2), 30 fell.
+Tier 1 time, one fit: 10^5 7.5 to 8.2 s vs dense 6.8 to 7.8 s; 10^6 92.1 s vs 80.9 / 93.3 s; peak RSS 3.47 GB vs 3.42 GB. Next: step 1b (no n x p design; X beta from the compact design is the open cost).
+
 ## 2026-12-02 (seventy-sixth slice): 0.2 slice 3c attempted, not merged
 
 Merged PR #88 under `auto_merge` (six conditions listed on #88). Switched `bam_fitd` to `xwxd` / `xwyd` / `xbd` on `compact_design`: correct (1094 passed, every margin in gate; 14 of 415 rose at rounding level, 34 fell), but one fit took 15 to 26 s against 8 to 10 s dense at 10^5, and 259 s against 91 s at 10^6, under three accumulation schemes.

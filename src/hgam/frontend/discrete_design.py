@@ -17,7 +17,13 @@ interactions beside both main effects (``terms2tensor``'s contrasted margins, in
 basis); two-margin ``ti`` of cr margins (each margin constrained, ``qc = 0``); ``sz`` (a factor indicator
 margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast, ``qc = -1``).
 Everything else is refused by name. ``drop`` (``gam.side`` on te terms) is never set, since no ported term
-reaches it.
+reaches it; the fit sets it to the columns hgam's rank pivot removes.
+
+:meth:`CompactDesign.cross_products` is hgam's substitution for ``XWXd`` / ``XWyd``, not mgcv's path:
+it gathers the dense rows of one block of data rows at a time from this design and accumulates
+``X_b' W_b X_b`` and ``X_b' W_b z_b`` with BLAS. Where most index pairs are unique (the synthetic large
+frame), that is faster in NumPy than ``XWXd``'s per-sub-block passes (finding 0003, "Slice 3c attempt";
+Jonathan's decision on PR #89).
 """
 
 from collections.abc import Mapping
@@ -25,7 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from hgam.engine.discrete_ops import xbd
+from hgam.engine.discrete_ops import xbd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_term_build import (
@@ -35,16 +41,23 @@ from hgam.engine.gam_term_build import (
     ti_term_knots,
 )
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec
-from hgam.errors import HgamNotImplementedError
+from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.discrete import DiscreteIndex, discrete_index
 
-__all__ = ["CompactDesign", "compact_design"]
+__all__ = ["CHUNK_BYTES", "CompactDesign", "compact_design"]
+
+CHUNK_BYTES = 4 * 2**20
+"""The memory one block of dense design rows takes in :meth:`CompactDesign.cross_products`: 4 MB, about
+4 000 rows at p = 132, so a block's gather and its BLAS product stay in cache. Measured on the large frame at
+n = 10^5, p = 132, single-threaded BLAS (0.2 slice 3c, step 1a): one X'WX and X'Wz took 0.120 s with blocks of
+4 096 rows, 0.19 s with 65 536 or 250 000, against 0.121 s for the dense design's products."""
 
 
 @dataclass(frozen=True)
 class CompactDesign:
     """mgcv's ``G$Xd``, ``G$kd``, ``G$ks``, ``G$ts``, ``G$dt``, ``G$v``, ``G$qc`` and ``attr(G$Xd, "lpip")``,
-    0-based, with each block's label (``names(G$ts)``). ``drop`` is always ``None`` here (refused)."""
+    0-based, with each block's label (``names(G$ts)``). ``compact_design`` never sets ``drop``; the fit sets
+    it to the columns hgam's rank pivot removes (0-based positions in the full layout)."""
 
     X: tuple[np.ndarray, ...]
     k: np.ndarray
@@ -76,6 +89,93 @@ class CompactDesign:
             lt=lt,
             lpip=self.lpip,
         )
+
+    @property
+    def width(self) -> int:
+        """The number of columns left after ``drop``."""
+        return self.n_coef - (0 if self.drop is None else len(self.drop))
+
+    def _rows_t(self, start: int, stop: int, XT: list[np.ndarray], out: np.ndarray) -> np.ndarray:
+        """Rows ``start`` to ``stop - 1`` of the dense model matrix, transposed (``n_coef`` by the rows) into
+        ``out`` (C-contiguous), every column kept. ``XT`` holds each marginal transposed, so each gather is
+        ``np.take`` along the rows of a small matrix, and a tensor term's last Kronecker factor is written
+        straight into its rows of ``out`` when the term has no constraint."""
+        k = self.k[start:stop]
+        nb = k.shape[0]
+        for i, first in enumerate(self.ts):
+            ix = np.asarray(self.lpip[i], dtype=np.intp)
+            span: slice | np.ndarray = ix
+            if ix.size and ix[-1] - ix[0] + 1 == ix.size and np.all(np.diff(ix) == 1):
+                span = slice(int(ix[0]), int(ix[-1]) + 1)
+            block = np.take(XT[first], k[:, self.ks[first, 0]], axis=1)
+            for m in range(first + 1, first + self.dt[i]):
+                nxt = np.take(XT[m], k[:, self.ks[m, 0]], axis=1)
+                shape = (block.shape[0], nxt.shape[0], nb)
+                if m == first + self.dt[i] - 1 and self.qc[i] == 0 and isinstance(span, slice):
+                    np.multiply(block[:, None, :], nxt[None, :, :], out=out[span].reshape(shape))
+                    block = None
+                    break
+                block = (block[:, None, :] * nxt[None, :, :]).reshape(-1, nb)
+            if block is None:
+                continue
+            if self.qc[i] != 0:
+                block = ztb(block, self.v[i], self.qc[i], block.shape[0])
+            out[span] = block
+        return out
+
+    def _transposed_marginals(self) -> list[np.ndarray]:
+        return [np.ascontiguousarray(M.T) for M in self.X]
+
+    def _keep(self) -> np.ndarray | None:
+        if self.drop is None or len(self.drop) == 0:
+            return None
+        return np.setdiff1d(np.arange(self.n_coef), np.asarray(self.drop, dtype=np.intp))
+
+    def dense_rows(self, start: int, stop: int) -> np.ndarray:
+        """Rows ``start`` to ``stop - 1`` of the dense model matrix, in coefficient order, without the
+        ``drop`` columns. Each term's rows are its marginals' indexed rows, multiplied as a row-wise
+        Kronecker product (first marginal slowest, as ``tensorXj``) and mapped through the constraint
+        (``X Z = (Z' X')'`` by :func:`~hgam.engine.discrete_ops.ztb`). hgam's helper for
+        :meth:`cross_products`; no mgcv counterpart.
+        """
+        nb = self.k[start:stop].shape[0]
+        xt = self._rows_t(start, stop, self._transposed_marginals(), np.empty((self.n_coef, nb)))
+        keep = self._keep()
+        return (xt if keep is None else xt[keep]).T
+
+    def cross_products(
+        self, w: np.ndarray, wz: np.ndarray, block_rows: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``X'WX`` and ``X'(w z)`` on this design, accumulated over blocks of data rows.
+
+        hgam's substitution for ``XWXd`` / ``XWyd`` (misc.r), not mgcv's path (module docstring): each block's
+        dense rows come from the compact design as in :meth:`dense_rows`, so no ``n x p`` matrix is formed.
+        The result is the dense ``X'WX`` up to summation order. ``block_rows`` defaults to the most rows that
+        fit in :data:`CHUNK_BYTES`.
+        """
+        w = np.asarray(w, dtype=np.float64)
+        wz = np.asarray(wz, dtype=np.float64)
+        n, p = self.k.shape[0], self.width
+        if w.shape != (n,) or wz.shape != (n,):
+            raise HgamValidationError(
+                f"cross_products: w and wz must each have {n} entries; got {w.shape} and {wz.shape}."
+            )
+        rows = block_rows if block_rows is not None else max(1, CHUNK_BYTES // (8 * self.n_coef))
+        rows = min(rows, max(n, 1))
+        XT = self._transposed_marginals()
+        keep = self._keep()
+        buffer = np.empty((self.n_coef, rows), dtype=np.float64)
+        xx = np.zeros((p, p), dtype=np.float64)
+        xy = np.zeros(p, dtype=np.float64)
+        for start in range(0, n, rows):
+            stop = min(n, start + rows)
+            out = buffer if stop - start == rows else np.empty((self.n_coef, stop - start), dtype=np.float64)
+            xt = self._rows_t(start, stop, XT, out)
+            if keep is not None:
+                xt = xt[keep]
+            xx += (xt * w[start:stop]) @ xt.T
+            xy += xt @ wz[start:stop]
+        return xx, xy
 
 
 class _Builder:
@@ -190,7 +290,12 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
     )
 
 
-def compact_design(model: ModelSpec, data: Mapping[str, np.ndarray], response: np.ndarray) -> CompactDesign:
+def compact_design(
+    model: ModelSpec,
+    data: Mapping[str, np.ndarray],
+    response: np.ndarray,
+    index: DiscreteIndex | None = None,
+) -> CompactDesign:
     """mgcv counterpart: the ``if (discretize)`` block of ``bam`` (bam.r), mgcv 1.9-4, over ``discrete.mf``.
 
     ``data`` and ``response`` are what :func:`~hgam.frontend.bam_fit.fit_engine_bam` receives (factors as
@@ -198,12 +303,15 @@ def compact_design(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     ``gam.setup`` builds them there.
 
     ``select`` changes the penalties only, so it does not reach this design. A fit that hgam's rank pivot
-    reduces (``pivot_design``) carries fewer coefficients than ``n_coef``; that is the caller's to refuse.
+    reduces (``pivot_design``) carries fewer coefficients than ``n_coef``; the caller sets ``drop``.
+    ``index``, when given, is :func:`~hgam.frontend.discrete.discrete_index` of the same arguments, so a
+    caller that already has it does not compute it twice.
 
     Raises:
         HgamNotImplementedError: a term this module does not port (module docstring).
     """
-    index = discrete_index(model, data, response)
+    if index is None:
+        index = discrete_index(model, data, response)
     frame = index.mf0
     builder = _Builder(index)
     with constraint_frame(frame):

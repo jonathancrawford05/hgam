@@ -61,6 +61,7 @@ from scipy.linalg import cho_factor, cho_solve
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_initial_sp import initial_log10_lambda_from_xx_diag
 from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValidationError
+from hgam.frontend.discrete_design import CompactDesign
 
 __all__ = [
     "BamFitdIteration",
@@ -396,6 +397,7 @@ def bam_fitd(
     maxit: int = MAXIT,
     epsilon: float = EPSILON,
     structure: PenaltyBlockStructure | None = None,
+    compact: CompactDesign | None = None,
 ) -> BamFitdResult:
     """mgcv counterpart: ``bgam.fitd`` (bam.r), read from mgcv 1.9-1; the ``scale <= 0`` branch
     (additive and not) read from mgcv 1.9-4.
@@ -415,6 +417,12 @@ def bam_fitd(
         maxit, epsilon: ``gam.control()`` defaults; exposed only so the iteration trace
             can be compared with ``bam(control = gam.control(maxit = k))``.
         structure: precomputed :func:`penalty_block_structure` (computed if omitted).
+        compact: the same design in ``bam(discrete = TRUE)``'s compact form. When given, ``X'WX`` and
+            ``X'Wz`` are formed from it by hgam's chunked dense products
+            (:meth:`~hgam.frontend.discrete_design.CompactDesign.cross_products`), hgam's substitution for
+            ``XWXd`` / ``XWyd``. ``X beta`` stays ``x @ beta`` while ``x`` is built: ``Xbd``
+            (:meth:`~hgam.frontend.discrete_design.CompactDesign.xb`) took 0.32 s per call against 0.13 s at
+            10^6 rows, 10% of the fit (finding 0003, "Slice 3c, step 1a").
 
     Raises:
         HgamValidationError: an unsupported family/link or malformed input.
@@ -424,6 +432,11 @@ def bam_fitd(
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     n, p = x.shape
+    if compact is not None and (compact.k.shape[0] != n or compact.width != p):
+        raise HgamValidationError(
+            f"bam_fitd: the compact design has {compact.k.shape[0]} rows and {compact.width} coefficients; "
+            f"x is {n} by {p}."
+        )
     off = np.zeros(n) if offset is None else np.asarray(offset, dtype=np.float64)
     wt = np.ones(n) if prior_weights is None else np.asarray(prior_weights, dtype=np.float64)
     additive = _additive(family)
@@ -506,7 +519,10 @@ def bam_fitd(
             z = (eta - off) + (y - mu) / mu_eta
             w = (wt * mu_eta**2) / family.variance(mu)
             y_norm2 = float(np.sum(w * z**2))
-            xx, f = _weighted_cross_products(x, w, w * z)
+            if compact is None:
+                xx, f = _weighted_cross_products(x, w, w * z)
+            else:
+                xx, f = compact.cross_products(w, w * z)
         else:
             # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
             # is the penalised deviance at the current coefficients (no step control on beta).

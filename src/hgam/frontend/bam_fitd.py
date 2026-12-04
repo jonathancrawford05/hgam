@@ -387,7 +387,7 @@ def _fit_chol(
 
 
 def bam_fitd(
-    x: np.ndarray,
+    x: np.ndarray | None,
     penalty_blocks: tuple[np.ndarray, ...],
     y: np.ndarray,
     family: Family,
@@ -405,7 +405,8 @@ def bam_fitd(
     Run ``mgcv:::bgam.fitd``'s performance iteration on the supplied design.
 
     Args:
-        x: ``(n, p)`` design (intercept and parametric columns included).
+        x: ``(n, p)`` design (intercept and parametric columns included), or ``None`` when ``compact`` is
+            given: the fit then reads the design only through ``compact``, as ``bgam.fitd`` reads ``G$Xd``.
         penalty_blocks: one ``(p, p)`` matrix per smoothing parameter, zero outside its
             term's columns (:class:`~hgam.engine.gam_model.ModelDesign` layout).
         y: response (counts for Poisson; proportion for binomial with ``prior_weights``
@@ -420,18 +421,22 @@ def bam_fitd(
         compact: the same design in ``bam(discrete = TRUE)``'s compact form. When given, ``X'WX`` and
             ``X'Wz`` are formed from it by hgam's chunked dense products
             (:meth:`~hgam.frontend.discrete_design.CompactDesign.cross_products`), hgam's substitution for
-            ``XWXd`` / ``XWyd``. ``X beta`` stays ``x @ beta`` while ``x`` is built: ``Xbd``
-            (:meth:`~hgam.frontend.discrete_design.CompactDesign.xb`) took 0.32 s per call against 0.13 s at
-            10^6 rows, 10% of the fit (finding 0003, "Slice 3c, step 1a").
+            ``XWXd`` / ``XWyd``. ``X beta`` is ``x @ beta`` when ``x`` is given and ``Xbd`` on ``compact``
+            (:meth:`~hgam.frontend.discrete_design.CompactDesign.xb`) when it is not, as in ``bgam.fitd``.
 
     Raises:
         HgamValidationError: an unsupported family/link or malformed input.
         HgamComputationError: ``X'WX + S`` not positive definite, non-finite deviance
             or coefficients (``bgam.fitd`` stops in the same places).
     """
-    x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
-    n, p = x.shape
+    if x is None:
+        if compact is None:
+            raise HgamValidationError("bam_fitd: give the design x, its compact form, or both.")
+        n, p = int(compact.k.shape[0]), compact.width
+    else:
+        x = np.asarray(x, dtype=np.float64)
+        n, p = x.shape
     if compact is not None and (compact.k.shape[0] != n or compact.width != p):
         raise HgamValidationError(
             f"bam_fitd: the compact design has {compact.k.shape[0]} rows and {compact.width} coefficients; "
@@ -474,6 +479,12 @@ def bam_fitd(
     y_norm2 = 0.0
     n_iter = 0
 
+    def x_beta(beta: np.ndarray) -> np.ndarray:
+        if x is not None:
+            return np.asarray(x @ beta, dtype=np.float64)
+        assert compact is not None
+        return compact.xb(beta)
+
     def s_lambda(log_sp: np.ndarray) -> np.ndarray:
         out = np.zeros((p, p))
         for lj, s in zip(np.exp(log_sp[:n_sp]), penalty_blocks, strict=True):
@@ -486,7 +497,7 @@ def bam_fitd(
         n_halv = 0
         if it == 1 or not additive:
             if it > 1:
-                eta = x @ coef + off
+                eta = x_beta(coef) + off
                 slam = s_lambda(lsp)
                 beta_cur = coef.copy()
                 if it > 2:
@@ -519,9 +530,10 @@ def bam_fitd(
             z = (eta - off) + (y - mu) / mu_eta
             w = (wt * mu_eta**2) / family.variance(mu)
             y_norm2 = float(np.sum(w * z**2))
-            if compact is None:
+            if x is not None and compact is None:
                 xx, f = _weighted_cross_products(x, w, w * z)
             else:
+                assert compact is not None
                 xx, f = compact.cross_products(w, w * z)
         else:
             # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
@@ -581,7 +593,7 @@ def bam_fitd(
         )
     if prop is None:
         raise HgamComputationError("bam_fitd: converged before any smoothing step.")
-    eta_out = x @ coef + off
+    eta_out = x_beta(coef) + off
     f_mat = prop.pp @ xx
     scale = float(np.exp(log_phi))
     return BamFitdResult(

@@ -30,6 +30,7 @@ import numpy as np
 from hgam.engine.gam_basis_cr import constraint_frame
 from hgam.engine.gam_model import (
     EngineGAMFit,
+    ModelDesign,
     _dispersion_or_nan,
     _per_term_edf,
     _warn_if_rank_deficient,
@@ -44,7 +45,13 @@ from hgam.frontend.bam_fitd import bam_fitd
 from hgam.frontend.discrete import DiscreteIndex, discrete_index, discretise_frame
 from hgam.frontend.discrete_design import CompactDesign, compact_design
 
-__all__ = ["fit_engine_bam"]
+__all__ = ["DENSE_REFERENCE", "fit_engine_bam"]
+
+DENSE_REFERENCE = False
+"""hgam's reference route for tests, not an mgcv option: when ``True``, a model whose compact design is ported
+is fitted from the n x p design on the data rows (``X beta``, the cross products and the rank pivot all read
+it) with the same penalties, from ``mf0``. ``tests/test_discrete_xwxd.py`` and
+``tests/test_discrete_rank_pivot.py`` hold the compact route to it."""
 
 
 def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray) -> EngineGAMFit:
@@ -93,9 +100,20 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     compact = _compact_or_none(model, data, y, index)
     data = discretise_frame(model, data)
     with constraint_frame(mf0):
-        full_design = assemble_model_design(model, data)
+        # gam.setup(..., data = mf0) (bam.r): where the compact design is ported, the penalties, their
+        # scale.penalty step and the term layout come from the bases on mf0's rows, as in mgcv, and the fit
+        # reads X only through the compact design, so the n x p matrix is never formed. A model with a term
+        # compact_design refuses builds the dense design on the data rows, penalties included (DEFERRED: their
+        # scale.penalty step is then over the data rows, not mf0's).
+        if compact is None:
+            full_design = assemble_model_design(model, data)
+        else:
+            full_design = _without_x(assemble_model_design(model, mf0))
+            if DENSE_REFERENCE:
+                full_design = ModelDesign(x=assemble_model_design(model, data)["x"], **full_design)
+                compact = None
     # The rank pivot and the warning read X through bam's compact design where it is ported (TSQR of X N
-    # over blocks of rows, CompactDesign.r_factor), so neither needs full_design["x"].
+    # over blocks of rows, CompactDesign.r_factor).
     xn_factor = None if compact is None else compact.r_factor
     design = pivot_design(full_design, xn_factor)
     # A structurally redundant coefficient (a bare s(x) beside s(x, by=f), ADR-256) is pivoted
@@ -115,7 +133,7 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         dropped = np.setdiff1d(np.arange(int(design["full_width"])), np.asarray(kept, dtype=np.intp))
         compact = dataclasses.replace(compact, drop=dropped)
     res = bam_fitd(
-        design["x"],
+        design.get("x"),
         design["penalty_blocks"],
         y,
         family,
@@ -164,6 +182,11 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         fit_method="fREML-discrete",
         scale_override=None if family.dispersion_fixed else res.scale,
     )
+
+
+def _without_x(design: ModelDesign) -> ModelDesign:
+    """``design`` without its ``x`` (built on ``mf0``'s rows, so not the fit's design)."""
+    return ModelDesign(penalty_blocks=design["penalty_blocks"], term_blocks=design["term_blocks"])
 
 
 def _compact_or_none(

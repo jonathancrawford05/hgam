@@ -89,7 +89,7 @@ def test_xwxd_reaches_every_branch(load_fixture):
 
 @pytest.fixture(scope="module")
 def exit_fit_steps():
-    """The exit fit through ``hgam.bam`` on the dense path (``_compact_or_none`` patched to ``None``), with
+    """The exit fit through ``hgam.bam`` on the dense path (``bam_fit.DENSE_REFERENCE`` set), with
     the model and data it received and the dense design, weights and ``w z`` of its last ``X'WX`` / ``X'Wz``
     (``_weighted_cross_products``), and the fit."""
     ref, rows = _load("xbd_exit_formula"), _load("bam_discrete_exit_formula")
@@ -116,7 +116,7 @@ def exit_fit_steps():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(api, "fit_engine_bam", capture_fit)
         mp.setattr(bam_fitd, "_weighted_cross_products", capture_cross)
-        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        mp.setattr(bam_fit, "DENSE_REFERENCE", True)
         seen["fit"] = hgam.bam(
             HGAM_FORMULA,
             data=data,
@@ -276,7 +276,7 @@ def test_a_rank_pivoted_fit_on_the_compact_design_is_the_dense_fit(margin):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(bam_fit, "bam_fitd", spy)
         compact = fit()
-        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        mp.setattr(bam_fit, "DENSE_REFERENCE", True)
         dense = fit()
     assert len(drops) == 2 and drops[1] is None
     np.testing.assert_array_equal(drops[0], compact.pivoted_columns)

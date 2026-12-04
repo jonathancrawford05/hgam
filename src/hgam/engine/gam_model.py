@@ -138,6 +138,7 @@ __all__ = [
     "EngineGAMFit",
     "TermBlock",
     "assemble_model_design",
+    "design_width",
     "fit_engine_gam",
     "pivot_design",
     "resolve_family",
@@ -254,7 +255,11 @@ class ModelDesign(TypedDict):
     already used, generalised from exactly three fixed terms to any
     ``ModelSpec`` built from ``"cr"``/``"ti"`` terms."""
 
-    x: np.ndarray
+    x: NotRequired[np.ndarray]
+    """The n-row design. Absent on a discrete fit whose compact design is ported
+    (:func:`~hgam.frontend.bam_fit.fit_engine_bam`): that fit reads ``X`` only through the compact design,
+    so the n x p matrix is never formed (0.2 slice 3c).
+    :func:`design_width` gives the column count either way."""
     penalty_blocks: tuple[np.ndarray, ...]
     term_blocks: tuple[TermBlock, ...]
     kept_columns: NotRequired[tuple[int, ...]]
@@ -427,6 +432,15 @@ def assemble_model_design(model: ModelSpec, data: Mapping[str, np.ndarray]) -> M
     return ModelDesign(x=x, penalty_blocks=penalty_blocks, term_blocks=tuple(term_blocks))
 
 
+def design_width(design: ModelDesign) -> int:
+    """The full column count of ``design`` (the intercept and every term), with or without ``x``."""
+    if "full_width" in design:
+        return int(design["full_width"])
+    if "x" in design:
+        return int(design["x"].shape[1])
+    return int(design["term_blocks"][-1]["end"]) if design["term_blocks"] else 1
+
+
 def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> ModelDesign:
     """Eliminate the coefficients the data cannot identify (Slice 9, ``mgcv``'s pivoting).
 
@@ -437,9 +451,9 @@ def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> Mode
 
     ``xn_factor``, when given, is how the pivot reads ``X`` (a discrete fit's compact design,
     :func:`~hgam.engine.gam_rank_pivot.pivot_kept`); the decision is then taken without ``design["x"]``,
-    which is only subset.
+    which is only subset, or left out when ``design`` carries none.
     """
-    full_width = design["x"].shape[1]
+    full_width = design_width(design)
     if xn_factor is None:
         x_kept, blocks_kept, kept = pivot_out(design["x"], design["penalty_blocks"])
     else:
@@ -448,8 +462,15 @@ def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> Mode
         return design
     if xn_factor is not None:
         idx = np.asarray(kept, dtype=np.intp)
-        x_kept = np.ascontiguousarray(design["x"][:, idx])
         blocks_kept = tuple(np.ascontiguousarray(b[np.ix_(idx, idx)]) for b in design["penalty_blocks"])
+        if "x" not in design:
+            return ModelDesign(
+                penalty_blocks=blocks_kept,
+                term_blocks=design["term_blocks"],
+                kept_columns=kept,
+                full_width=full_width,
+            )
+        x_kept = np.ascontiguousarray(design["x"][:, idx])
     return ModelDesign(
         x=x_kept,
         penalty_blocks=blocks_kept,
@@ -473,7 +494,7 @@ def _warn_if_rank_deficient(
     """
     if pivoted.get("kept_columns") is None:
         return
-    p = full["x"].shape[1]
+    p = design_width(full)
     v = directions_through(full["penalty_blocks"], xn_factor or dense_xn_factor(full["x"]), p)
     n_dir = v.shape[1]
     involved = np.abs(v).max(axis=1) > 1e-8
@@ -740,6 +761,12 @@ class EngineGAMFit:
                 "depends on the square root of V_beta, hence on which coefficient is "
                 "eliminated: re-fitting one design with different pivots moved Vc se by "
                 "1.8e-2..9.5e-2 against mgcv (tier 1, ADR-255). Use unconditional=False."
+            )
+        if "x" not in self.design:
+            raise HgamNotImplementedError(
+                "EngineGAMFit.vcov: this fit carries no n x p design (a discrete fit reads X only through "
+                "its compact design), so the covariance cannot be rebuilt from it; the fitter's own Vp "
+                "(vp_override) is the one served."
             )
         family = resolve_family(self.model.family, self.model.link)
         scale = 1.0 if family.dispersion_fixed else float(self.dispersion.fletcher)

@@ -140,3 +140,24 @@ One fit, `benchmarks/large_frame.py`, tier 1, one thread, timed fits (median fir
 Inside this machine's 10% run-to-run spread. Against main, eta and se at the 1000 benchmark rows are identical (the
 rank decision and the fit did not move) and per-term edf moved by 8.4e-10 at 10^6 (2.3e-12 at 10^5). Peak memory
 falls by about 0.1 GB only: the n x p design is still built, and the peak is not in the edf's weighted copy.
+
+## Slice 3c, step 1b, rest: no n x p design in the discrete fit (2026-12-04)
+
+Where the compact design is ported, `fit_engine_bam` builds the penalties and the term layout on `mf0`'s rows, as
+`gam.setup(..., data = mf0)` does (bam.r), and never forms the n-row design: `X beta` is `Xbd` on the compact
+design (`CompactDesign.xb`), and the cross products, rank pivot and per-term edf read it as in steps 1a and 1b. The
+fit's `design` carries no `"x"`. Building the penalties on `mf0` is mgcv's path: the ti term's `scale.penalty` step
+depends on the rows it is evaluated at, and on the data rows it missed mgcv's `S` by 6.0e-2; on `mf0` it is 2.1e-10
+(section 54). The exit fit's smoothing parameters against mgcv: 5.6e-2 relative on main, 6.8e-3 here (not gated).
+
+One fit, `benchmarks/large_frame.py`, tier 1, one thread, timed fits (main and this step run alternately):
+
+| n | main (s) | this step (s) | main peak RSS (MB) | this step peak RSS (MB) |
+|---|---|---|---|---|
+| 100 000 | 8.04, 8.64, 10.9; 8.57, 8.96, 10.41 | 7.95, 8.91, 9.76; 8.26, 9.01, 7.21 | 495, 497 | 192, 194 |
+| 1 000 000 | 103.9, 95.1 | 90.8, 88.2 | 3401 | 761 |
+
+Peak memory falls by 61% at 10^5 and 78% at 10^6. Time is main's within this machine's spread: `Xbd` costs about
+7 ms more per call than the dense gemv at 10^5 (15 ms against 8 ms, 35 calls a fit), and not assembling the n-row
+design saves about as much. Against main, at the 1000 benchmark rows: eta 1.5e-8 (10^5) and 1.2e-7 (10^6)
+absolute, se 3.3e-7 and 2.9e-6 relative, edf 3.1e-6 and 6.1e-5, sp 1.5e-2 relative (the ti penalty's scale).

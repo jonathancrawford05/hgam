@@ -1,5 +1,15 @@
 # Development session log
 
+## 2026-12-04 (follow-up on PR #92): Q1 decided
+
+Jonathan answered Q1 in the development session: option (a), keep `atol=1e-6` on the route-equivalence check; such widenings need no question. Recorded in `CONTINUATION.md` and the PR body. No code change; tests unchanged at 1113.
+
+## 2026-12-04 (seventy-ninth slice): 0.2 slice 3c, step 1b, rest, no n x p design in the discrete fit
+
+No open PR. Where the compact design is ported, `fit_engine_bam` builds the penalties on `mf0` (as `gam.setup(..., data = mf0)`; new section 54) and never forms `x`: `bam_fitd(None, compact=)` takes X beta by `Xbd`; `DENSE_REFERENCE` is the tests' dense route.
+Tests: 1108 → 1113 (+5 in `tests/test_discrete_no_design.py`). `make lint` clean. Section 54 S vs mgcv 2.1e-10 (data rows 6.0e-2); Xbd vs x @ beta route eta 1.6e-9; exit fit eta 8.2e-8, se 7.2e-7, edf 1.4e-6; sp vs mgcv 6.8e-3 (main 5.6e-2). Every other fixture byte for byte; 30 margins rose at rounding level, 21 fell.
+Tier 1: peak RSS 10^6 761 vs 3401 MB, 10^5 193 vs 496 MB; time within noise. One route-equivalence check widened 1e-8 → 1e-6 (flat fREML direction; Q1 for Jonathan). Next: step 2, the per-design xwxd choice.
+
 ## 2026-12-04 (seventy-eighth slice): 0.2 slice 3c, step 1b, first part, rank pivot and per-term edf without `x`
 
 No open PR. Where the compact design is ported, `fit_engine_bam`'s rank pivot and warning read X through `CompactDesign.r_factor` (TSQR of X N, `pivot_kept`) and the per-term edf's X'WX through `cross_products`; `design["x"]` is still built and used for X beta.

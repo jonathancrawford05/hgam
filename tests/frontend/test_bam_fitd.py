@@ -9,6 +9,7 @@ import dataclasses
 import numpy as np
 import pytest
 
+import hgam.frontend.bam_fit as bam_fit
 from hgam.engine.gam_family import Family, binomial_cloglog, poisson_log
 from hgam.engine.gam_initial_sp import (
     initial_log10_lambda,
@@ -302,8 +303,18 @@ class TestBamVpUsesFisherWeights:
         )  # fmt: skip
         assert fit.vp_override is not None
         np.testing.assert_allclose(fit.vcov(), fit.vp_override)
+        # The compact route carries no n x p design, so the REML path's rebuild is refused by name there.
+        with pytest.raises(HgamNotImplementedError, match="n x p design"):
+            dataclasses.replace(fit, vp_override=None).vcov()
         # The REML path's rebuild at the same coefficients uses the Fisher weights too (gdi1's rV,
-        # section 37), so it reproduces the iteration's own PP: same fit, vp_override dropped.
+        # section 37), so it reproduces the iteration's own PP: same fit on the dense reference route
+        # (which keeps the design), vp_override dropped.
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(bam_fit, "DENSE_REFERENCE", True)
+            fit = gam(
+                'y ~ s(age, bs="cr", k=8)', df, 'binomial(link="cloglog")', weights="n",
+                method="fREML", discrete=True,
+            )  # fmt: skip
         rebuilt = dataclasses.replace(fit, vp_override=None).vcov()
         se_bam = np.sqrt(np.diag(fit.vcov()))
         se_rebuilt = np.sqrt(np.diag(rebuilt))

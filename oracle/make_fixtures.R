@@ -1579,4 +1579,10 @@ w53b <- 0.5 + (seq_len(n52) %% 7) / 7; y53b <- d52$y
 put("xwxd_te_factor_by", list(w = w53b, y = y53b, xwx = xwxd_of(G52b, w53b, drop = drop52b),
   xwy = xwyd_of(G52b, w53b, y53b, drop = drop52b), lt = lt52b,
   xwx_lt = xwxd_of(G52b, w53b, lt = lt52b, rt = lt52b), xwy_lt = xwyd_of(G52b, w53b, y53b, drop = drop52b, lt = lt52b)))
+# 54. The penalties of section 14's discrete fit, as gam.setup builds them on discrete.mf's padded frame mf0 (bam.r):
+# each smooth's S matrices after its constraint and scale.penalty (with select = TRUE the null-space penalty is the
+# last), and its 1-based coefficient range. The scale.penalty step of a ti term depends on which rows the basis is
+# evaluated at, so building it on the data rows instead moves that term's penalties by 1.7% (0.2 slice 3c, step 1b).
+put("bam_discrete_exit_penalties", list(smooths = lapply(G52a$smooth, function(s) list(label = s$label,
+  first = s$first.para, last = s$last.para, S = lapply(s$S, unname)))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

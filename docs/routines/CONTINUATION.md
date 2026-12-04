@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-04, the seventy-eighth slice: 0.2 slice 3c, step 1b, first part (the discrete fit's rank
-pivot and per-term edf without `design["x"]`). Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-04, the seventy-ninth slice: 0.2 slice 3c, step 1b, rest (the discrete fit never forms the
+n x p design; penalties on `mf0`). Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -590,68 +590,32 @@ lt` (mgcv's own `XWXd1` is wrong there; DEFERRED), `drop` with `lt` in `xwxd`, s
 convention. Tier 1: every product 1e-15 against mgcv and against hgam's dense X'WX / X'Wz on the exit fit (gate
 1e-8). The fit still uses the dense design. Tests: 1093.
 
+The discrete fit without the n x p design (0.2 slice 3c, step 1b, 2026-12-04; section 54,
+`tests/test_discrete_no_design.py`): penalties on `mf0` (2.1e-10 against mgcv's S), `X beta` by `Xbd`, the fit's
+design has no `"x"`. Tests: 1113, no xfail.
+
 ## Next slice
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
-are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Starting table,
-tier 1 (`docs/findings/0003-large-frame.md`): every key result in gate at 10^5 and 10^6; hgam 1.24 and 1.04 times
-mgcv's time, peak memory 3.4 GB at 10^6 against mgcv's 0.9 GB. At 2e5 rows 55% of the time is the dense X'WX.
+are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. 3c's first attempt
+(2026-12-02, not merged) was slower than dense X'WX; Jonathan decided Q1 on PR #89 (2026-12-03): option (d), chunked
+dense X'WX by default, compact `xwxd` / `xwyd` where unique index pairs are few.
 
-**3c was tried on 2026-12-02 and not merged** (finding 0003, "Slice 3c attempt"): `bam_fitd` on `xwxd` / `xwyd` /
-`xbd` was correct (every test, eta 5e-8 from the dense path at 10^6) but 1.6 to 2.8 times slower than the dense
-X'WX at 10^5 and 10^6, under three accumulation schemes. Unique index pairs are 0.95 n and 0.63 n there.
-**Jonathan decided Q1 on PR #89 (2026-12-03): option (d)**, as proposed in the PR comment of 2026-12-02 (the
-reason: at 3 x 10^7 the gate that fails is memory, not time, and at 10^5 to 10^6 dense BLAS is the faster path).
+**Step 1 is done.** 1a (2026-12-03): X'WX / X'Wz by `CompactDesign.cross_products` (4 MB row blocks). 1b first part
+(2026-12-04): rank pivot by `CompactDesign.r_factor` (TSQR of X N), per-term edf by the chunked X'WX. **1b rest
+(2026-12-04, seventy-ninth slice, PR on `dev/2026-12-04-no-dense-design`):** where the compact design is ported,
+`fit_engine_bam` builds the penalties and term layout on `mf0` (`assemble_model_design(model, mf0)`, as
+`gam.setup(..., data = mf0)`; section 54 holds every smooth's S to mgcv at 2.1e-10, the data rows missed by 6e-2 on
+the ti), `bam_fitd(None, ..., compact=)` takes `X beta` by `Xbd`, and the fit's `design` has no `"x"`
+(`design_width` gives the width; `vcov()`'s rebuild without `vp_override` is refused by name). `bam_fit.DENSE_REFERENCE`
+is the tests' reference route (the n-row design on the data rows, same `mf0` penalties). Tier 1, one thread: 10^6
+peak RSS 761 MB against main's 3401 MB, time 88 to 91 s against 95 to 104 s; 10^5 193 MB against 496 MB, time within
+noise. Exit-fit sp against mgcv 6.8e-3 (was 5.6e-2). Finding 0003, "Slice 3c, step 1b, rest".
 
-Step 1 is split in two (Jonathan, PR #89, 2026-12-03). Chunking `bam_fitd`'s products alone does not lower peak
-memory: `fit_engine_bam` still builds the n x p design (`assemble_model_design`) for the rank pivot, the per-term edf
-and the copy kept on the fit. The archived 3c variants (branch `experiment/0.2-3c-compact-bam-fitd`) moved peak RSS
-at 10^5 from 482 to 492 MB.
+If that PR's question (below) is answered with option (b), do it first: one test file, no fixture.
 
-**Step 1a is done (2026-12-03, seventy-seventh slice):** `bam_fitd(..., compact=)` forms X'WX and X'Wz by
-`CompactDesign.cross_products` (`src/hgam/frontend/discrete_design.py`): dense rows of 4 MB blocks of data rows
-(`CHUNK_BYTES`, about 4 000 rows; larger blocks were 1.6 times slower, finding 0003), gathered transposed from the
-compact design. `fit_engine_bam` builds the compact design from the same `discrete_index` as `mf0`
-(`_compact_or_none`, `None` for terms `compact_design` refuses) and passes pivoted-out columns as `drop`. Time is
-the dense path's within noise at 10^5 and 10^6; peak memory unchanged (3.47 GB at 10^6). **`X beta` is still
-`x @ coef`:** `xbd` took 0.32 s per call against 0.13 s at 10^6, which made the fit 10% slower when used.
-
-**Step 1b, first part, is done (2026-12-04, seventy-eighth slice):** where the compact design is ported,
-`fit_engine_bam` takes the rank pivot and the rank-deficiency warning through `CompactDesign.r_factor` (TSQR of
-`X N`, `gam_rank_pivot.pivot_kept` / `directions_through` with an `XNFactor` callable; singular values, not
-eigenvalues of `N'X'XN`, so the cut is unchanged) and the per-term edf's `X'WX` through
-`CompactDesign.cross_products` (`_per_term_edf(..., xtwx_of=)`). Held to the dense route in
-`tests/test_discrete_rank_pivot.py` (same pivoted columns and warning on `f + s(x) + s(f, x, bs="sz")`; edf at the
-same fit 1.7e-11). Ladder: 10^6 86.3 s / 3392 MB against main's 91.2 s / 3491 MB (finding 0003). `design["x"]` is
-still built (`assemble_model_design`), subset by `pivot_design`, and used for `X beta`.
-
-Next run, **step 1b, rest: no n x p design in the discrete fit** (the memory acceptance). The rank pivot and
-per-term edf bullets below are done; what remains is `X beta` and not building `x`:
-- Not building `x`: `assemble_model_design` hstacks every term's n-row design. On the compact path the fit needs
-  only its `penalty_blocks`, `term_blocks` and widths; give it a way to skip the columns (or build them on `mf0`'s
-  rows, where the bases are built anyway) and pass `x=None` on through `pivot_design` (which then only subsets the
-  penalties) and `bam_fitd`.
-- `X beta` without `x`: `bam_fitd` computes `x @ coef` once per P-IRLS iteration (and at the end). From the
-  compact design that is `compact.xb` (`xbd`), 2.5 times the dense gemv at 10^6 (+0.19 s a call, about +7 s a fit,
-  finding 0003 "Slice 3c, step 1a"). Try first: the block gather of `cross_products` with `xt.T @ coef` per block
-  (measure; at 10^5 the full gather was 0.06 s against `xbd`'s 0.017 s, so probably not), or reuse of the
-  previous iteration's eta where `bgam.fitd` allows. If none is cheaper, take `xbd` and record the time cost
-  against the memory saved; if the fit is then slower than mgcv on a rung, say so under "Questions for Jonathan".
-- (Done 2026-12-04, by TSQR rather than eigenvalues.) Rank pivot from cross products: `unidentified_directions` (`gam_rank_pivot.py`) takes `qr(X N)` for a penalty
-  null-space basis `N`; take the same rank from the eigenvalues of `N' X'X N` (X'X by the chunked path, unit weights).
-  The rank decision must not change: hold it on the rank-deficient fixtures (`tests/test_rank_deficient_sz.py`,
-  the ADR-256 warning tests) and say in the docstring where the tolerance moves (eigenvalues are squared singular
-  values). `pivot_out` then drops columns from the compact design as `drop`, not from `x`.
-- (Done 2026-12-04.) Per-term edf: `_per_term_edf` forms `X'WX` from `x` at the final weights; take it from the chunked path at those
-  weights (or `bam_fitd`'s final `xwx`, if its weights are the same; check before reusing).
-- The fit keeps the compact design, not `design["x"]`. Find every later reader of `design["x"]` on a discrete fit
-  (`grep -n 'design\["x"\]' src/`; for example `vcov(unconditional=True)` via `coefficient_covariance`, `k_check`,
-  `gam_check`, `predict`) and give it the compact design or chunked products, or refuse by name until slice 4.
-- Acceptance: every test passes with margins no larger than at rounding level; at 10^6 peak memory below the current
-  3.4 GB, time no worse than dense beyond noise; ladder re-measured at 10^5 and 10^6 (10^7 if the machine allows),
-  time against mgcv and peak memory, in finding 0003.
-
-- **Step 2 (after 1b):** the per-design choice. Compute the share of unique final-marginal index pairs once
+Next run, **step 2: the per-design choice.**
+- Compute the share of unique final-marginal index pairs once
   from `k`; use `xwxd` / `xwyd` below a threshold, chunked dense otherwise. Set the threshold by timing both paths
   at 10^6 and 10^7 with `benchmarks/large_frame.py` (tier 1), record the crossover in finding 0003, and state the
   value in the code with the measurement it came from. Also time both paths on a frame with integer ages and policy
@@ -665,7 +629,7 @@ How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDes
 `_weighted_cross_products(x, w, w * z)`; in `fit_engine_bam`, `compact_design(model, data, y)` on the data before
 `discretise_frame`, `None` on `HgamNotImplementedError`, and `drop = setdiff(range(full_width), kept_columns)` when
 the pivot removes columns. `tests/frontend/test_bam_fitd.py`'s signature test then needs `"compact"`, and a test
-taking the dense reference must patch `bam_fit._compact_or_none` to `None`. In `_xwx_ij`, cache each index-column
+taking the dense reference sets `bam_fit.DENSE_REFERENCE` (since step 1b). In `_xwx_ij`, cache each index-column
 pair's `np.unique` structure across calls (it depends on `k` only) and each tensor term's lead columns per call.
 
 Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
@@ -716,6 +680,14 @@ mgcv's default fit and a tight-tolerance fit against mgcv's tight refit; this su
 that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done in the forty-third slice.
 
 ## Open questions
+
+None open.
+
+Decided on PR #92 (2026-12-04, Jonathan in the development session): Q1 option (a). The route-equivalence check in
+`test_a_rank_deficient_discrete_fit_pivots_the_same_column` stays at `atol=1e-6`. Jonathan's guidance: such a widening
+"hardly warrants my input". A tolerance on a check between two hgam routes (not a key result against mgcv, not a
+gate), widened to absorb rounding amplified by a flat criterion, is explained in the pull request body with the
+numbers and is not raised as a question for Jonathan. Gates and tolerances against mgcv fixtures still are.
 
 Decided on PR #89 (2026-12-03): Q1 option (d), chunked dense X'WX by default and compact `xwxd` / `xwyd` where the
 share of unique index pairs is small, threshold set by measurement; (b), a compiled kernel, stays an "Always ask"

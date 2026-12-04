@@ -3,7 +3,7 @@
 ``fit_engine_bam`` now reads ``X`` for the rank pivot through ``CompactDesign.r_factor`` (TSQR of ``X N``
 over blocks of rows) and forms the per-term edf's ``X'WX`` by ``CompactDesign.cross_products``. Neither is
 an mgcv function: both are hgam's own route to the same numbers, so they are held to hgam's dense path
-(``_compact_or_none`` patched to ``None``), which the fixtures already hold to mgcv. A decision that moved
+(``bam_fit.DENSE_REFERENCE`` set), which the fixtures already hold to mgcv. A decision that moved
 (the rank, the eliminated column) would be a behaviour change; a number that moved beyond rounding would
 be one too. The key results against mgcv stay with ``tests/test_exit.py`` and
 ``tests/test_bam_discrete_fixtures.py``, which run this path.
@@ -64,7 +64,7 @@ def test_pivot_kept_through_a_factor_is_pivot_out_on_a_dense_design():
 
 def test_the_exit_fit_has_the_dense_paths_per_term_edf(exit_fit_steps, margin):  # noqa: F811
     """Full rank in both routes. At the compact route's own fit, the per-term edf from the chunked X'WX is
-    the dense ``design["x"]`` one to rounding. (The two routes' fits differ by more, eta 1.3e-8 and sp
+    the dense design's one to rounding. (The two routes' fits differ by more, eta 1.3e-8 and sp
     2.5e-4 relative: step 1a's cross products sum in another order, which moves where the iteration stops.)"""
     seen = exit_fit_steps
     fit = bam_fit.fit_engine_bam(seen["model"], seen["data"], seen["y"])
@@ -72,7 +72,9 @@ def test_the_exit_fit_has_the_dense_paths_per_term_edf(exit_fit_steps, margin): 
     family = resolve_family(fit.model.family, fit.model.link)
     penalty = sum(lj * block for lj, block in zip(fit.lambda_, fit.design["penalty_blocks"], strict=True))
     mu = family.link.linkinv(fit.eta)
-    dense = _per_term_edf(fit.design, family, fit.eta, mu, penalty, fit.prior_weights)
+    assert "x" not in fit.design  # the compact route never forms the n x p design
+    dense_design = {**fit.design, "x": np.asarray(seen["x"])}  # the dense route's, on the data rows
+    dense = _per_term_edf(dense_design, family, fit.eta, mu, penalty, fit.prior_weights)
     assert dense.keys() == fit.edf_per_term.keys()
     diff = max(abs(fit.edf_per_term[k] - v) for k, v in dense.items())
     margin("per-term edf", "chunked vs dense X'WX, max abs", diff, "rounding", "bam_discrete_exit_formula")
@@ -102,13 +104,15 @@ def test_a_rank_deficient_discrete_fit_pivots_the_same_column(load_fixture):
     fx = load_fixture("bam_discrete_binomial_cloglog_f_sz_select")
     fit, messages = _f_sz_fit(fx)
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        mp.setattr(bam_fit, "DENSE_REFERENCE", True)
         dense, dense_messages = _f_sz_fit(fx)
     assert len(fit.pivoted_columns) > 0
     assert fit.pivoted_columns == dense.pivoted_columns
     assert fit.design["kept_columns"] == dense.design["kept_columns"]
     assert len(messages) == 1 and messages == dense_messages
-    # The fits differ as on the exit fit (step 1a's summation order): measured eta 9.7e-10, edf 3.4e-8.
-    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=1e-8)
+    # s(x)'s smoothing parameter stops near exp(21), where the fREML criterion is flat (gradient 9e-6): X beta
+    # by Xbd on the compact design rather than x @ beta (1.8e-15 apart) moves the stop by 5e-4 in log sp and
+    # eta by 5.0e-7 (with x @ beta on both routes it was 9.7e-10). 1e-6 holds that, not more (PR question).
+    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=1e-6)
     for label, value in dense.edf_per_term.items():
         assert abs(fit.edf_per_term[label] - value) < 1e-6, label

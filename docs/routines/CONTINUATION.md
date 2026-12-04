@@ -1,7 +1,8 @@
 # Continuation
 
-Last updated: 2026-12-04, the eightieth slice: 0.2 slice 3c, step 2 (the per-design choice of `xwxd`), measured;
-no fit change; Q1 for Jonathan on the PR. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-04, the eighty-first slice: 0.2 slice 3c, step 3a (the distinct-row reduction in the fit).
+PR #93 (step 2) merged. Read `docs/PRIORITIES.md` before choosing work.
+
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -617,15 +618,19 @@ Finding 0003, "a compiled `XWXd` kernel, measured": at 10^6, one thread, 1.25 to
 at 10^7, 4 threads, 6.2 against 10.7 and 2.25 against 10.4. Kernel on the reduced rows: 0.126 s (one thread) and
 0.043 s (4 threads) on the integer frame at 10^6. Agreement with chunked within 1.2e-14 (X'WX) and 2.8e-14 (X'Wz).
 
-**Next slice: the row reduction (0.2 slice 3c, step 3a).** Jonathan decided Q1 on PR #93 (2026-12-04): option (c),
-in this order. First merge PR #93 once a routine review of its head says Ready (its review nits are all done). Then:
+**Step 3a done (2026-12-04, eighty-first slice, PR #94 on `dev/2026-12-04-row-reduction`).** Jonathan decided Q1
+on PR #93 (2026-12-04): option (c). `compact_design` sets `rows` (`distinct_rows(k, ks)`, data order) when at most
+`DISTINCT_SHARE` = 0.9 of rows are distinct; `cross_products` and `xb` then run on the distinct rows; `r_factor` and
+`dense_rows` stay on every data row; a `CompactDesign` whose `rows` does not match `k` is refused. Above the share the
+fit is main's, bit for bit (every fixture test, the synthetic large frame). `tests/test_discrete_rows.py`: products
+9e-16 against the dense design; the exit fit on section 14's frame x 3 against `rows` unset, eta 9.2e-8, edf 6.2e-9.
+One fit on the integer frame at 10^5: 5.2 to 5.8 s against main's 7.0 to 7.5 s. The share rule came from CI: reducing
+every design reordered sums and tipped two fits near their limits on Python 3.14 (finding 0003; DEFERRED's
+flat-ridge line).
 
-1. **Step 3a, the row reduction, its own slice** (this is next): an inverse index over the distinct rows of the
-   index columns `ks` refers to (`benchmarks/xwx_paths.py`'s `unique_rows`), found once per fit;
-   `cross_products`, `xwy` and `xb` run on the distinct rows (weights and `w z` summed by `bincount`, `X beta`
-   gathered back through the inverse). Held to the dense reference at 1e-12. About 60 lines. Measure one full fit
-   at 10^6 on both frames (synthetic and integer, the `--integer` floor of `xwx_paths.py`).
-2. **Step 3b, the kernel:** `src/hgam/engine/_xwxd_numba.py` with the loops of `benchmarks/xwx_kernel.py`
+**Next slice: step 3b, the kernel**, unless Jonathan puts the integer-frame failure first (below):
+
+1. **Step 3b, the kernel:** `src/hgam/engine/_xwxd_numba.py` with the loops of `benchmarks/xwx_kernel.py`
    (`acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c
    counterpart (`XWXijs` / `indReduce` / `singleXty` / `tensorXty`, mgcv 1.9-4). `xwxd` / `xwyd` call it when Numba
    imports and keep the NumPy loops otherwise; `CompactDesign` then uses `xwxd` / `xwyd` (with `drop`) when the
@@ -633,6 +638,13 @@ in this order. First merge PR #93 once a routine review of its head says Ready (
    **Numba is approved as an optional extra named `fast`, never core**; add one CI job that installs it and runs
    the suite. Threads over term pairs stay with slice 6 unless they come almost free with the kernel. Measure one
    full fit at 10^6 on both frames.
+
+2. **Carried, found in step 3a: the integer-age frame does not fit.** `benchmarks/xwx_paths.py --integer`'s frame
+   (whole-year AttdAge and PolYear, as real experience data) stops `hgam.bam` with "bam_fitd: non-finite deviance"
+   at 2 x 10^4 and 10^6 (main too); 10^5 converges. `bam_fitd` step-halves a non-finite deviance only from
+   iteration 3. Needs R (`apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`) to see what mgcv's `bam` does
+   on the same frame (`large_frame.R` with the same floor). DEFERRED has the line. It blocks measuring 3a and 3b
+   on the integer frame at 10^6, and real data look like this frame, so take it before 3b if R is available.
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and

@@ -199,7 +199,7 @@ def test_chunked_cross_products_are_the_dense_ones(exit_fit_steps, block_rows, m
     if block_rows == 1:
         # One row per block: the extreme summation order, on a prefix to keep the test quick.
         n = 300
-        cd = dataclasses.replace(cd, k=cd.k[:n])
+        cd = dataclasses.replace(cd, k=cd.k[:n], rows=None)  # every data row, one per block
         x = np.asarray(seen["x"])[:n]
         w, wz = seen["w"][:n], seen["wz"][:n]
         xx_ref, xy_ref = bam_fitd._weighted_cross_products(x, w, wz)

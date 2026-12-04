@@ -21,9 +21,9 @@ reaches it; the fit sets it to the columns hgam's rank pivot removes.
 
 :meth:`CompactDesign.cross_products` is hgam's substitution for ``XWXd`` / ``XWyd``, not mgcv's path:
 it gathers the dense rows of one block of data rows at a time from this design and accumulates
-``X_b' W_b X_b`` and ``X_b' W_b z_b`` with BLAS. Where most index pairs are unique (the synthetic large
-frame), that is faster in NumPy than ``XWXd``'s per-sub-block passes (finding 0003, "Slice 3c attempt";
-Jonathan's decision on PR #89).
+``X_b' W_b X_b`` and ``X_b' W_b z_b`` with BLAS. That is faster in NumPy than ``XWXd``'s per-sub-block
+passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10^5 to 10^7 rows (finding 0003,
+"Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
 """
 
 from collections.abc import Iterator, Mapping

@@ -154,6 +154,28 @@ def test_xwxd_on_hgams_compact_design(exit_fit_steps, load_fixture, margin):
     assert diff_dy < GATE
 
 
+def test_xwxd_pair_cache_does_not_change_the_result(exit_fit_steps, load_fixture, margin):
+    """The index-pair cache (hgam's, 0.2 slice 3c step 2) depends on ``k`` only: kept across calls with
+    different weights, each call still meets mgcv's XWXd and equals the call without it."""
+    seen = exit_fit_steps
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    a = {"X": cd.X, "k": cd.k, "ks": cd.ks, "ts": cd.ts, "dt": cd.dt, "v": cd.v, "qc": cd.qc}
+    ref = load_fixture("xwxd_exit_formula")
+    cache: dict = {}
+    diff = _rel(xwxd(w=np.asarray(ref["w"]), cache=cache, **a), ref["xwx"])
+    assert cache, "the exit design reaches the sparse accumulation, so a pair structure is cached"
+    again = xwxd(w=seen["w"], cache=cache, **a)
+    assert np.array_equal(again, xwxd(w=seen["w"], **a))
+    margin("xwxd", "with the pair cache, max rel", diff, "1e-8 rel", "xwxd_exit_formula")
+    assert diff < GATE
+
+    # The cache is tied to its k: another index matrix of the same shape (rows reordered) is refused,
+    # since the cached pair structure would give a wrong X'WX (PR #93 review, af3befe nit 1).
+    other = dict(a, k=cd.k[::-1].copy())
+    with pytest.raises(HgamValidationError, match="another index matrix"):
+        xwxd(w=seen["w"], cache=cache, **other)
+
+
 # The chunked dense products differ from _weighted_cross_products only in summation order (0.2 slice 3c,
 # step 1a): held at 1e-12 relative, well inside the deterministic-pieces gate.
 CHUNK_GATE = 1e-12

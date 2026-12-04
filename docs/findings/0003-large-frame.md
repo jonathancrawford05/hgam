@@ -161,3 +161,86 @@ Peak memory falls by 61% at 10^5 and 78% at 10^6. Time is main's within this mac
 7 ms more per call than the dense gemv at 10^5 (15 ms against 8 ms, 35 calls a fit), and not assembling the n-row
 design saves about as much. Against main, at the 1000 benchmark rows: eta 1.5e-8 (10^5) and 1.2e-7 (10^6)
 absolute, se 3.3e-7 and 2.9e-6 relative, edf 3.1e-6 and 6.1e-5, sp 1.5e-2 relative (the ti penalty's scale).
+
+## Slice 3c, step 2: the per-design choice of `xwxd` (2026-12-04)
+
+Step 2 was to use `xwxd` / `xwyd` where the share of unique final-marginal index pairs is small and the chunked
+products otherwise, with the threshold set by timing. `xwxd` now keeps each index-column pair's `np.unique`
+structure between calls (the experiment branch's variant 2, `62ebc10`; `tests/test_discrete_xwxd.py` holds it to
+section 53). One X'WX + X'Wz on the exit model's compact design, random weights, tier 1, one thread, median of three
+after one call (10^7: one call after one), `benchmarks/xwx_paths.py` and the session's scratch script for 10^7. The
+integer frame is the large frame with `AttdAge` and `PolYear` floored to whole years (95 and 21 values, not binned),
+as real experience data hold them.
+
+| frame | n | unique AttdAge x PolYear pairs / n | chunked (s) | `xwxd` + `xwyd` (s) | unique index rows / n | reduced (s) |
+|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 0.950 | 0.136 | 0.365 | 0.999 | 0.162 |
+| synthetic | 10^6 | 0.629 | 1.44 | 4.29 | 0.991 | 1.44 |
+| synthetic | 10^7 | 0.100 | 15.1 | 46.3 | — | — |
+| integer | 10^5 | 0.019 | 0.164 | 0.217 | 0.643 | 0.095 |
+| integer | 10^6 | 0.002 | 1.47 | 3.99 | 0.132 | 0.234 |
+| integer | 10^7 | 0.0002 | 15.2 | 46.0 | — | — |
+
+Every route agrees with chunked to 1.2e-14 relative on X'WX and 2.9e-14 on X'Wz on the rows measured (the reduced route
+was not run at 10^7). The pair-share column came from the session's scratch script; `xwx_paths.py` prints the
+unique-index-row share only.
+
+**There is no threshold.** `xwxd` is 2.7 to 3.1 times slower than chunked at 10^6 and 10^7 whether the share is 0.63
+or 0.0002. Its cost does not follow the share: the exit model has about 210 sub-blocks (20 lead columns over the
+term pairs), and each is a few NumPy passes over all n rows (the product of lead columns and weights, then a
+`bincount`), at 17 ms a sub-block at 10^6 (`cProfile`: 3.6 of 4.1 s in `_xwx_ij` itself). mgcv's C fuses those
+passes into one loop per term pair; NumPy cannot. Under option (d) as decided, the choice is therefore always the
+chunked products, and the fit is unchanged.
+
+**What does scale with the data's repetition** is the number of distinct rows of the index columns the design
+refers to. X'WX and X'Wz depend on a data row only through that row of `k` and its weight, so summing `w` and `w z`
+over rows that share it (one `bincount` each, on an inverse index found once per fit) and forming the products on
+the distinct rows is exact up to summation order. It is hgam's own step, not mgcv's. On the integer frame at 10^6,
+13% of rows are distinct and the products take 0.234 s against 1.47 s; on the synthetic frame nearly every row is
+distinct and it costs nothing (1.44 s both). Finding the inverse took 0.2 s at 10^6, once. The same reduction
+applies to `X beta` (`Xbd` on the distinct rows, then gathered). Not wired into the fit: it changes the mechanism
+Jonathan chose on PR #89, so it is his question on this step's pull request.
+
+## Slice 3c, step 2: a compiled `XWXd` kernel, measured (2026-12-04)
+
+Jonathan asked, on the step 2 pull request, for option (c) to be measured so that it can be planned. The prototype is
+`benchmarks/xwx_kernel.py`: the same branches, `rfac` / `alpha` cost rules and BLAS products as `_xwx_ij` (mgcv
+`XWXijs`, discrete.c 1.9-4), but the O(n) work in Numba: one compiled loop over the rows per term pair accumulates
+`Wbar` for all of the pair's sub-blocks at once, as mgcv's C does, instead of a few NumPy passes per sub-block.
+With `--threads 4` the term-pair blocks run on a thread pool, as `XWXd0` runs them under OpenMP. Numba 0.68.1,
+installed into the session's environment only; it is not an hgam dependency. One X'WX + X'Wz, tier 1, median of
+three after one call (10^7: one after one); `OPENBLAS_NUM_THREADS` equal to the thread count. Times in seconds.
+
+| frame | n | threads | chunked | `xwxd` NumPy | kernel | reduced (chunked) | reduced + kernel |
+|---|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 1 | 0.159 | 0.413 | 0.130 | — | — |
+| integer | 10^5 | 1 | 0.167 | 0.216 | 0.069 | — | 0.049 |
+| synthetic | 10^6 | 1 | 1.62 | 4.38 | 1.25 to 1.39 | 1.67 | 1.02 |
+| synthetic | 10^6 | 4 | 1.11 | — | 0.45 | — | 0.43 |
+| integer | 10^6 | 1 | 1.55 to 1.75 | 4.17 | 0.69 to 0.82 | 0.236 | 0.126 |
+| integer | 10^6 | 4 | 0.99 | — | 0.23 | — | 0.043 |
+| synthetic | 10^7 | 1 | 16.9 | (46.3) | 13.4 | — | — |
+| synthetic | 10^7 | 4 | 10.7 | — | 6.2 | — | — |
+| integer | 10^7 | 1 | 16.2 | (46.0) | 6.7 | — | — |
+| integer | 10^7 | 4 | 10.4 | — | 2.25 | — | — |
+
+Ranges are two runs of the same case (scratch script, then the committed script); the machine is shared. The NumPy
+`xwxd` at 10^7 is the earlier table's. Every kernel result agrees with chunked to 1.2e-14 relative on X'WX and 2.8e-14
+on X'Wz; reduced + kernel to 5.7e-15 and 1.8e-14. The JIT compile costs about 2 s on the first call of a cold Numba
+cache (`cache=True` keeps it on disk afterwards).
+
+What this says:
+
+- **The kernel removes `xwxd`'s NumPy penalty** (3.1 to 6.0 times faster than the NumPy `xwxd`) and beats chunked on
+  every row: 1.2 to 1.3 times on one thread when nearly every row is distinct, 2.1 to 2.4 times on the integer frame.
+- **It scales with threads; chunked does not.** Chunked gains 1.5 to 1.8x from 4 BLAS threads (its blocks are thin); the
+  kernel gains 2.2 to 3.5x, so on 4 threads it is 1.7 to 2.5 times faster than chunked on the synthetic frame and 4.3 to
+  4.6 times on the integer frame.
+- **It combines with the row reduction.** On the integer frame at 10^6 the reduction alone is 0.236 s and the kernel
+  on the reduced rows 0.126 s (0.043 s on 4 threads), 14 to 23 times faster than chunked. On the synthetic frame the
+  reduction alone gains nothing but still helps the kernel (1.02 s against 1.25 to 1.39 s).
+- Where the kernel's time goes at 10^6, one thread (`acc_*` are the accumulation loops): synthetic 1.26 s total,
+  sparse accumulation 0.66 s over up to about 6e5 unique pairs (scattered writes), dense 0.23, diagonal 0.10, sparse product
+  0.15, BLAS and Python 0.13; integer 0.61 s total, dense accumulation 0.50 s (memory-bound reads of `k`, the lead
+  columns and `w`). Fusing more term pairs into one pass would cut the memory traffic further, but that goes beyond
+  mgcv's own loop structure. Not tried.

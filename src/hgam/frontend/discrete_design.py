@@ -26,7 +26,7 @@ frame), that is faster in NumPy than ``XWXd``'s per-sub-block passes (finding 00
 Jonathan's decision on PR #89).
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -160,22 +160,49 @@ class CompactDesign:
             raise HgamValidationError(
                 f"cross_products: w and wz must each have {n} entries; got {w.shape} and {wz.shape}."
             )
+        xx = np.zeros((p, p), dtype=np.float64)
+        xy = np.zeros(p, dtype=np.float64)
+        for start, stop, xt in self._blocks_t(block_rows):
+            xx += (xt * w[start:stop]) @ xt.T
+            xy += xt @ wz[start:stop]
+        return xx, xy
+
+    def r_factor(self, basis: np.ndarray, block_rows: int | None = None) -> np.ndarray:
+        """The triangle ``R`` of ``X N = Q R`` for a ``(width, q)`` basis ``N``, without the ``n x p`` matrix.
+
+        TSQR over the blocks of :meth:`cross_products`: ``R`` is carried from block to block as the QR of
+        ``[R; X_b N]``, which is a QR of ``X N`` up to the signs of ``R``'s rows, so its singular values are
+        those of ``X N``. hgam's helper for the rank pivot
+        (:func:`~hgam.engine.gam_rank_pivot.pivot_kept`); no mgcv counterpart (bam's own pivot is in
+        ``Sl.fitChol``, on ``X'WX``).
+        """
+        basis = np.asarray(basis, dtype=np.float64)
+        if basis.ndim != 2 or basis.shape[0] != self.width:
+            raise HgamValidationError(
+                f"r_factor: the basis must have {self.width} rows (the kept columns); "
+                f"got shape {basis.shape}."
+            )
+        q = basis.shape[1]
+        r = np.zeros((0, q), dtype=np.float64)
+        for _, _, xt in self._blocks_t(block_rows):
+            r = np.linalg.qr(np.vstack([r, xt.T @ basis]), mode="r")
+        return r if r.shape[0] else np.zeros((min(1, q), q), dtype=np.float64)
+
+    def _blocks_t(self, block_rows: int | None) -> Iterator[tuple[int, int, np.ndarray]]:
+        """``(start, stop, X_b')`` for each block of data rows, the kept columns only, transposed. The array
+        is reused between blocks, so a caller uses each before asking for the next. ``block_rows`` defaults
+        to the most rows that fit in :data:`CHUNK_BYTES`."""
+        n = self.k.shape[0]
         rows = block_rows if block_rows is not None else max(1, CHUNK_BYTES // (8 * self.n_coef))
         rows = min(rows, max(n, 1))
         XT = self._transposed_marginals()
         keep = self._keep()
         buffer = np.empty((self.n_coef, rows), dtype=np.float64)
-        xx = np.zeros((p, p), dtype=np.float64)
-        xy = np.zeros(p, dtype=np.float64)
         for start in range(0, n, rows):
             stop = min(n, start + rows)
             out = buffer if stop - start == rows else np.empty((self.n_coef, stop - start), dtype=np.float64)
             xt = self._rows_t(start, stop, XT, out)
-            if keep is not None:
-                xt = xt[keep]
-            xx += (xt * w[start:stop]) @ xt.T
-            xy += xt @ wz[start:stop]
-        return xx, xy
+            yield start, stop, (xt if keep is None else xt[keep])
 
 
 class _Builder:

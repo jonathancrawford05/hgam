@@ -96,7 +96,7 @@ from hgam.engine.gam_family import (
 )
 from hgam.engine.gam_initial_sp import initial_log10_lambda
 from hgam.engine.gam_predict import TermState, fit_term_state, predict_design
-from hgam.engine.gam_rank_pivot import pivot_out, unidentified_directions
+from hgam.engine.gam_rank_pivot import XNFactor, dense_xn_factor, directions_through, pivot_kept, pivot_out
 from hgam.engine.gam_reml_newton import MGCV_NEWTON_CONV_TOL, NewtonLambdaSelection, newton_select_lambdas
 from hgam.engine.gam_reml_optimize import (
     ContinuousLambdaSelection,
@@ -427,18 +427,29 @@ def assemble_model_design(model: ModelSpec, data: Mapping[str, np.ndarray]) -> M
     return ModelDesign(x=x, penalty_blocks=penalty_blocks, term_blocks=tuple(term_blocks))
 
 
-def pivot_design(design: ModelDesign) -> ModelDesign:
+def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> ModelDesign:
     """Eliminate the coefficients the data cannot identify (Slice 9, ``mgcv``'s pivoting).
 
     Returns ``design`` unchanged when it is identified; otherwise a design whose ``x``
     and ``penalty_blocks`` carry only the retained columns, with ``kept_columns`` and
     ``full_width`` recording the full layout. See :mod:`~hgam.engine.gam_rank_pivot`
     for why the fitted function space, ``eta``, edf and ``log|S|_+`` are unchanged.
+
+    ``xn_factor``, when given, is how the pivot reads ``X`` (a discrete fit's compact design,
+    :func:`~hgam.engine.gam_rank_pivot.pivot_kept`); the decision is then taken without ``design["x"]``,
+    which is only subset.
     """
-    x_kept, blocks_kept, kept = pivot_out(design["x"], design["penalty_blocks"])
     full_width = design["x"].shape[1]
+    if xn_factor is None:
+        x_kept, blocks_kept, kept = pivot_out(design["x"], design["penalty_blocks"])
+    else:
+        kept = pivot_kept(design["penalty_blocks"], xn_factor, full_width)
     if len(kept) == full_width:
         return design
+    if xn_factor is not None:
+        idx = np.asarray(kept, dtype=np.intp)
+        x_kept = np.ascontiguousarray(design["x"][:, idx])
+        blocks_kept = tuple(np.ascontiguousarray(b[np.ix_(idx, idx)]) for b in design["penalty_blocks"])
     return ModelDesign(
         x=x_kept,
         penalty_blocks=blocks_kept,
@@ -448,18 +459,22 @@ def pivot_design(design: ModelDesign) -> ModelDesign:
     )
 
 
-def _warn_if_rank_deficient(full: ModelDesign, pivoted: ModelDesign, *, stacklevel: int) -> None:
+def _warn_if_rank_deficient(
+    full: ModelDesign, pivoted: ModelDesign, *, stacklevel: int, xn_factor: XNFactor | None = None
+) -> None:
     """Warn, once per fit, when the specification has unidentified coefficients (ADR-256).
 
     This is the single choke point: ``gam()`` and every direct ``fit_engine_gam`` call
     assemble and pivot here, and the test is the structural one the pivot itself uses
     (``S_j v = 0`` for every penalty and ``X v = 0``), so it does not depend on the response
     or the smoothing parameters. The terms named are those the redundant direction runs
-    through, not the (arbitrary) column that was eliminated.
+    through, not the (arbitrary) column that was eliminated. ``xn_factor`` is as in
+    :func:`pivot_design`.
     """
     if pivoted.get("kept_columns") is None:
         return
-    v = unidentified_directions(full["x"], full["penalty_blocks"])
+    p = full["x"].shape[1]
+    v = directions_through(full["penalty_blocks"], xn_factor or dense_xn_factor(full["x"]), p)
     n_dir = v.shape[1]
     involved = np.abs(v).max(axis=1) > 1e-8
     labels = [b["label"] for b in full["term_blocks"] if bool(involved[b["start"] : b["end"]].any())]
@@ -486,6 +501,7 @@ def _per_term_edf(
     mu: np.ndarray,
     penalty: np.ndarray,
     weights: np.ndarray | None,
+    xtwx_of: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> dict[str, float]:
     """``tr(F)`` restricted to each term's own columns, at the final IRLS
     working weights — the same identity
@@ -498,13 +514,19 @@ def _per_term_edf(
     dict's values gets the *smooth* terms' total, not
     :attr:`EngineGAMFit.edf_total` (which also counts the intercept and would
     be off by approximately 1).
+
+    ``xtwx_of``, when given, forms ``X'WX`` (retained columns) for the working weights without
+    ``design["x"]`` (a discrete fit's chunked products); otherwise it is formed from ``design["x"]``.
     """
-    x = design["x"]
     n = mu.shape[0]
     w = np.ones(n, dtype=np.float64) if weights is None else weights
     deta_dmu = family.link.mu_eta(eta)
     irls_weights = w * deta_dmu**2 / family.variance(mu)
-    xtwx = x.T @ (irls_weights[:, None] * x)
+    if xtwx_of is None:
+        x = design["x"]
+        xtwx = x.T @ (irls_weights[:, None] * x)
+    else:
+        xtwx = xtwx_of(irls_weights)
     hat = np.linalg.solve(xtwx + penalty, xtwx)
     diag = np.diag(hat)
     kept = design.get("kept_columns")

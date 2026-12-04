@@ -1,0 +1,114 @@
+"""A discrete fit's rank pivot and per-term edf without the n-row design (0.2 slice 3c, step 1b, first part).
+
+``fit_engine_bam`` now reads ``X`` for the rank pivot through ``CompactDesign.r_factor`` (TSQR of ``X N``
+over blocks of rows) and forms the per-term edf's ``X'WX`` by ``CompactDesign.cross_products``. Neither is
+an mgcv function: both are hgam's own route to the same numbers, so they are held to hgam's dense path
+(``_compact_or_none`` patched to ``None``), which the fixtures already hold to mgcv. A decision that moved
+(the rank, the eliminated column) would be a behaviour change; a number that moved beyond rounding would
+be one too. The key results against mgcv stay with ``tests/test_exit.py`` and
+``tests/test_bam_discrete_fixtures.py``, which run this path.
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from test_bam_discrete_fixtures import F_SZ, _columns
+from test_discrete_xwxd import exit_fit_steps  # noqa: F401  (module fixture)
+
+import hgam.frontend.bam_fit as bam_fit
+from hgam.engine.gam_model import _per_term_edf, resolve_family
+from hgam.engine.gam_rank_pivot import dense_xn_factor, directions_through, pivot_kept
+from hgam.errors import HgamRankDeficiencyWarning, HgamValidationError
+from hgam.frontend.api import gam
+from hgam.frontend.discrete_design import compact_design
+
+ROUNDING = 1e-10
+
+
+def _singular_values(r: np.ndarray) -> np.ndarray:
+    return np.linalg.svd(r, compute_uv=False)
+
+
+@pytest.mark.parametrize("block_rows", [None, 997, 1])
+def test_r_factor_has_the_singular_values_of_x_n(exit_fit_steps, block_rows, margin):  # noqa: F811
+    seen = exit_fit_steps
+    compact = compact_design(seen["model"], seen["data"], seen["y"])
+    x = np.asarray(seen["x"])
+    assert compact.width == x.shape[1]
+    basis = np.random.default_rng(3).standard_normal((x.shape[1], 6))
+    r = compact.r_factor(basis, block_rows=block_rows)
+    assert r.shape == (6, 6)
+    dense = _singular_values(np.linalg.qr(x @ basis, mode="r"))
+    diff = float(np.max(np.abs(_singular_values(r) - dense)) / dense[0])
+    margin("r_factor", "singular values of X N, max rel", diff, "rounding", "bam_discrete_exit_formula")
+    assert diff < ROUNDING
+    # R'R = N'X'X N: the same triangle up to the signs of its rows.
+    np.testing.assert_allclose(r.T @ r, (x @ basis).T @ (x @ basis), rtol=1e-10, atol=1e-8 * dense[0] ** 2)
+
+
+def test_r_factor_refuses_a_basis_of_the_wrong_height(exit_fit_steps):  # noqa: F811
+    seen = exit_fit_steps
+    compact = compact_design(seen["model"], seen["data"], seen["y"])
+    with pytest.raises(HgamValidationError, match="r_factor"):
+        compact.r_factor(np.ones((compact.width + 1, 2)))
+
+
+def test_pivot_kept_through_a_factor_is_pivot_out_on_a_dense_design():
+    """Two columns equal (one redundant direction, no penalty): the dense and the callable routes agree."""
+    x = np.random.default_rng(0).standard_normal((50, 4))
+    x[:, 3] = x[:, 1]
+    assert pivot_kept([], dense_xn_factor(x), 4) == (0, 1, 2)
+    assert directions_through([], dense_xn_factor(x), 4).shape == (4, 1)
+
+
+def test_the_exit_fit_has_the_dense_paths_per_term_edf(exit_fit_steps, margin):  # noqa: F811
+    """Full rank in both routes. At the compact route's own fit, the per-term edf from the chunked X'WX is
+    the dense ``design["x"]`` one to rounding. (The two routes' fits differ by more, eta 1.3e-8 and sp
+    2.5e-4 relative: step 1a's cross products sum in another order, which moves where the iteration stops.)"""
+    seen = exit_fit_steps
+    fit = bam_fit.fit_engine_bam(seen["model"], seen["data"], seen["y"])
+    assert fit.design.get("kept_columns") is None and seen["fit"].design.get("kept_columns") is None
+    family = resolve_family(fit.model.family, fit.model.link)
+    penalty = sum(lj * block for lj, block in zip(fit.lambda_, fit.design["penalty_blocks"], strict=True))
+    mu = family.link.linkinv(fit.eta)
+    dense = _per_term_edf(fit.design, family, fit.eta, mu, penalty, fit.prior_weights)
+    assert dense.keys() == fit.edf_per_term.keys()
+    diff = max(abs(fit.edf_per_term[k] - v) for k, v in dense.items())
+    margin("per-term edf", "chunked vs dense X'WX, max abs", diff, "rounding", "bam_discrete_exit_formula")
+    assert diff < 1e-9
+
+
+def _f_sz_fit(fx: dict):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fit = gam(
+            F_SZ,
+            _columns(fx),
+            'binomial(link="cloglog")',
+            weights=fx.get("weights", "n"),
+            method="fREML",
+            discrete=True,
+            knots=fx.get("knots"),
+        )
+    messages = [str(w.message) for w in caught if issubclass(w.category, HgamRankDeficiencyWarning)]
+    return fit, messages
+
+
+def test_a_rank_deficient_discrete_fit_pivots_the_same_column(load_fixture):
+    """``f + s(x) + s(f, x, bs="sz")`` without ``select``: the factor's contrasts lie in the sz smooth's null
+    space (section 8's shape, on section 13a's data). The compact route finds the same redundant directions,
+    eliminates the same columns, warns once with the same message, and gives the dense route's fit."""
+    fx = load_fixture("bam_discrete_binomial_cloglog_f_sz_select")
+    fit, messages = _f_sz_fit(fx)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(bam_fit, "_compact_or_none", lambda *args: None)
+        dense, dense_messages = _f_sz_fit(fx)
+    assert len(fit.pivoted_columns) > 0
+    assert fit.pivoted_columns == dense.pivoted_columns
+    assert fit.design["kept_columns"] == dense.design["kept_columns"]
+    assert len(messages) == 1 and messages == dense_messages
+    # The fits differ as on the exit fit (step 1a's summation order): measured eta 9.7e-10, edf 3.4e-8.
+    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=1e-8)
+    for label, value in dense.edf_per_term.items():
+        assert abs(fit.edf_per_term[label] - value) < 1e-6, label

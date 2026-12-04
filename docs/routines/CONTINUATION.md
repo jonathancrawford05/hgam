@@ -1,8 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-03, the seventy-seventh slice: 0.2 slice 3c, step 1a (chunked dense X'WX from the compact
-design), after the docs-only PR #89 (Q1 decided: option (d); step 1 split into 1a and 1b). Read `docs/PRIORITIES.md`
-before choosing work.
+Last updated: 2026-12-04, the seventy-eighth slice: 0.2 slice 3c, step 1b, first part (the discrete fit's rank
+pivot and per-term edf without `design["x"]`). Read `docs/PRIORITIES.md` before choosing work.
 ## State
 
 M0 is done (engine in `src/hgam/engine/`, front end in `src/hgam/frontend/`; errors in `hgam.errors`). The six
@@ -617,19 +616,33 @@ compact design. `fit_engine_bam` builds the compact design from the same `discre
 the dense path's within noise at 10^5 and 10^6; peak memory unchanged (3.47 GB at 10^6). **`X beta` is still
 `x @ coef`:** `xbd` took 0.32 s per call against 0.13 s at 10^6, which made the fit 10% slower when used.
 
-Next run, **step 1b: no n x p design in the discrete fit** (the memory acceptance):
+**Step 1b, first part, is done (2026-12-04, seventy-eighth slice):** where the compact design is ported,
+`fit_engine_bam` takes the rank pivot and the rank-deficiency warning through `CompactDesign.r_factor` (TSQR of
+`X N`, `gam_rank_pivot.pivot_kept` / `directions_through` with an `XNFactor` callable; singular values, not
+eigenvalues of `N'X'XN`, so the cut is unchanged) and the per-term edf's `X'WX` through
+`CompactDesign.cross_products` (`_per_term_edf(..., xtwx_of=)`). Held to the dense route in
+`tests/test_discrete_rank_pivot.py` (same pivoted columns and warning on `f + s(x) + s(f, x, bs="sz")`; edf at the
+same fit 1.7e-11). Ladder: 10^6 86.3 s / 3392 MB against main's 91.2 s / 3491 MB (finding 0003). `design["x"]` is
+still built (`assemble_model_design`), subset by `pivot_design`, and used for `X beta`.
+
+Next run, **step 1b, rest: no n x p design in the discrete fit** (the memory acceptance). The rank pivot and
+per-term edf bullets below are done; what remains is `X beta` and not building `x`:
+- Not building `x`: `assemble_model_design` hstacks every term's n-row design. On the compact path the fit needs
+  only its `penalty_blocks`, `term_blocks` and widths; give it a way to skip the columns (or build them on `mf0`'s
+  rows, where the bases are built anyway) and pass `x=None` on through `pivot_design` (which then only subsets the
+  penalties) and `bam_fitd`.
 - `X beta` without `x`: `bam_fitd` computes `x @ coef` once per P-IRLS iteration (and at the end). From the
   compact design that is `compact.xb` (`xbd`), 2.5 times the dense gemv at 10^6 (+0.19 s a call, about +7 s a fit,
   finding 0003 "Slice 3c, step 1a"). Try first: the block gather of `cross_products` with `xt.T @ coef` per block
   (measure; at 10^5 the full gather was 0.06 s against `xbd`'s 0.017 s, so probably not), or reuse of the
   previous iteration's eta where `bgam.fitd` allows. If none is cheaper, take `xbd` and record the time cost
   against the memory saved; if the fit is then slower than mgcv on a rung, say so under "Questions for Jonathan".
-- Rank pivot from cross products: `unidentified_directions` (`gam_rank_pivot.py`) takes `qr(X N)` for a penalty
+- (Done 2026-12-04, by TSQR rather than eigenvalues.) Rank pivot from cross products: `unidentified_directions` (`gam_rank_pivot.py`) takes `qr(X N)` for a penalty
   null-space basis `N`; take the same rank from the eigenvalues of `N' X'X N` (X'X by the chunked path, unit weights).
   The rank decision must not change: hold it on the rank-deficient fixtures (`tests/test_rank_deficient_sz.py`,
   the ADR-256 warning tests) and say in the docstring where the tolerance moves (eigenvalues are squared singular
   values). `pivot_out` then drops columns from the compact design as `drop`, not from `x`.
-- Per-term edf: `_per_term_edf` forms `X'WX` from `x` at the final weights; take it from the chunked path at those
+- (Done 2026-12-04.) Per-term edf: `_per_term_edf` forms `X'WX` from `x` at the final weights; take it from the chunked path at those
   weights (or `bam_fitd`'s final `xwx`, if its weights are the same; check before reusing).
 - The fit keeps the compact design, not `design["x"]`. Find every later reader of `design["x"]` on a discrete fit
   (`grep -n 'design\["x"\]' src/`; for example `vcov(unconditional=True)` via `coefficient_covariance`, `k_check`,

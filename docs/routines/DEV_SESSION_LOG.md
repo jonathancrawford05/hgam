@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-04 (on PR #93, Jonathan in a development session): the `XWXd` kernel measured
+
+Jonathan asked for option (c) to be measured and penciled in. `benchmarks/xwx_kernel.py`: `_xwx_ij`'s branches with the O(n) accumulation in Numba (not a dependency; installed in the session only). No fit change; finding 0003 has the table.
+Tests: 1114 → 1114. `make lint` clean. Kernel vs chunked within 1.2e-14 / 2.8e-14: 10^6 one thread 1.25 vs 1.62 s (synthetic), 0.69 vs 1.55 (integer); 4 threads 0.45 vs 1.11, 0.23 vs 0.99; 10^7 4 threads 6.2 vs 10.7, 2.25 vs 10.4; with the row reduction 0.126 s (integer, 10^6).
+Review nit `298028b` 1 fixed (2.7 to 3.1), `af3befe` 2 half fixed (claim scoped; pair share still not printed); `af3befe` 1 (cache guard) open.
+Q1 updated: row reduction then kernel in an optional extra `fast` (recommended). Next: per Jonathan's answer; the kernel is CONTINUATION's step 3.
+
 ## 2026-12-04 (eightieth slice): 0.2 slice 3c, step 2, the per-design choice of `xwxd`, measured
 
 No open PR. `xwxd` keeps each index-column pair's structure between calls (`cache=`, experiment variant 2); `benchmarks/xwx_paths.py` times chunked, `xwxd` and a distinct-row reduction. No fit change.

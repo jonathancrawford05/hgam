@@ -601,24 +601,38 @@ are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to secti
 on PR #89 (2026-12-03): option (d), chunked dense X'WX by default, compact `xwxd` / `xwyd` where unique index pairs
 are few. Step 1 (1a, 1b) is done: the discrete fit never forms the n x p design (PR #92, merged 2026-12-04).
 
-**Step 2 (2026-12-04, eightieth slice, PR on `dev/2026-12-04-xwxd-choice`): measured, no threshold.** `xwxd` (now with
-the index-pair cache kept between calls) is 2.6 to 3.1 times slower than the chunked products at 10^6 and 10^7 at
-every share of unique AttdAge x PolYear pairs, 0.63 down to 0.0002 (finding 0003, "Slice 3c, step 2";
+**Step 2 (2026-12-04, eightieth slice, PR #93 on `dev/2026-12-04-xwxd-choice`): measured, no threshold.** `xwxd`
+(now with the index-pair cache kept between calls) is 2.7 to 3.1 times slower than the chunked products at 10^6 and
+10^7 at every share of unique AttdAge x PolYear pairs, 0.63 down to 0.0002 (finding 0003, "Slice 3c, step 2";
 `benchmarks/xwx_paths.py`). The fit keeps the chunked products; nothing in the fit changed. Summing `w` and `w z`
-over distinct rows of the referenced index columns, then forming the products on those rows, is exact up to summation
-order and took 0.234 s against 1.47 s on the integer-age frame at 10^6 (13% distinct rows), and the same 1.44 s on the
-synthetic frame. That changes PR #89's mechanism, so it is **Q1 on this step's PR**:
+over distinct rows of the referenced index columns, then forming the products on those rows (the "row reduction"),
+is exact up to summation order: 0.234 s against 1.47 s on the integer-age frame at 10^6, the same on the synthetic
+frame.
 
-- (a) Recommended: wire the row reduction into the fit: an inverse index over the distinct referenced rows of `k`
-  found once per fit; `cross_products` and `xb` run on the distinct rows (weights summed by `bincount`, `X beta`
-  gathered back); always on, since it costs nothing measurable when every row is distinct (or switch it off above
-  a share of 0.9, set by measurement). About 60 lines plus a test holding it to the dense reference at 1e-12.
-  `xwxd` stays ported and tested but unused by the fit.
-- (b) Leave the fit on the chunked products (as now) and close step 2; go to slice 4.
-- (c) A compiled `XWXd` kernel (an "Always ask" dependency item); not needed on this evidence.
+**Kernel measured (2026-12-04, Jonathan in a development session asked for it, "to get the kernel penciled in for
+the next dev session").** `benchmarks/xwx_kernel.py` (needs Numba; not an hgam dependency) keeps `_xwx_ij`'s
+branches and BLAS products and moves the O(n) accumulation into one Numba loop per term pair, as mgcv's C does.
+Finding 0003, "a compiled `XWXd` kernel, measured": at 10^6, one thread, 1.25 to 1.39 s against chunked 1.62
+(synthetic) and 0.69 to 0.82 against 1.55 to 1.75 (integer); on 4 threads 0.45 against 1.11 and 0.23 against 0.99;
+at 10^7, 4 threads, 6.2 against 10.7 and 2.25 against 10.4. Kernel on the reduced rows: 0.126 s (one thread) and
+0.043 s (4 threads) on the integer frame at 10^6. Agreement with chunked within 1.2e-14 (X'WX) and 2.8e-14 (X'Wz).
 
-If (a): do it as the next run's slice, then measure one fit at 10^6 on both frames (`large_frame.py`, plus an
-`--integer` option there if useful). If (b): slice 4 (`diagXVXd` and chunked predict) next.
+**Next slice, penciled in: the `XWXd` kernel (0.2 slice 3c, step 3), subject to Q1 on PR #93.** First merge PR #93
+(after Q1's answer and its three review nits: the range text (done), the `cache=` guard on `k`'s shape and checksum
+with a test (not done), and `xwx_paths.py` printing the pair share (not done)). Then, on a new branch:
+
+1. If Q1 says the row reduction comes first (recommended), do it as its own slice before the kernel: an inverse
+   index over the distinct referenced rows of `k`, found once per fit; `cross_products`, `xwy` and `xb` on the
+   distinct rows; held to the dense reference at 1e-12. About 60 lines.
+2. The kernel: `src/hgam/engine/_xwxd_numba.py` with the five loops of `benchmarks/xwx_kernel.py` (`acc_diag`,
+   `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c counterpart
+   (`XWXijs` / `indReduce` / `singleXty` / `tensorXty`, mgcv 1.9-4). `xwxd` / `xwyd` call it when Numba imports and
+   keep the NumPy loops otherwise; `CompactDesign` then uses `xwxd` / `xwyd` (with `drop`) instead of the chunked
+   products when the kernel is available. Hold it to section 53 (`xwxd_exit_formula`) at the 1e-8 gate and to the
+   NumPy path at 1e-12; one CI job installs the extra. Threads over term pairs by `nthreads` (slice 6's job, so
+   only if it stays small). Measure one fit at 10^6 on both frames.
+3. Numba goes in an optional extra (proposed name `fast`), never core: that is the "Always ask" item Q1 asks
+   Jonathan to confirm. Without his yes, do step 1 only.
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
@@ -677,9 +691,11 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-Q1 on the step 2 PR (`dev/2026-12-04-xwxd-choice`, 2026-12-04): wire the distinct-row reduction into the fit
-(option (a), recommended), leave the fit on the chunked products and go to slice 4 (b), or a compiled kernel (c).
-Options and numbers in "Next slice" above.
+Q1 on PR #93 (step 2, 2026-12-04, updated after the kernel measurement): (a) wire the row reduction only; (b) close
+step 2 as is and go to slice 4; (c) the Numba kernel in an optional extra `fast`, with the row reduction first
+(recommended now: they multiply, 14 to 23 times faster than chunked on the integer frame at 10^6); (d) the kernel
+without the reduction. Jonathan asked for the kernel to be penciled in for the next development session; the extra
+and its name are his to confirm. Numbers in "Next slice" above and finding 0003.
 
 Decided on PR #92 (2026-12-04, Jonathan in the development session): Q1 option (a). The route-equivalence check in
 `test_a_rank_deficient_discrete_fit_pivots_the_same_column` stays at `atol=1e-6`. Jonathan's guidance: such a widening

@@ -68,6 +68,22 @@ def design(n: int, integer: bool) -> CompactDesign:
     return compact_design(seen["model"], seen["data"], seen["y"])
 
 
+def pair_share(cd: CompactDesign) -> float:
+    """The largest share of unique index pairs (unique pairs / n) over the pairs of distinct
+    final-marginal index columns: on the exit model, AttdAge x PolYear (finding 0003's "pair share"),
+    whichever branch of ``XWXijs`` accumulates it."""
+    n = cd.k.shape[0]
+    last = {int(cd.ks[t + d - 1, 0]): cd.X[t + d - 1].shape[0] for t, d in zip(cd.ts, cd.dt, strict=True)}
+    share = 0.0
+    cols = sorted(last)
+    for a in cols:
+        for b in cols:
+            if a < b:
+                key = cd.k[:, a].astype(np.int64) * last[b] + cd.k[:, b]
+                share = max(share, np.unique(key).size / n)
+    return share
+
+
 def unique_rows(cd: CompactDesign) -> tuple[np.ndarray, np.ndarray]:
     """The first data row of each distinct row of ``k``'s referenced index columns, and each row's one."""
     cols = sorted({c for a, b in cd.ks for c in range(int(a), int(b))})
@@ -118,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     frame = "integer" if args.integer else "synthetic"
     share = first.size / n
     print(f"{frame} frame, n = {n}: {first.size} unique index rows ({share:.4f}), found in {setup:.2f} s")
+    print(f"largest share of unique final-marginal index pairs: {pair_share(cd):.4f}")
     print("| route | first call (s) | median (s) | X'WX diff | X'Wz diff |")
     print("|---|---|---|---|---|")
     ref = None

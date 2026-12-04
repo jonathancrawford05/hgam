@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-04 (on PR #93, review follow-up): Q1 decided, review nits done
+
+Jonathan decided Q1: option (c), the row reduction as the next slice, then the Numba kernel in an optional extra `fast` with one CI job. Recorded in `CONTINUATION.md`.
+Nits: `xwxd`'s `cache=` now records `k`'s shape and digest and refuses another `k` (test added); `xwx_paths.py` prints the AttdAge x PolYear pair share (0.9505 and 0.0192 at 10^5, as the finding's table).
+Tests: 1114 → 1114 (the refusal is an assertion in the existing cache test). `make lint` clean. Next: step 3a, the row reduction.
+
 ## 2026-12-04 (on PR #93, Jonathan in a development session): the `XWXd` kernel measured
 
 Jonathan asked for option (c) to be measured and penciled in. `benchmarks/xwx_kernel.py`: `_xwx_ij`'s branches with the O(n) accumulation in Numba (not a dependency; installed in the session only). No fit change; finding 0003 has the table.

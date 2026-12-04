@@ -19,6 +19,7 @@ Indices here are 0-based: ``k``, ``ts`` and ``lt`` are mgcv's minus one, ``ks`` 
 row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-based coefficient positions.
 """
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -344,6 +345,21 @@ def _sparse_product(pair: _PairIndex, wr: np.ndarray, X_other: np.ndarray, m: in
     return out
 
 
+_CACHE_K = "k"
+
+
+def _check_cache(fn: str, cache: dict, k: np.ndarray) -> None:
+    """Tie ``cache`` to the ``k`` it is filled on: its shape and a digest of its values, stored under
+    ``"k"`` on first use. A later call with another ``k`` is refused."""
+    stamp = (k.shape, hashlib.blake2b(np.ascontiguousarray(k).tobytes(), digest_size=16).hexdigest())
+    seen = cache.setdefault(_CACHE_K, stamp)
+    if seen != stamp:
+        raise HgamValidationError(
+            f"{fn}(): cache was filled on another index matrix k (shape {seen[0]}, now {stamp[0]}); "
+            "pass a fresh dict for each k."
+        )
+
+
 def _xwx_ij(
     Xs: list[np.ndarray],
     k: np.ndarray,
@@ -465,11 +481,15 @@ def xwxd(
 
     ``cache`` (optional, hgam's): a dict kept between calls on the same ``k``, to hold each index-column
     pair's sparsity, which does not change with ``w``. Not an mgcv argument; the result does not depend on it.
+    The cache records the ``k`` it was filled on (shape and a BLAKE2b digest of its values); a call with
+    another ``k`` is refused, since the cached structure would give a wrong ``X'WX``.
     """
     fn = "xwxd"
     pairs = {} if cache is None else cache
     leads: dict[int, list[np.ndarray]] = {}
     Xs, k, ks, vs, pt, width = _check_compact(fn, X, k, ks, ts, dt, v, qc)
+    if cache is not None:
+        _check_cache(fn, cache, k)
     nt = len(ts)
     w = np.asarray(w, dtype=np.float64).reshape(-1)
     if w.shape[0] != k.shape[0]:

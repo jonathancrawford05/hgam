@@ -617,22 +617,22 @@ Finding 0003, "a compiled `XWXd` kernel, measured": at 10^6, one thread, 1.25 to
 at 10^7, 4 threads, 6.2 against 10.7 and 2.25 against 10.4. Kernel on the reduced rows: 0.126 s (one thread) and
 0.043 s (4 threads) on the integer frame at 10^6. Agreement with chunked within 1.2e-14 (X'WX) and 2.8e-14 (X'Wz).
 
-**Next slice, penciled in: the `XWXd` kernel (0.2 slice 3c, step 3), subject to Q1 on PR #93.** First merge PR #93
-(after Q1's answer and its three review nits: the range text (done), the `cache=` guard on `k`'s shape and checksum
-with a test (not done), and `xwx_paths.py` printing the pair share (not done)). Then, on a new branch:
+**Next slice: the row reduction (0.2 slice 3c, step 3a).** Jonathan decided Q1 on PR #93 (2026-12-04): option (c),
+in this order. First merge PR #93 once a routine review of its head says Ready (its review nits are all done). Then:
 
-1. If Q1 says the row reduction comes first (recommended), do it as its own slice before the kernel: an inverse
-   index over the distinct referenced rows of `k`, found once per fit; `cross_products`, `xwy` and `xb` on the
-   distinct rows; held to the dense reference at 1e-12. About 60 lines.
-2. The kernel: `src/hgam/engine/_xwxd_numba.py` with the five loops of `benchmarks/xwx_kernel.py` (`acc_diag`,
-   `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c counterpart
-   (`XWXijs` / `indReduce` / `singleXty` / `tensorXty`, mgcv 1.9-4). `xwxd` / `xwyd` call it when Numba imports and
-   keep the NumPy loops otherwise; `CompactDesign` then uses `xwxd` / `xwyd` (with `drop`) instead of the chunked
-   products when the kernel is available. Hold it to section 53 (`xwxd_exit_formula`) at the 1e-8 gate and to the
-   NumPy path at 1e-12; one CI job installs the extra. Threads over term pairs by `nthreads` (slice 6's job, so
-   only if it stays small). Measure one fit at 10^6 on both frames.
-3. Numba goes in an optional extra (proposed name `fast`), never core: that is the "Always ask" item Q1 asks
-   Jonathan to confirm. Without his yes, do step 1 only.
+1. **Step 3a, the row reduction, its own slice** (this is next): an inverse index over the distinct rows of the
+   index columns `ks` refers to (`benchmarks/xwx_paths.py`'s `unique_rows`), found once per fit;
+   `cross_products`, `xwy` and `xb` run on the distinct rows (weights and `w z` summed by `bincount`, `X beta`
+   gathered back through the inverse). Held to the dense reference at 1e-12. About 60 lines. Measure one full fit
+   at 10^6 on both frames (synthetic and integer, the `--integer` floor of `xwx_paths.py`).
+2. **Step 3b, the kernel:** `src/hgam/engine/_xwxd_numba.py` with the loops of `benchmarks/xwx_kernel.py`
+   (`acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c
+   counterpart (`XWXijs` / `indReduce` / `singleXty` / `tensorXty`, mgcv 1.9-4). `xwxd` / `xwyd` call it when Numba
+   imports and keep the NumPy loops otherwise; `CompactDesign` then uses `xwxd` / `xwyd` (with `drop`) when the
+   kernel is available. Held to section 53 (`xwxd_exit_formula`) at the 1e-8 gate and to the NumPy path at 1e-12.
+   **Numba is approved as an optional extra named `fast`, never core**; add one CI job that installs it and runs
+   the suite. Threads over term pairs stay with slice 6 unless they come almost free with the kernel. Measure one
+   full fit at 10^6 on both frames.
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
@@ -691,11 +691,12 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-Q1 on PR #93 (step 2, 2026-12-04, updated after the kernel measurement): (a) wire the row reduction only; (b) close
-step 2 as is and go to slice 4; (c) the Numba kernel in an optional extra `fast`, with the row reduction first
-(recommended now: they multiply, 14 to 23 times faster than chunked on the integer frame at 10^6); (d) the kernel
-without the reduction. Jonathan asked for the kernel to be penciled in for the next development session; the extra
-and its name are his to confirm. Numbers in "Next slice" above and finding 0003.
+None open.
+
+Decided on PR #93 (2026-12-04): Q1 option (c). The row reduction first, as its own slice; then the `XWXd` kernel as
+step 3b, with Numba approved as an optional extra named `fast` (never a core dependency) and one CI job that
+installs it; the NumPy loops stay as the fallback. Threads over term pairs stay with slice 6 unless almost free.
+Measure one full fit at 10^6 on both frames after each slice. Plan in "Next slice" above.
 
 Decided on PR #92 (2026-12-04, Jonathan in the development session): Q1 option (a). The route-equivalence check in
 `test_a_rank_deficient_discrete_fit_pivots_the_same_column` stays at `atol=1e-6`. Jonathan's guidance: such a widening

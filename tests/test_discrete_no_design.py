@@ -1,10 +1,11 @@
 """A discrete fit without the n x p design (0.2 slice 3c, step 1b, rest).
 
-Where bam's compact design is ported, ``fit_engine_bam`` builds the penalties on ``discrete.mf``'s padded frame
-``mf0``, as ``gam.setup(..., data = mf0)`` does (bam.r), and reads ``X`` only through the compact design: ``X beta``
-by ``Xbd`` (``CompactDesign.xb``), the cross products, the rank pivot and the per-term edf as in steps 1a and 1b.
-The penalties are held to mgcv's (section 54, deterministic pieces, 1e-8 relative). The fit's key results against
-mgcv stay with ``tests/test_exit.py`` and ``tests/test_bam_discrete_fixtures.py``, which run this route.
+Where bam's compact design is ported, ``fit_engine_bam`` builds the penalties on ``discrete.mf``'s padded
+frame ``mf0``, as ``gam.setup(..., data = mf0)`` does (bam.r), and reads ``X`` only through the compact
+design: ``X beta`` by ``Xbd`` (``CompactDesign.xb``), the cross products, the rank pivot and the per-term
+edf as in steps 1a and 1b. The penalties are held to mgcv's (section 54, deterministic pieces, 1e-8
+relative). The fit's key results against mgcv stay with ``tests/test_exit.py`` and
+``tests/test_bam_discrete_fixtures.py``, which run this route.
 """
 
 import numpy as np

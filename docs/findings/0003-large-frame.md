@@ -120,3 +120,23 @@ One fit, `benchmarks/large_frame.py`, tier 1, one thread, median of the timed fi
 Run-to-run spread on this machine is about 10%; the two paths are inside it. Peak memory is unchanged in
 substance (the n x p design is still built, step 1b). eta against the dense path at 10^6: 2.6e-9 absolute, se
 1.4e-8 relative, edf 2.9e-7 absolute.
+
+## Slice 3c, step 1b, first part: rank pivot and per-term edf without `x` (2026-12-04)
+
+`fit_engine_bam` takes the rank pivot and the rank-deficiency warning through `CompactDesign.r_factor` (TSQR of
+`X N` over the same 4 MB row blocks, `pivot_kept` in `gam_rank_pivot.py`) and the per-term edf's `X'WX` through
+`CompactDesign.cross_products` at the final working weights. The rank is taken from the singular values of the
+triangle, as before (not from `N' X'X N`, which squares the condition number and would put a deficient direction
+at the eps floor). `bam_fitd`'s own `xwx` is not reused for the edf: it is at the last iteration's weights, before
+the final coefficient update. `design["x"]` is still built and still used for `X beta`.
+
+One fit, `benchmarks/large_frame.py`, tier 1, one thread, timed fits (median first):
+
+| n | main (s) | this step (s) | main peak RSS (MB) | this step peak RSS (MB) |
+|---|---|---|---|---|
+| 100 000 | 7.68 (7.26, 7.79) | 7.30 (6.96, 7.86) | 509 | 494 |
+| 1 000 000 | 91.2 (90.1, 99.2) | 86.3 (85.8, 87.8) | 3491 | 3392 |
+
+Inside this machine's 10% run-to-run spread. Against main, eta and se at the 1000 benchmark rows are identical (the
+rank decision and the fit did not move) and per-term edf moved by 8.4e-10 at 10^6 (2.3e-12 at 10^5). Peak memory
+falls by about 0.1 GB only: the n x p design is still built, and the peak is not in the edf's weighted copy.

@@ -35,9 +35,17 @@ trips the covariance guard in :mod:`~hgam.engine.gam_vcov`.
 is the one ADR-251 uses for the refusal this module replaces: deficient designs read
 ~1e-15 and identified ones >= 1e-3, so the cut sits in a gap of twelve orders and is
 not tuned against any ``mgcv`` output.
+
+**Without the n-row design.** Every decision here reads ``X`` only through the triangle ``R`` of
+``X N = Q R`` for a ``p x q`` basis ``N``. :func:`pivot_kept` takes that as a callable, so a discrete fit
+passes :meth:`~hgam.frontend.discrete_design.CompactDesign.r_factor`, which builds ``R`` from blocks of
+rows (TSQR: the QR of the stacked block triangles is a QR of ``X N``, up to the signs of ``R``'s rows) and
+never forms ``X``. The singular values of ``R`` are those of ``X N``, so the cut and the rank it gives are
+the dense path's (``tests/test_discrete_rank_pivot.py``); the condition number is not squared, as it would
+be through ``N' X'X N``.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
@@ -45,13 +53,25 @@ from hgam.errors import HgamComputationError
 
 __all__ = [
     "RANK_TOLERANCE",
+    "XNFactor",
     "choose_pivot_columns",
+    "dense_xn_factor",
+    "directions_through",
+    "pivot_kept",
     "pivot_out",
     "unidentified_directions",
 ]
 
 RANK_TOLERANCE = 1.0e-10
 """Relative singular-value / eigenvalue cut (see module docstring)."""
+
+type XNFactor = Callable[[np.ndarray], np.ndarray]
+"""``N -> R`` with ``X N = Q R``, for a ``(p, q)`` basis ``N`` in the design's full column layout."""
+
+
+def dense_xn_factor(x: np.ndarray) -> XNFactor:
+    """The :data:`XNFactor` of an n-row design held in memory."""
+    return lambda basis: np.linalg.qr(x @ basis, mode="r")
 
 
 def unidentified_directions(x: np.ndarray, penalty_blocks: Sequence[np.ndarray]) -> np.ndarray:
@@ -60,7 +80,11 @@ def unidentified_directions(x: np.ndarray, penalty_blocks: Sequence[np.ndarray])
     ``r = 0`` (a ``(p, 0)`` array) for an identified design. Depends on ``X`` and the
     penalty structure only — not on ``y``, the weights or the smoothing parameters.
     """
-    p = x.shape[1]
+    return directions_through(penalty_blocks, dense_xn_factor(x), x.shape[1])
+
+
+def directions_through(penalty_blocks: Sequence[np.ndarray], xn_factor: XNFactor, p: int) -> np.ndarray:
+    """:func:`unidentified_directions` with ``X`` read through ``xn_factor``."""
     s_total = np.zeros((p, p), dtype=np.float64)
     for block in penalty_blocks:
         s_total += block / max(float(np.linalg.norm(block, ord=2)), 1.0e-300)
@@ -73,7 +97,7 @@ def unidentified_directions(x: np.ndarray, penalty_blocks: Sequence[np.ndarray])
     # X N = Q R: the SVD of the small q-column triangle R has the singular values of X N
     # without squaring its condition number (X'X would put a deficient direction at the
     # eps floor, where no relative cut can separate it).
-    r_factor = np.linalg.qr(x @ null_basis, mode="r")
+    r_factor = xn_factor(null_basis)
     _, sv, vt = np.linalg.svd(r_factor, full_matrices=True)
     sv_max = max(float(sv[0]) if sv.size else 0.0, 1.0e-300)
     rank = int(np.count_nonzero(sv > RANK_TOLERANCE * sv_max))
@@ -132,18 +156,42 @@ def pivot_out(
             construction's invariant failed.
     """
     p = x.shape[1]
-    v = unidentified_directions(x, penalty_blocks)
-    if v.shape[1] == 0:
-        return x, tuple(penalty_blocks), tuple(range(p))
-    dropped = set(choose_pivot_columns(v))
-    kept = tuple(j for j in range(p) if j not in dropped)
+    kept = pivot_kept(penalty_blocks, dense_xn_factor(x), p)
+    if len(kept) == p:
+        return x, tuple(penalty_blocks), kept
     idx = np.asarray(kept, dtype=np.intp)
     x_kept = np.ascontiguousarray(x[:, idx])
     blocks_kept = tuple(np.ascontiguousarray(b[np.ix_(idx, idx)]) for b in penalty_blocks)
-    remaining = unidentified_directions(x_kept, blocks_kept).shape[1]
+    return x_kept, blocks_kept, kept
+
+
+def pivot_kept(penalty_blocks: Sequence[np.ndarray], xn_factor: XNFactor, p: int) -> tuple[int, ...]:
+    """The column indices :func:`pivot_out` retains, with ``X`` (``p`` columns) read only through
+    ``xn_factor`` (module docstring, "Without the n-row design"). All of them for an identified design.
+
+    The check that the reduced design is identified embeds the reduced null-space basis in the full
+    layout (zero rows at the eliminated columns), since ``X[:, kept] N = X (E N)``.
+
+    Raises:
+        HgamComputationError: as :func:`pivot_out`.
+    """
+    v = directions_through(penalty_blocks, xn_factor, p)
+    if v.shape[1] == 0:
+        return tuple(range(p))
+    dropped = set(choose_pivot_columns(v))
+    kept = tuple(j for j in range(p) if j not in dropped)
+    idx = np.asarray(kept, dtype=np.intp)
+    blocks_kept = tuple(np.ascontiguousarray(b[np.ix_(idx, idx)]) for b in penalty_blocks)
+
+    def embedded(basis: np.ndarray) -> np.ndarray:
+        full = np.zeros((p, basis.shape[1]), dtype=np.float64)
+        full[idx] = basis
+        return xn_factor(full)
+
+    remaining = directions_through(blocks_kept, embedded, len(kept)).shape[1]
     if remaining:
         raise HgamComputationError(
             f"pivot_out: {remaining} unidentified direction(s) remain after eliminating "
             f"columns {sorted(dropped)}; the pivot selection did not span the null space."
         )
-    return x_kept, blocks_kept, kept
+    return kept

@@ -94,12 +94,15 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     data = discretise_frame(model, data)
     with constraint_frame(mf0):
         full_design = assemble_model_design(model, data)
-    design = pivot_design(full_design)
+    # The rank pivot and the warning read X through bam's compact design where it is ported (TSQR of X N
+    # over blocks of rows, CompactDesign.r_factor), so neither needs full_design["x"].
+    xn_factor = None if compact is None else compact.r_factor
+    design = pivot_design(full_design, xn_factor)
     # A structurally redundant coefficient (a bare s(x) beside s(x, by=f), ADR-256) is pivoted
     # out exactly as the REML path does, with the same warning: eta, edf_total and the Vp se are
     # pivot-invariant. bgam.fitd pivots its own Cholesky for the same direction, so the fitted
     # model is the same one; which coefficient is eliminated (per-term edf) is not identified.
-    _warn_if_rank_deficient(full_design, design, stacklevel=3)
+    _warn_if_rank_deficient(full_design, design, stacklevel=3, xn_factor=xn_factor)
     weights = (
         None if model.weights_column is None else np.asarray(data[model.weights_column], dtype=np.float64)
     )
@@ -129,6 +132,10 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     edf_total = float(np.sum(res.edf))
     with constraint_frame(mf0):
         term_states = tuple(fit_term_state(term, data) for term in model.terms)
+    # Per-term edf at the final working weights, X'WX from the compact design's blocks when it is there.
+    # bam_fitd's own xwx is at the last iteration's weights, before the final coefficient update, so it
+    # is not reused.
+    xtwx_of = None if compact is None else (lambda w: compact.cross_products(w, np.zeros_like(w))[0])
     return EngineGAMFit(
         model=model,
         design=design,
@@ -137,7 +144,7 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         log_lambda=res.log_sp / np.log(10.0),
         lambda_=lam,
         edf_total=edf_total,
-        edf_per_term=_per_term_edf(design, family, eta, mu, penalty, weights),
+        edf_per_term=_per_term_edf(design, family, eta, mu, penalty, weights, xtwx_of),
         reml_score=float("nan"),
         converged=res.converged,
         n_function_evals=res.n_iter,

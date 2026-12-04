@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-04 (seventy-eighth slice): 0.2 slice 3c, step 1b, first part, rank pivot and per-term edf without `x`
+
+No open PR. Where the compact design is ported, `fit_engine_bam`'s rank pivot and warning read X through `CompactDesign.r_factor` (TSQR of X N, `pivot_kept`) and the per-term edf's X'WX through `cross_products`; `design["x"]` is still built and used for X beta.
+Tests: 1101 → 1108 (+7 in `tests/test_discrete_rank_pivot.py`). `make lint` clean. No fixture change. Same pivoted columns and warning as the dense route on a rank-deficient `f + s(x) + s(f, x, bs="sz")` discrete fit; edf at the same fit 1.7e-11; r_factor singular values vs dense below 1e-10 rel.
+Tier 1 time, one fit: 10^5 7.30 s vs main 7.68 s; 10^6 86.3 s vs 91.2 s; peak RSS 3392 vs 3491 MB; eta and se identical to main at both sizes, edf 8.4e-10. Next: step 1b's rest (skip building x; X beta from the compact design).
+
 ## 2026-12-03 (seventy-seventh slice): 0.2 slice 3c, step 1a, chunked dense X'WX from the compact design
 
 No open PR. `bam_fitd(..., compact=)` forms X'WX / X'Wz by `CompactDesign.cross_products` (4 MB row blocks gathered from the compact design; hgam's substitution for `XWXd`, decided on PR #89); `fit_engine_bam` wires it, sharing `discrete_index`, pivoted columns as `drop`. X beta stays `x @ coef`: `xbd` made the fit 10% slower at 10^6 (finding 0003).

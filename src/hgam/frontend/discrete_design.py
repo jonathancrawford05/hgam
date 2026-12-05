@@ -30,7 +30,8 @@ on PR #93): ``X'WX``, ``X'Wz``, ``X beta`` and ``diag(X V X')`` depend on a data
 of the index columns the design refers to, so :meth:`CompactDesign.cross_products` sums ``w`` and ``w z``
 over the data rows sharing one (``bincount``) and forms the products on the distinct rows, and
 :meth:`CompactDesign.xb` and :meth:`CompactDesign.diag_xvx` form ``X beta`` and ``diag(X V X')`` there and
-gather them back. Exact up to summation order (finding 0003, "Slice 3c, step 2").
+gather them back. :meth:`CompactDesign.diag_xvx` over every term is chunked dense rows too, not
+``diagXVXd``. Exact up to summation order (finding 0003, "Slice 3c, step 2").
 """
 
 from collections.abc import Iterator, Mapping
@@ -178,25 +179,53 @@ class CompactDesign:
         )
         return eta if self.rows is None else eta[self.rows.inverse]
 
-    def diag_xvx(self, V: np.ndarray, lt: list[int] | None = None, rt: list[int] | None = None) -> np.ndarray:
-        """``diag(X V X')`` (:func:`~hgam.engine.discrete_ops.diagxvxd`) on this design, one entry per data
-        row, with ``drop`` and ``lpip``; ``V`` is the covariance of the coefficients left after ``drop``. With
-        ``rows``, formed on the distinct rows and gathered back to the data rows (hgam's step: each entry
-        depends on a data row only through its row of the index columns)."""
-        d = diagxvxd(
-            self.X,
-            V,
-            self._k_rows,
-            self.ks,
-            self.ts,
-            self.dt,
-            self.v,
-            self.qc,
-            drop=self.drop,
-            lt=lt,
-            rt=rt,
-            lpip=self.lpip,
-        )
+    def diag_xvx(
+        self,
+        V: np.ndarray,
+        lt: list[int] | None = None,
+        rt: list[int] | None = None,
+        block_rows: int | None = None,
+    ) -> np.ndarray:
+        """``diag(X V X')`` on this design, one entry per data row, with ``drop`` and ``lpip``; ``V`` is the
+        covariance of the coefficients left after ``drop``. With ``rows``, formed on the distinct rows and
+        gathered back to the data rows (hgam's step: each entry depends on a data row only through its row of
+        the index columns).
+
+        With ``lt`` or ``rt`` given this is :func:`~hgam.engine.discrete_ops.diagxvxd` (``diagXVXd``, misc.r).
+        Over every term (both ``None``, what ``predict.bamd`` asks for at ``type = "link"``) it is hgam's
+        substitution, as :meth:`cross_products` is for ``XWXd``: the dense rows of one block at a time
+        (:meth:`_blocks_t`) and ``rowSums((X_b V) * X_b)`` by BLAS. Measured at 10^6 rows, one thread, on
+        the exit formula's Vp: 1.29 s against ``diagxvxd``'s 69.4 s on the synthetic frame, 0.16 s against
+        5.37 s on the whole-year frame, agreeing to 1.6e-11 relative (finding 0003, "Slice 4"). ``diagxvxd``
+        makes one ``Xbd`` pass over every row per column of ``V`` in NumPy, where mgcv's ``diagXVXt`` is
+        compiled C.
+        """
+        if lt is not None or rt is not None:
+            d = diagxvxd(
+                self.X,
+                V,
+                self._k_rows,
+                self.ks,
+                self.ts,
+                self.dt,
+                self.v,
+                self.qc,
+                drop=self.drop,
+                lt=lt,
+                rt=rt,
+                lpip=self.lpip,
+            )
+            return d if self.rows is None else d[self.rows.inverse]
+        V = np.asarray(V, dtype=np.float64)
+        if V.shape != (self.width, self.width):
+            raise HgamValidationError(
+                f"diag_xvx: V must be {self.width} x {self.width} (the kept columns); got {V.shape}."
+            )
+        k_all = None if self.rows is None else self._k_rows
+        n = self.k.shape[0] if self.rows is None else self.rows.size
+        d = np.empty(n, dtype=np.float64)
+        for start, stop, xt in self._blocks_t(block_rows, k_all):
+            d[start:stop] = np.einsum("ij,ij->j", V @ xt, xt)
         return d if self.rows is None else d[self.rows.inverse]
 
     @cached_property

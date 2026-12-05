@@ -119,3 +119,27 @@ def test_diagxvxd_refuses_what_it_cannot_place(load_fixture):
     sparse = dict(a, X=[object()] + list(a["X"][1:]))
     with pytest.raises(HgamNotImplementedError, match="Sparse"):
         diagxvxd(V=V, **sparse)
+
+
+@pytest.mark.parametrize("block_rows", [None, 997, 1])
+def test_diag_xvx_over_every_term_is_diagxvxd_by_chunked_rows(exit_fit_steps, load_fixture, block_rows):  # noqa: F811
+    """Over every term ``diag_xvx`` takes chunked dense rows (hgam's substitution); with ``lt`` naming every
+    term it takes ``diagxvxd``. The two agree to rounding, with a ``drop`` and the distinct-row reduction,
+    and the chunked route meets the gate against mgcv on its own."""
+    seen = exit_fit_steps
+    ref = load_fixture("diagxvxd_exit_formula")
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    V = np.asarray(ref["V"], dtype=np.float64)
+    assert _rel(cd.diag_xvx(V, block_rows=block_rows), ref["diag"]) < GATE
+    k2 = np.concatenate([cd.k] * 2)
+    drop = np.array([3, 17, 40], dtype=np.intp)
+    cd = dataclasses.replace(cd, k=k2, drop=drop, rows=distinct_rows(k2, cd.ks))
+    rng = np.random.default_rng(57)
+    B = rng.standard_normal((cd.width, cd.width))
+    V = B @ B.T / cd.width
+    every = list(range(len(cd.ts)))
+    np.testing.assert_allclose(
+        cd.diag_xvx(V, block_rows=block_rows), cd.diag_xvx(V, lt=every), rtol=1e-11, atol=0.0
+    )
+    with pytest.raises(HgamValidationError, match="kept columns"):
+        cd.diag_xvx(V[:-1, :-1])

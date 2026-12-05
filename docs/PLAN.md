@@ -154,7 +154,8 @@ already held to mgcv.
    larger than before. Measure the ladder at tier 1 to 10^6.
 4. **`diagXVXd` and chunked predict.** Standard errors of eta without the dense design, and `predict` on large new
    data in chunks. After this slice no step of the discrete fit or its predict holds an n x p array. Measure peak
-   memory to 10^7 at tier 1 if the machine allows.
+   memory to 10^7 at tier 1 if the machine allows. (Step 1 done 2026-12-05: `diagxvxd` in `hgam.engine.discrete_ops`
+   and `CompactDesign.diag_xvx`, held to section 56, `tests/test_discrete_diagxvxd.py`; predict not yet switched.)
 5. **Compression.** `compress_covariates` on large n: replace the full sort where mgcv's `compress.df` does not need
    one, held to the existing compression fixtures exactly. Only if slice 4's profile shows it above 20% of the time.
 6. **Threads.** Only if the ladder misses the time gate on one thread: split the row loops of slices 2 to 4 across

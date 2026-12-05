@@ -26,10 +26,11 @@ passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10
 "Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
 
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
-on PR #93): ``X'WX``, ``X'Wz`` and ``X beta`` depend on a data row only through its row of the index columns
-the design refers to, so :meth:`CompactDesign.cross_products` sums ``w`` and ``w z`` over the data rows
-sharing one (``bincount``) and forms the products on the distinct rows, and :meth:`CompactDesign.xb` forms
-``X beta`` there and gathers it back. Exact up to summation order (finding 0003, "Slice 3c, step 2").
+on PR #93): ``X'WX``, ``X'Wz``, ``X beta`` and ``diag(X V X')`` depend on a data row only through its row
+of the index columns the design refers to, so :meth:`CompactDesign.cross_products` sums ``w`` and ``w z``
+over the data rows sharing one (``bincount``) and forms the products on the distinct rows, and
+:meth:`CompactDesign.xb` and :meth:`CompactDesign.diag_xvx` form ``X beta`` and ``diag(X V X')`` there and
+gather them back. Exact up to summation order (finding 0003, "Slice 3c, step 2").
 """
 
 from collections.abc import Iterator, Mapping
@@ -39,7 +40,7 @@ from functools import cached_property
 import numpy as np
 
 import hgam.engine.discrete_ops as discrete_ops
-from hgam.engine.discrete_ops import xbd, xwxd, xwyd, ztb
+from hgam.engine.discrete_ops import diagxvxd, xbd, xwxd, xwyd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_term_build import (
@@ -166,6 +167,27 @@ class CompactDesign:
             lpip=self.lpip,
         )
         return eta if self.rows is None else eta[self.rows.inverse]
+
+    def diag_xvx(self, V: np.ndarray, lt: list[int] | None = None, rt: list[int] | None = None) -> np.ndarray:
+        """``diag(X V X')`` (:func:`~hgam.engine.discrete_ops.diagxvxd`) on this design, one entry per data
+        row, with ``drop`` and ``lpip``; ``V`` is the covariance of the coefficients left after ``drop``. With
+        ``rows``, formed on the distinct rows and gathered back to the data rows (hgam's step: each entry
+        depends on a data row only through its row of the index columns)."""
+        d = diagxvxd(
+            self.X,
+            V,
+            self._k_rows,
+            self.ks,
+            self.ts,
+            self.dt,
+            self.v,
+            self.qc,
+            drop=self.drop,
+            lt=lt,
+            rt=rt,
+            lpip=self.lpip,
+        )
+        return d if self.rows is None else d[self.rows.inverse]
 
     @cached_property
     def _k_rows(self) -> np.ndarray:

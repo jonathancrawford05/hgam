@@ -1612,4 +1612,20 @@ A55 <- crossprod(B55)
 R55 <- suppressWarnings(chol(A55, pivot = TRUE))
 put("pivoted_chol_rank_deficient", list(a = A55, r = unclass(R55)[, , drop = FALSE], pivot = attr(R55, "pivot"),
   lapack_rank = attr(R55, "rank"), rrank = mgcv:::Rrank(R55), rank = min(attr(R55, "rank"), mgcv:::Rrank(R55))))
+# 56. diagXVXd (misc.r's workXVXd over discrete.c's diagXVXt, mgcv 1.9-4): diag(X V X') from the compact design of
+# section 52, without the n-row model matrix; predict.bamd takes the standard errors of the linear predictor from it
+# (bam.r). 56a: section 52a's exit-fit design with V = vcov(b14) (b14's Vp), so sqrt of the result is the se of b14's
+# linear predictor; a symmetric term subset (lt = rt = section 52's lt, as predict.bamd's per-term se passes it) and
+# a rectangular pair (lt and rt differ, rows (X_lt V_lt,rt) * X_rt summed). 56b: section 52b's design (qc = 1, three
+# marginals, mgcv's drop: V is padded with zero rows and columns there) with V = vcov(b52), and with lt = rt.
+diagxvxd_of <- function(G, V, drop = NULL, lt = NULL, rt = NULL)
+  mgcv:::diagXVXd(G$Xd, V, G$kd, G$ks, G$ts, G$dt, G$v, G$qc, drop = drop, lt = lt, rt = rt)
+V56a <- unname(vcov(b14)); rt56a <- c(8L, 4L, 2L)
+d56a <- diagxvxd_of(G52a, V56a)
+stopifnot(length(d56a) == nrow(G52a$kd), all(d56a > 0))
+put("diagxvxd_exit_formula", list(V = V56a, diag = d56a, lt = lt52a, diag_lt = diagxvxd_of(G52a, V56a, lt = lt52a),
+  rt = rt56a, diag_lt_rt = diagxvxd_of(G52a, V56a, lt = lt52a, rt = rt56a)))
+V56b <- unname(vcov(b52))
+put("diagxvxd_te_factor_by", list(V = V56b, diag = diagxvxd_of(G52b, V56b, drop = drop52b), lt = lt52b,
+  diag_lt = diagxvxd_of(G52b, V56b, drop = drop52b, lt = lt52b)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

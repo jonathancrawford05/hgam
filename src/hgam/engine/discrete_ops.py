@@ -8,7 +8,8 @@ variables enter as a one-column marginal in front of the term's own.
 
 mgcv counterparts, mgcv 1.9-4: ``Xbd`` (misc.r) over ``Xbd``, ``singleXb``, ``tensorXb``, ``tensorXj``
 and ``Zb`` (discrete.c); ``XWXd`` (misc.r) over ``XWXd0``, ``XWXd1``, ``XWXijs``, ``indReduce`` and ``Ztb``;
-``XWyd`` (misc.r) over ``XWyd``, ``singleXty`` and ``tensorXty``. The C loops are NumPy array operations in
+``XWyd`` (misc.r) over ``XWyd``, ``singleXty`` and ``tensorXty``; ``diagXVXd`` (misc.r, through
+``workXVXd``) over ``diagXVXt``. The C loops are NumPy array operations in
 the same order: ``dgemv`` / ``dgemm`` are ``@``, the per-row gathers are fancy indexing, the per-row
 scatter-adds are ``np.bincount``, and ``indReduce``'s hash-table accumulation of the sparse weight matrix is
 a sum over each data row's unique index pair, found once per design by ``np.unique`` (CSR order). OpenMP
@@ -36,7 +37,7 @@ from hgam.errors import HgamNotImplementedError, HgamValidationError
 # The compiled loops, or None for the NumPy ones. Tests set it to None to hold the two paths to each other.
 _KERNEL = _xwxd_numba if _xwxd_numba.AVAILABLE else None
 
-__all__ = ["single_xb", "tensor_xb", "xbd", "xwxd", "xwyd", "zb", "ztb"]
+__all__ = ["diagxvxd", "single_xb", "tensor_xb", "xbd", "xwxd", "xwyd", "zb", "ztb"]
 
 
 def zb(b0: np.ndarray, v: np.ndarray, qc: int, p: int) -> np.ndarray:
@@ -225,6 +226,87 @@ def xbd(
                     [Xs[q] for q in margins], bi, k, [int(ks[q, 0]) for q in margins], vs[i], int(qc[i])
                 )
     return f if matrix else f[:, 0]
+
+
+def diagxvxd(
+    X: Sequence[np.ndarray],
+    V: np.ndarray,
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    v: Sequence[np.ndarray],
+    qc: Sequence[int],
+    drop: Sequence[int] | None = None,
+    lt: Sequence[int] | None = None,
+    rt: Sequence[int] | None = None,
+    lpip: Sequence[Sequence[int]] | None = None,
+) -> np.ndarray:
+    """mgcv counterpart: ``diagXVXd`` and ``workXVXd`` (misc.r, dense marginals) over ``diagXVXt``
+    (discrete.c), mgcv 1.9-4.
+
+    ``diag(X_lt V X_rt')`` for the compact design of a discrete fit (arguments as :func:`xbd`), with one entry
+    per row of ``k``: the variances of the linear predictor when ``V`` is the coefficient covariance and every
+    term is selected, without the n-row model matrix. ``lt`` and ``rt`` select the terms on each side; as in
+    ``workXVXd``, both default to every term and one given alone stands for both.
+
+    As in misc.r: ``drop`` pads ``V`` with zero rows and columns at those positions of the full design, and
+    ``lpip``, when given, re-orders and truncates ``V`` to rows ``lpip[lt]`` and columns ``lpip[rt]``. Without
+    ``lpip``, ``V`` must already be laid out that way, as the C code assumes.
+
+    As ``diagXVXt`` with one thread: for each column ``kk`` of ``V``, ``XV[:, kk]`` is :func:`xbd` of that
+    column over ``lt`` and ``X[:, kk]`` is :func:`xbd` of the unit vector over ``rt``, and the result
+    accumulates their element-wise product, column by column in order. The OpenMP split of ``V``'s columns
+    is not ported (it changes only the order the columns are summed in). The result is not clipped:
+    ``predict.bamd`` takes ``sqrt`` of it as it is.
+
+    Refused as :func:`xbd` refuses: sparse marginals (``sdiagXVXt``) and a marginal with more than one index
+    column.
+    """
+    nt = len(ts)
+    every = list(range(nt))
+    if lt is None and rt is None:
+        lt_t, rt_t = every, every
+    else:
+        lt_t = [int(i) for i in (lt if lt is not None else rt or [])]
+        rt_t = [int(i) for i in (rt if rt is not None else lt or [])]
+    for name, sel in (("lt", lt_t), ("rt", rt_t)):
+        if not sel or any(i < 0 or i >= nt for i in sel):
+            raise HgamValidationError(f"diagxvxd(): {name} must select terms in 0..{nt - 1}; got {sel}.")
+    Vm = np.asarray(V, dtype=np.float64)
+    if Vm.ndim != 2:
+        raise HgamValidationError(f"diagxvxd(): V must be a matrix; got {Vm.ndim} dimensions.")
+    if drop is not None and len(drop) > 0:
+        if Vm.shape[0] != Vm.shape[1]:
+            raise HgamValidationError(f"diagxvxd(): V must be square to pad it at drop; got {Vm.shape}.")
+        drop_idx = np.asarray(drop, dtype=np.intp)
+        pv = Vm.shape[1] + drop_idx.size
+        keep = np.setdiff1d(np.arange(pv), drop_idx)
+        if keep.size != Vm.shape[1]:
+            raise HgamValidationError("diagxvxd(): drop holds a repeated or out-of-range position.")
+        V0 = np.zeros((pv, pv), dtype=np.float64)
+        V0[np.ix_(keep, keep)] = Vm
+        Vm = V0
+    if lpip is not None:
+        full = int(sum(len(ix) for ix in lpip))
+        if Vm.shape != (full, full):
+            raise HgamValidationError(
+                f"diagxvxd(): V is {Vm.shape} after drop, but the terms carry {full} coefficients."
+            )
+        lpi = np.concatenate([np.asarray(lpip[i], dtype=np.intp) for i in lt_t])
+        rpi = np.concatenate([np.asarray(lpip[i], dtype=np.intp) for i in rt_t])
+        Vm = Vm[np.ix_(lpi, rpi)]
+    n = np.asarray(k).shape[0]
+    diag = np.zeros(n, dtype=np.float64)
+    e = np.zeros(Vm.shape[1], dtype=np.float64)
+    for kk in range(Vm.shape[1]):
+        xv = xbd(X, Vm[:, kk], k, ks, ts, dt, v, qc, lt=lt_t)  # XV[:, kk]
+        e[kk] = 1.0
+        if kk > 0:
+            e[kk - 1] = 0.0
+        xi = xbd(X, e, k, ks, ts, dt, v, qc, lt=rt_t)  # X[:, kk]
+        diag += xi * xv
+    return diag
 
 
 def ztb(b0: np.ndarray, v: np.ndarray, qc: int, p: int) -> np.ndarray:

@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-05, the eighty-second slice: 0.2 slice 3c, step 3b (the compiled `XWXd` kernel in the fit,
-optional extra `fast`). PRs #94 (step 3a) and #95 (whole-year frame) merged. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-05, the eighty-third slice: 0.2 slice 4, step 1 (`diagXVXd`). PR #96 (slice 3c, step 3b, the
+compiled `XWXd` kernel) merged. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -654,11 +654,26 @@ One fit at 10^6, one thread: whole years 20.1 s against 25.1 s; synthetic 88.4 s
 and `k` stamped once per design. After it, at 10^6: whole years 20.6 / 19.4 s against 22.3 / 22.7 s (alternated);
 synthetic identical with and without Numba (83.6 / 82.9 s, 797 / 804 MB, eta difference 0).
 
-**Next slice: slice 4, first step, `diagXVXd`** (discrete.c / misc.r, mgcv 1.9-4): the diagonal of `X V X'` from the
-compact design, for se of eta without the n x p design. Fixture: call `mgcv:::diagXVXd` on section 52/53's exit design
-with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`).
-Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it. Slice 4's memory measurement
-should report the kernel's accumulators (all `rt x ct` sub-blocks of a pair at once) apart from its kept state.
+**Slice 4, step 1 done (2026-12-05, eighty-third slice, PR on `dev/2026-12-05-diagxvxd`).** `diagxvxd` in
+`hgam.engine.discrete_ops` (`diagXVXd` / `workXVXd`, misc.r, over `diagXVXt`, discrete.c; dense marginals, `drop`,
+`lt` / `rt`, `lpip`) and `CompactDesign.diag_xvx(V, lt, rt)` (with `drop`, on the distinct rows when `rows` is set).
+`make_fixtures.R` section 56: 56a, the exit design (52a) with `V = vcov(b14)`, `lt = rt` and a rectangular `lt`/`rt`;
+56b, the te / factor-by design (52b, `qc = 1`, mgcv's `drop`) with `vcov(b52)`. `tests/test_discrete_diagxvxd.py`:
+1.8e-14 / 4.4e-15 relative (tier 1); on hgam's own compact design of the exit frame 1e-8 gate met, with the
+reduction (frame x 3) equal to full rows at 1e-12; with a `drop` equal to the dense `rowSums((X V) * X)` at 1e-11.
+Nothing in the fit or predict changed yet.
+
+**Next slice: slice 4, step 2, `predict` on a discrete fit through the compact design** (`predict.bamd`, bam.r,
+mgcv 1.9-4). Today `GamFit.predict(discrete=True)` discretises `newdata` (`discretise_frame`) and then builds the
+dense model matrix at those rows (`predict_design`), so eta and se hold an n x p array. Port `predict.bamd`'s path:
+build the compact design of `newdata` (marginals from the fit's term states at newdata's discretised unique values,
+`kd` from `discrete.mf` on newdata), then eta by `CompactDesign.xb` and se by `sqrt(diag_xvx(Vp))` (`unconditional`
+takes `Vc`), with the fit's `kept_columns` as `drop`. `compact_design` builds bases from the fit data, so it needs a
+variant that reuses the fit's term states (knots, constraints, sz contrasts); terms it does not port keep today's
+dense route. Fixture: existing predict fixtures with se on discrete fits (`bam_disc_case`'s `se`, `by_extra`'s
+`se_new`, section 15, section 50b) must hold unchanged; add none unless a ported branch is not reached. Then chunked predict
+over rows (PLAN item 4's second half) and the memory measurement to 10^7, reporting the kernel's accumulators apart
+from its kept state.
 
 Done on PR #96 at Jonathan's request: `test_a_rank_deficient_discrete_fit_pivots_the_same_column` (hgam route vs
 route, flat fREML ridge) widened from `atol=2e-6` to 5e-6, since some GitHub runners round to 2.70e-6 there.

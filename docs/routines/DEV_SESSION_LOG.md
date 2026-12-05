@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-05 (eighty-third slice): 0.2 slice 4, step 1, `diagXVXd`
+
+No open PR. Ported `diagXVXd` / `workXVXd` (misc.r) over `diagXVXt` (discrete.c) as `hgam.engine.discrete_ops.diagxvxd` (dense marginals, `drop`, `lt`/`rt`, `lpip`), plus `CompactDesign.diag_xvx` on the distinct rows. Fixture section 56 (56a exit design with `vcov(b14)`, `lt = rt` and rectangular; 56b te / factor-by with mgcv's `drop` and `vcov(b52)`); every other fixture regenerates byte for byte.
+Tests: 1136 + 5 skipped → 1141 + 5 skipped (+5 in `tests/test_discrete_diagxvxd.py`). `make lint` clean.
+diag(XVX') vs mgcv: 1.8e-14 (56a), 8.0e-15 (lt), 1.3e-14 (lt/rt), 4.4e-15 (56b), tier 1 mgcv 1.9.1, gate 1e-8; on hgam's own compact design of the exit frame within the gate, reduction vs full rows 1e-12, drop vs dense 1e-11.
+Deferred (one line): sparse marginals, threading, `ijXVXd`. Next: step 2, discrete `predict` through the compact design (eta by `xb`, se by `diag_xvx`).
+
 ## 2026-12-05 (eighty-second slice): 0.2 slice 3c, step 3b, the compiled `XWXd` kernel in the fit
 
 No open PR. `hgam.engine._xwxd_numba` (Numba loops of `XWXijs` / `indReduce` / `singleXty` / `tensorXty`), extra `fast`, CI job `test-fast`; with Numba, `xwxd` / `xwyd` use the loops and `CompactDesign.cross_products` takes them with `drop`. First wiring was slower (index-column copies and lead rebuilds per call); now kept in the cache.

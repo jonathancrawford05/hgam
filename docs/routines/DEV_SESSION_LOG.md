@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-05 (eighty-sixth slice): the fit's memory at 10^7, first step (term states on `mf0`)
+
+No open PR. tracemalloc at 10^6: the fit's peak was `fit_term_state` building every cr / ti margin's n x k design on the data rows only to take `colMeans` over `mf0`; it now builds on `mf0`'s rows in a constraint frame (`Z` bit for bit main's).
+Tests: 1152 + 5 skipped → 1153 + 5 skipped (+1, `test_term_states_take_the_constraint_without_the_data_rows_design`; fails on main). `make lint` clean. No fixture change; no result changes.
+Fit peak RSS, one thread: 10^6 767 / 729 → 455 / 454 MB; 10^7 6020 / 5906 → 3239 / 3239 MB (whole years / synthetic). Projected 3 x 10^7: about 9.7 GB, still over the 8 GB gate.
+Next: `k` as int32 without the copy, `discretise_frame`'s copy, P-IRLS working vectors.
+
 ## 2026-12-05 (eighty-fifth slice): 0.2 slice 4, step 3, the 10^7 measurement and chunked `diag_xvx`
 
 PR #98 merged under `auto_merge` (second slice of this run). Profile at 10^6 (synthetic): 66 of 77 s of predict in NumPy `diagxvxd`; `CompactDesign.diag_xvx` over every term now uses chunked dense rows (1.29 s against 69.4 s, 1.6e-11), `diagxvxd` kept for `lt`/`rt`. `benchmarks/predict_large.py` added. PR #98's 0-row nit is a DEFERRED line.

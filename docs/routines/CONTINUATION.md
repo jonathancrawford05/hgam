@@ -1,9 +1,8 @@
 # Continuation
 
-Last updated: 2026-12-05, the eighty-fifth slice: 0.2 slice 4, step 3 (the 10^7 measurement, chunked `diag_xvx`).
-PRs #97 and #98 merged under `auto_merge` this run; their branches `dev/2026-12-05-diagxvxd` and
-`dev/2026-12-05-chunked-predict` could not be deleted (the session's proxy refuses branch deletion), so Jonathan may
-delete them. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-05, the eighty-sixth slice: the fit's memory at 10^7, step 1 (term states on `mf0`).
+Branches of merged PRs `dev/2026-12-05-diagxvxd` and `dev/2026-12-05-chunked-predict` could not be deleted (the
+session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -685,96 +684,23 @@ discrete predict at 10^6 (synthetic): 66 of 77 s in NumPy `diagxvxd` (one `Xbd` 
 0003, "Slice 4"): fit peak 6.0 GB (whole years) and 5.9 GB (synthetic); predict 2.7 and 2.9 GB peak, 92 and 176 s.
 `compress_covariates` is 11% of predict at 10^6, so slice 5 is not triggered.
 
-**Next slice: the fit's memory at 10^7, against the 8 GB gate at 3 x 10^7** (PLAN 0.2 item 1, the ladder; Priorities
-"Peak resident memory of the hgam fit at 30 million rows: 8 GB or less"). At 10^7 the fit peaks at about 6 GB on both
-frames, about 560 bytes a row beyond the 0.7 GB frame; if that holds, 3 x 10^7 needs about 18 GB. First step: split
-the peak by allocation at 10^6 (tracemalloc snapshots inside `fit_engine_bam` / `bam_fitd`, or `VmHWM` resets between
-phases: `discrete_index` and `mf0`, `compact_design`, the distinct-row reduction, the P-IRLS working vectors, the
-rank pivot's TSQR) and list the arrays that scale with n, with their dtype and count. Candidates: n-length float64
-working vectors kept per iteration (w, z, eta, mu and their copies); `k` as `intp` (8 bytes a column, int32 would
-do below 2^31 rows); `discrete_index`'s per-column `np.unique` inverses; the frame encoding (`encode`'s Python string
-lists for the factors). Fix the largest that does not change any result (each held to the current fit bit for bit
-or at 1e-12), measure at 10^7 again on both frames, and report the projected 3 x 10^7 peak. If the gate cannot be
-met without changing mgcv's path, put the options under "Questions for Jonathan". Predict's 1.8 to 2.0 GB at 10^7 is
-second.
+**The fit's memory, step 1 done (2026-12-05, eighty-sixth slice, PR on `dev/2026-12-05-term-state-memory`).**
+tracemalloc at 10^6 put the fit's peak at its end: `fit_term_state` built each cr / ti margin's n x k design on the
+data rows only to take `colMeans` over `mf0`. Inside a constraint frame it now builds on `mf0`'s rows
+(`_constraint_null_space`, `Z` bit for bit main's; `tests/test_discrete_constraint_rows.py`). Fit peak RSS, one
+thread: 10^6 767 / 729 to 455 / 454 MB; 10^7 6020 / 5906 to 3239 / 3239 MB (whole years / synthetic; finding 0003).
+About 250 bytes a row beyond the frame; projected 3 x 10^7 about 9.7 GB, still over the 8 GB gate. Tests: 1153 + 5
+skipped.
 
-## Open items for Jonathan
-
-`bench.yml` (2026-12-02, slice 1): fixed on PR #85 at Jonathan's request (the compare step has `shell: bash`, so
-`-o pipefail` makes a missed gate fail the step through `tee`). Jonathan merged PR #85 on 2026-12-02; nothing open.
-
-Decided on PR #34 (2026-11-17): option (a), `threadpoolctl` stays in the `dev` extra so CI runs the cap. To remove it
-later: drop it from `dev` in `pyproject.toml`, run `uv lock`, and make `tests/test_nthreads.py` skip the tests that need
-the real package (it imports `threadpoolctl` at module level), or add `--extra threads` to CI.
-
-PR #34 review nits: done in the sixty-eighth slice (`resolve_nthreads(0.5)` is 1; a length-1 sequence is a scalar).
-
-Decided on PR #32 (2026-11-17): option (a). The initial scope is confirmed against the pinned image (every checklist
-item inside its gate, largest margin Ve's diagonal 8.1e-5 against 1e-2). The next slices are in the order above.
-
-Decided on PR #31 (2026-11-17): option (A) as a setting, `nthreads` with default 1 (done in the `nthreads` PR); optimise
-for large data (about 30m rows) later (DEFERRED).
-
-Decided on PR #23 (2026-11-17): option (a). Ref.df is gated exact only where mgcv's rank is not set by rounding; on the
-exit fit's s(FaceSize,AttdAge), s(Smoke,AttdAge) and s(FaceSize,PolYear) it is reported, not gated, and those terms are
-gated through Chi.sq and the p-value. The matching `docs/PRIORITIES.md` row (with Q2's smooth-term gates)
-is Jonathan's change.
-
-Decided on PR #21 (2026-11-16): Q1 option (A): port mgcv's constraint rows for discrete bam, held to the
-"Deterministic pieces ... constraints" gate (done 2026-11-17, ADR 0002; the strict xfail is lifted). Q2 option (a): smooth-term tests are gated
-at Ref.df exact; Chi.sq 1% relative; p-value 1e-3 absolute or 1% relative, whichever is larger. The matching
-`docs/PRIORITIES.md` row is Jonathan's change (a routine slice does not edit that file).
-
-Superseded by PR #51. Decided on PR #12 (option B): where mgcv's default search stops short of its own optimum, a fitted quantity at
-estimated smoothing parameters is gated against mgcv refitted at a tight `newton` `conv.tol`, at the unchanged gate.
-The fixture records both mgcv fits and their REML scores, and the tight fit is the reference only where mgcv's own
-tight score is not higher than its default score. mgcv's `newton` is not ported for this (option A not taken); the
-moved Newton search stays. The rule is in `docs/PRIORITIES.md`.
-
-(PR #10's question on SETTINGS condition 5 is decided: option (a). A refusal test may be retired when a
-fixture-backed acceptance test of the same input replaces it; the wording is in `docs/routines/SETTINGS.md`.)
-
-Decided on PR #51 (2026-11-22): Q1 option (a). Ridge cases are gated like for like, a default-tolerance fit against
-mgcv's default fit and a tight-tolerance fit against mgcv's tight refit; this supersedes PR #12's option B for fits
-that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done in the forty-third slice.
-
-## Open questions
-
-None open.
-
-Decided on PR #96 (2026-12-05): Q1 option (d), plus the cache stamped once per design. The kernel runs only where the
-distinct-row reduction is on (`CompactDesign.rows` set); `CompactDesign._k_rows` is read-only and owns its data, and the
-`xwxd` / `xwyd` cache hashes such a `k` once and then trusts the same object. Done on the PR; measured in finding 0003.
-
-Decided on PR #93 (2026-12-04): Q1 option (c). The row reduction first, as its own slice; then the `XWXd` kernel as
-step 3b, with Numba approved as an optional extra named `fast` (never a core dependency) and one CI job that
-installs it; the NumPy loops stay as the fallback. Threads over term pairs stay with slice 6 unless almost free.
-Measure one full fit at 10^6 on both frames after each slice. Plan in "Next slice" above.
-
-Decided on PR #92 (2026-12-04, Jonathan in the development session): Q1 option (a). The route-equivalence check in
-`test_a_rank_deficient_discrete_fit_pivots_the_same_column` stays at `atol=1e-6`. Jonathan's guidance: such a widening
-"hardly warrants my input". A tolerance on a check between two hgam routes (not a key result against mgcv, not a
-gate), widened to absorb rounding amplified by a flat criterion, is explained in the pull request body with the
-numbers and is not raised as a question for Jonathan. Gates and tolerances against mgcv fixtures still are.
-
-Decided on PR #89 (2026-12-03): Q1 option (d), chunked dense X'WX by default and compact `xwxd` / `xwyd` where the
-share of unique index pairs is small, threshold set by measurement; (b), a compiled kernel, stays an "Always ask"
-fallback. The plan is in "Next slice" above.
-
-Decided on PR #82 (2026-12-01): Q1 option (b). The first release is a GitHub tag `v0.1.0` with release notes and the
-built sdist/wheel, and `hgam 0.1.0` published to PyPI. What that needs is in "Next slice" above; Jonathan's part is
-the PyPI side (a pending trusted publisher for project `hgam`), and the workflow under `.github/` waits for his merge
-(SETTINGS condition 4). Nothing is published by a routine run until that workflow is merged and Jonathan tags it.
-
-Earlier (decided on PR #61, 2026-11-29: Q1 option (a), `bs="cs"` accepted; see DEFERRED's cs line.)
-
-Decided on PR #55 (2026-11-28): Q1 option (a). An fs fit on a tp base (no `xt`, or `xt="tp"`) stays refused by name;
-users write `xt="cr"`. Reason: mgcv's own fit there is set by rounding (the null pair's rotation): with x shifted by
-1e-12 to 1e-9, mgcv 1.9.4's eta moves by 1.6e-2 on the tp base and by 1e-14 on cr (PR #56's section 29e, pinned
-image), so no recorded mgcv fit is a reproducible reference. The engine's `fs_basis(base="tp")` stays, held to section
-29a up to that rotation. Revisit only if Jonathan asks for the default fs base; the candidate then is a canonical
-orientation of the null pair in hgam, documented as a difference from mgcv rather than gated. Q2 (PR #56, a duplicate)
-is settled: #56 was closed in favour of #55.
-
-(PR #15's nit on `s(x, f, bs="sz")` was already met: `api.py` refuses it by name and `tests/test_sz_basis.py` holds
-the refusal. Removed from this list on 2026-11-17.)
+**Next slice: the fit's memory, step 2** (PLAN 0.2 item 1; Priorities "Peak resident memory of the hgam fit at 30
+million rows: 8 GB or less"). The traced peak at 10^6 is now inside `bam_fitd`'s P-IRLS loop. Remaining arrays that
+scale with n (finding 0003, last section): `discrete_index`'s `k` (`np.column_stack` of int64 columns then
+`.astype(np.intp)`, a full second copy; int32 suffices below 2^31 rows, but check every consumer of `k` —
+`xbd`, `xwxd`, `distinct_rows`, the Numba loops — accepts it, or keep intp and drop only the copy); `discretise_frame`'s
+binned copy of every covariate (could the fit read `mf0[k]` instead?); the factors' `encode` (Python string lists);
+the n-length float64 vectors in `bam_fitd` and `gam_family` (`eta`, `mu`, `w`, `z`, `eta0`, `mu0`, deviance
+temporaries; in-place updates where the order of floating-point operations is unchanged). Each change held to the
+current fit bit for bit or at 1e-12; measure 10^6 and 10^7 on both frames with
+`/proc/self/status` VmHWM (one fit, after building the frame, reset by writing 5 to `/proc/self/clear_refs`) and report
+the projected 3 x 10^7 peak. If the gate cannot be met without leaving mgcv's path, put the options under "Questions
+for Jonathan". Predict's 1.8 to 2.0 GB at 10^7 is after that.

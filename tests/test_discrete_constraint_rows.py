@@ -157,3 +157,42 @@ def test_an_offset_beside_prior_weights_is_refused_in_a_discrete_fit() -> None:
             method="fREML",
             discrete=True,
         )
+
+
+def test_term_states_take_the_constraint_without_the_data_rows_design(captured, frame) -> None:
+    """``fit_term_state`` in a constraint frame builds each cr margin's basis on ``mf0``'s rows only: the
+    stored ``Z`` equals the one taken from the n x k data-rows design (main's route) bit for bit, and no cr
+    basis with more rows than ``mf0`` is built (the fit's memory at 10^7 rows, PLAN 0.2 item 1)."""
+    import hgam.engine.gam_basis_cr as cr_module
+    import hgam.engine.gam_predict as predict_module
+    from hgam.engine.gam_basis_cr import constraint_frame, constraint_rows, sum_to_zero_null_space
+    from hgam.engine.gam_predict import fit_term_state
+    from hgam.frontend.discrete import discretise_frame
+
+    model = captured["model"]
+    data = discretise_frame(model, captured["data"])
+    n_frame = len(next(iter(frame.values())))
+    n_data = len(captured["y"])
+    assert n_data > n_frame
+    rows_built: list[int] = []
+
+    def spy(x, knots, shrink=None):
+        rows_built.append(len(x))
+        return cr_basis(x, knots, shrink)
+
+    checked = 0
+    with constraint_frame(frame):
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(predict_module, "cr_basis", spy)
+            mp.setattr(cr_module, "cr_basis", spy)
+            states = [fit_term_state(term, data) for term in model.terms]
+        for state in states:
+            if state.term.basis not in ("cr", "ti") or not state.constraint:
+                continue
+            for variable, knots, z in zip(state.term.variables, state.knots, state.constraint, strict=True):
+                x = np.asarray(data[variable], dtype=np.float64)
+                main = sum_to_zero_null_space(cr_basis(x, knots)[0], constraint_rows(variable, knots))
+                np.testing.assert_array_equal(z, main)
+                checked += 1
+    assert checked >= 3  # s(AttdAge), s(PolYear) and both ti margins
+    assert rows_built and max(rows_built) <= n_frame

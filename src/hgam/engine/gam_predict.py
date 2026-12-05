@@ -109,6 +109,20 @@ def _column(data: Mapping[str, np.ndarray], name: str, term: TermSpec) -> np.nda
         ) from None
 
 
+def _constraint_null_space(variable: str, x: np.ndarray, knots: np.ndarray) -> np.ndarray:
+    """A cr margin's sum-to-zero null space ``Z``, as its builder took it.
+
+    Inside a :func:`~hgam.engine.gam_basis_cr.constraint_frame` (``bam(discrete = TRUE)``) ``smoothCon``'s
+    ``colMeans(X)`` is over ``discrete.mf``'s ``mf0`` rows (:func:`constraint_rows`), so only those rows are
+    built: :func:`sum_to_zero_null_space` reads nothing but the width of the design it is given, and the
+    n x k design on the data rows (0.4 GB per term at 4 x 10^6 rows) is never formed. Outside one (``gam()``)
+    the constraint is over the data rows, built here."""
+    rows = constraint_rows(variable, knots)
+    if rows is not None:
+        return sum_to_zero_null_space(rows[:0], rows)
+    return sum_to_zero_null_space(cr_basis(x, knots)[0])
+
+
 def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
     """Record ``term``'s knots and absorbed constraint from the training ``data``.
 
@@ -122,7 +136,7 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
         knots = _knots_for(term, term.variables[0], term.k[0], x)
         if term.by is not None:
             return TermState(term=term, knots=(knots,))
-        z = sum_to_zero_null_space(cr_basis(x, knots)[0], constraint_rows(term.variables[0], knots))
+        z = _constraint_null_space(term.variables[0], x, knots)
         return TermState(term=term, knots=(knots,), constraint=(z,))
     if term.basis == "cc":
         # As build_python_cc_term builds it: on the data rows, or on discrete.mf's mf0 in a constraint frame.
@@ -147,9 +161,7 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
         for variable, k in zip(term.variables, term.k, strict=True):
             x = np.asarray(_column(data, variable, term), dtype=np.float64)
             knots = _knots_for(term, variable, k, x)
-            margins.append(
-                (knots, sum_to_zero_null_space(cr_basis(x, knots)[0], constraint_rows(variable, knots)))
-            )
+            margins.append((knots, _constraint_null_space(variable, x, knots)))
         return TermState(
             term=term,
             knots=tuple(m[0] for m in margins),

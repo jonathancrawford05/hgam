@@ -43,6 +43,7 @@ import hgam.engine.discrete_ops as discrete_ops
 from hgam.engine.discrete_ops import diagxvxd, xbd, xwxd, xwyd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
+from hgam.engine.gam_predict import TermState, _codes
 from hgam.engine.gam_term_build import (
     build_python_cr_term,
     build_python_sz_term,
@@ -51,7 +52,13 @@ from hgam.engine.gam_term_build import (
 )
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
-from hgam.frontend.discrete import DiscreteIndex, discrete_index
+from hgam.frontend.discrete import (
+    DiscreteIndex,
+    _factor_names,
+    _new_groups,
+    compress_covariates,
+    discrete_index,
+)
 
 __all__ = [
     "CHUNK_BYTES",
@@ -60,6 +67,9 @@ __all__ = [
     "DistinctRows",
     "compact_design",
     "distinct_rows",
+    "predict_compact_design",
+    "predict_compact_ported",
+    "predict_index",
 ]
 
 CHUNK_BYTES = 4 * 2**20
@@ -507,3 +517,164 @@ def _reduction(k: np.ndarray, ks: np.ndarray) -> DistinctRows | None:
     """:func:`distinct_rows`, when at most :data:`DISTINCT_SHARE` of the data rows are distinct."""
     rows = distinct_rows(k, ks)
     return rows if rows.size <= DISTINCT_SHARE * k.shape[0] else None
+
+
+def predict_compact_ported(model: ModelSpec) -> bool:
+    """Whether :func:`predict_compact_design` builds every term of ``model``: the terms :func:`compact_design`
+    ports (module docstring). A model with any other term keeps the dense prediction route."""
+    mains = {t.variables[0] for t in model.terms if t.basis == "parametric" and len(t.variables) == 1}
+    for term in model.terms:
+        if term.basis == "parametric":
+            if len(term.variables) > 2 or (len(term.variables) == 2 and not set(term.variables) <= mains):
+                return False
+        elif term.by_factor is not None or (term.by is not None and term.basis != "cr"):
+            return False
+        elif term.basis == "ti":
+            if len(term.variables) != 2:
+                return False
+        elif term.basis not in ("cr", "sz"):
+            return False
+    return True
+
+
+def predict_index(model: ModelSpec, data: Mapping[str, np.ndarray]) -> DiscreteIndex:
+    """mgcv counterpart: ``discrete.mf`` (bam.r) with ``full = TRUE`` as ``predict.bamd`` calls it on
+    ``newdata``, mgcv 1.9-4, after ``predict.bamd`` removes the padding (``dk$mf[[i]][1:dk$nr[i]]``).
+
+    Each smooth's covariate groups (``check.term``'s, :func:`~hgam.frontend.discrete._new_groups`) are
+    compressed by ``compress.df`` at ``m = NULL``, then each factor of a parametric term not yet done, then
+    the intercept column. Departure from mgcv: the unique rows are not shuffled (``compress.df``'s
+    ``sample`` under ``temp.seed(8547)``) and no padding is drawn, so ``mf0`` holds each variable's
+    ``nr`` unique values only. Both change the order of a marginal's rows and ``k`` together, never
+    ``X[k, ]``, so eta and se are unchanged; and they never draw from R's stream for rows that are then
+    dropped. The values each data row takes are :func:`~hgam.frontend.discrete.discretise_frame`'s.
+    """
+    factors = _factor_names(model)
+    groups = _new_groups(model)
+    done = {v for g in groups for v in g}
+    for term in sorted((t for t in model.terms if t.basis == "parametric"), key=lambda t: len(t.variables)):
+        for name in term.variables:
+            if name not in done:
+                groups.append((name,))
+                done.add(name)
+    mf0: dict[str, np.ndarray] = {}
+    columns: list[np.ndarray] = []
+    column_of: dict[str, int] = {}
+    nr: dict[str, int] = {}
+    n = None
+    for group in groups:
+        values = {}
+        for name in group:
+            if name not in data:
+                raise HgamValidationError(f"predict: newdata does not carry column {name!r}.")
+            values[name] = np.asarray(data[name], dtype=np.float64)
+        compressed = compress_covariates(values, frozenset(v for v in group if v in factors))
+        for name in group:
+            mf0[name] = compressed.values[name]
+            column_of[name] = len(columns)
+            nr[name] = compressed.nr
+        columns.append(compressed.index)
+        n = compressed.index.shape[0]
+    if n is None:
+        raise HgamNotImplementedError("predict_index: a model with no covariates is not ported here.")
+    columns.append(np.zeros(n, dtype=np.int64))
+    column_of["(Intercept)"] = len(columns) - 1
+    nr["(Intercept)"] = 1
+    mf0["(Intercept)"] = np.ones(1, dtype=np.float64)
+    return DiscreteIndex(mf0=mf0, k=np.column_stack(columns).astype(np.intp), column_of=column_of, nr=nr)
+
+
+def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.ndarray]) -> None:
+    """One smooth's block at ``newdata``'s unique values: ``predict.bamd``'s smooth loop (bam.r), a ``by``
+    column first, then ``PredictMat`` of each margin (or of the smooth) from the fit's stored knots and
+    constraints (:class:`~hgam.engine.gam_predict.TermState`), as :func:`_smooth` lays the blocks out."""
+    term = state.term
+    if term.basis == "cr":
+        x = np.asarray(frame[term.variables[0]], dtype=np.float64)
+        design = cr_basis(x, state.knots[0])[0]
+        if term.by is None:
+            design = design @ state.constraint[0]
+            builder.block(term.label, [(term.variables[0], design)], design.shape[1], [], 0)
+            return
+        margins = [(term.by, np.asarray(frame[term.by], dtype=np.float64)), (term.variables[0], design)]
+        builder.block(term.label, margins, design.shape[1], [], 0)
+        return
+    if term.basis == "ti":
+        x1, x2 = (np.asarray(frame[name], dtype=np.float64) for name in term.variables)
+        d1 = cr_basis(x1, state.knots[0])[0] @ state.constraint[0]
+        d2 = cr_basis(x2, state.knots[1])[0] @ state.constraint[1]
+        margins = [(term.variables[0], d1), (term.variables[1], d2)]
+        builder.block(term.label, margins, d1.shape[1] * d2.shape[1], [], 0)
+        return
+    if term.basis == "sz":
+        assert term.n_levels is not None
+        factor, smoothed = term.variables
+        group = _codes(frame, factor, term.n_levels, term)
+        base = cr_basis(np.asarray(frame[smoothed], dtype=np.float64), state.knots[0])[0]
+        p0 = base.shape[1]
+        margins = [(factor, np.eye(term.n_levels, dtype=np.float64)[group]), (smoothed, base)]
+        builder.block(
+            term.label, margins, p0 * (term.n_levels - 1), [1.0, float(term.n_levels), float(p0)], -1
+        )
+        return
+    raise HgamNotImplementedError(
+        f"predict_compact_design: {term.label!r} is basis={term.basis!r}; only cr, ti, sz and factor terms "
+        "are ported."
+    )
+
+
+def predict_compact_design(
+    model: ModelSpec,
+    states: tuple[TermState, ...],
+    data: Mapping[str, np.ndarray],
+    drop: np.ndarray | None = None,
+) -> CompactDesign:
+    """mgcv counterpart: ``predict.bamd`` (bam.r), mgcv 1.9-4, from ``discrete.mf`` on ``newdata`` to
+    ``attr(Xd, "lpip")``: the compact design of ``newdata`` that ``Xbd`` and ``diagXVXd`` predict from.
+
+    ``data`` is the new data, encoded (factor codes, floats), before any binning: the index is
+    :func:`predict_index`. Marginals are built at each variable's unique values from the fit's term states
+    (``PredictMat`` with the fit's knots and constraints), parametric margins by ``terms2tensor`` as in
+    :func:`compact_design`. ``drop`` is the fit's ``dinfo$drop`` (hgam: the columns its rank pivot removed).
+    ``rows`` is set as :func:`compact_design` sets it.
+
+    Raises:
+        HgamNotImplementedError: a term outside :func:`predict_compact_ported`; a factor level the fit did
+            not see.
+    """
+    if len(states) != len(model.terms):
+        raise HgamValidationError(
+            f"predict_compact_design: {len(states)} term state(s) for {len(model.terms)} term(s)."
+        )
+    if not predict_compact_ported(model):
+        raise HgamNotImplementedError(
+            "predict_compact_design: the model has a term compact_design does not port (only cr, ti, sz and "
+            "factor terms); predict it through the dense design."
+        )
+    index = predict_index(model, data)
+    frame = index.mf0
+    builder = _Builder(index)
+    builder.block("(Intercept)", [("(Intercept)", np.ones((1, 1), dtype=np.float64))], 1, [], 0)
+    for state in states:
+        term = state.term
+        if term.basis == "parametric":
+            assert term.levels is not None
+            for name, levels in zip(term.variables, term.levels, strict=True):
+                _codes(frame, name, levels, term)
+            _parametric(builder, term, model, frame)
+        else:
+            _predict_smooth(builder, state, frame)
+    ks = np.asarray(builder.ks, dtype=np.intp)
+    return CompactDesign(
+        X=tuple(builder.X),
+        k=index.k,
+        ks=ks,
+        ts=tuple(builder.ts),
+        dt=tuple(builder.dt),
+        v=tuple(builder.v),
+        qc=tuple(builder.qc),
+        lpip=tuple(builder.lpip),
+        labels=tuple(builder.labels),
+        drop=drop,
+        rows=_reduction(index.k, ks),
+    )

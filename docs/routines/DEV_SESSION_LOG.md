@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-05 (eighty-fourth slice): 0.2 slice 4, step 2, `predict.bamd` through the compact design
+
+PR #97 (step 1) merged under `auto_merge` (conditions checked in a PR comment; the proxy refused deleting its branch). Ported `predict.bamd`'s path: `predict_index` (`discrete.mf` on newdata, unpadded, unshuffled), `predict_compact_design` (marginals from the fit's term states, `drop` from the pivot), `GamFit._predict_bamd` (eta by `xb`, se by `diag_xvx(Vp)`); models with terms `compact_design` does not port keep the dense route.
+Tests: 1141 + 5 skipped → 1149 + 5 skipped (+8 in `tests/test_predict_bamd.py`). `make lint` clean. No fixture change.
+Section 15 vs mgcv unchanged in gate: 15a eta 6.9e-8, se 8.1e-7 rel; 15b 2.3e-8, 2.0e-7 (tier 1; gates 1e-3 abs, 1% rel). Compact vs dense route: eta 6e-15, se 3.2e-13 rel. 10^6 new rows, one thread: 10.7 s / 177 MB against 35.7 s / 2052 MB (tracemalloc peak).
+Deferred: `type="terms"` / `"lpmatrix"`. mgcv's discrete predict does not chunk rows (`block.size` reaches only the model frame). Next: the 10^7 memory measurement and a predict profile.
+
 ## 2026-12-05 (eighty-third slice): 0.2 slice 4, step 1, `diagXVXd`
 
 No open PR. Ported `diagXVXd` / `workXVXd` (misc.r) over `diagXVXt` (discrete.c) as `hgam.engine.discrete_ops.diagxvxd` (dense marginals, `drop`, `lt`/`rt`, `lpip`), plus `CompactDesign.diag_xvx` on the distinct rows. Fixture section 56 (56a exit design with `vcov(b14)`, `lt = rt` and rectangular; 56b te / factor-by with mgcv's `drop` and `vcov(b52)`); every other fixture regenerates byte for byte.

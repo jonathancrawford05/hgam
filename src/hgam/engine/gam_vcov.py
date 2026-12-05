@@ -59,7 +59,7 @@ from hgam.engine.gam_reml_hessian import reml_score_hessian, reml_score_hessian_
 from hgam.engine.gam_uncertainty import unconditional_covariance
 from hgam.errors import HgamComputationError, HgamValidationError
 
-__all__ = ["CoefficientCovariance", "coefficient_covariance", "linear_predictor_se"]
+__all__ = ["CoefficientCovariance", "coefficient_covariance", "linear_predictor_se", "variance_se"]
 
 
 @dataclass(frozen=True)
@@ -186,11 +186,17 @@ def coefficient_covariance(
 
 def linear_predictor_se(x_new: np.ndarray, v: np.ndarray) -> np.ndarray:
     """``sqrt(diag(X_new V X_newᵀ))`` without forming the ``n x n`` matrix."""
-    var = np.einsum("ij,jk,ik->i", x_new, v, x_new)
+    return variance_se(np.einsum("ij,jk,ik->i", x_new, v, x_new))
+
+
+def variance_se(var: np.ndarray) -> np.ndarray:
+    """``sqrt(var)`` for the diagonal of ``X V X'``, rounding below zero clipped; a materially negative entry
+    is refused."""
+    var = np.asarray(var, dtype=np.float64)
     floor = -1.0e-10 * max(1.0, float(np.max(np.abs(var))))
     if np.any(var < floor):
         raise HgamComputationError(
-            f"linear_predictor_se: a variance of {float(var.min()):.3e} is materially negative, "
+            f"a variance of {float(var.min()):.3e} is materially negative, "
             "so V is not positive semi-definite; clipping it would hide that."
         )
     return np.asarray(np.sqrt(np.maximum(var, 0.0)), dtype=np.float64)

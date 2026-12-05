@@ -1,8 +1,9 @@
 # Continuation
 
-Last updated: 2026-12-05, the eighty-fourth slice: 0.2 slice 4, step 2 (`predict.bamd` through the compact design).
-PR #97 (step 1, `diagXVXd`) merged under `auto_merge`; its branch `dev/2026-12-05-diagxvxd` could not be deleted
-(the session's proxy refuses branch deletion), so Jonathan may delete it. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-05, the eighty-fifth slice: 0.2 slice 4, step 3 (the 10^7 measurement, chunked `diag_xvx`).
+PRs #97 and #98 merged under `auto_merge` this run; their branches `dev/2026-12-05-diagxvxd` and
+`dev/2026-12-05-chunked-predict` could not be deleted (the session's proxy refuses branch deletion), so Jonathan may
+delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -676,15 +677,26 @@ eta 6e-15, se 3.2e-13 relative on 15a / 15b; a pivoted fit (`drop`) equal to the
 mgcv unchanged inside its gates. At 10^6 new rows (15a tiled), one thread: 10.7 s and 177 MB peak (tracemalloc)
 against 35.7 s and 2052 MB.
 
-**Next slice: slice 4, step 3, the memory measurement to 10^7 (chunking is likely not needed).** Read in mgcv
-1.9-4 (bam.r): with `discrete = TRUE` `predict.bam` returns `predict.bamd(...)` on the whole of newdata, and
-`predict.bamd` passes `block.size` only to `predict.gam(type = "newdata")` (the model frame); `discrete.mf`, `Xbd` and
-`diagXVXd` run once over every row. Step 2 already holds no n x p array, so its memory is O(n) plus the marginals. So:
-measure one discrete `predict(se_fit=True)` and one fit at 10^7 on both frames (synthetic and whole-year;
-`benchmarks/large_frame.py`), peak RSS and time, reporting the kernel's accumulators apart from its kept state; and
-profile where predict's 10.7 s at 10^6 goes (`compress_covariates`' sort is the suspect; slice 5 only if above 20%).
-Port row chunking only if a measurement shows an O(n) intermediate large enough to matter, and then as hgam's own
-step (mgcv has none here), held to the unchunked result at 1e-12. Close PLAN item 4 when measured.
+**Slice 4, step 3 done (2026-12-05, eighty-fifth slice, PR on `dev/2026-12-05-predict-memory`).** Profile of one
+discrete predict at 10^6 (synthetic): 66 of 77 s in NumPy `diagxvxd` (one `Xbd` pass per column of Vp).
+`CompactDesign.diag_xvx` over every term now takes chunked dense rows (`rowSums((X_b V) * X_b)`, hgam's substitution as
+`cross_products` is for `XWXd`): 1.29 s against 69.4 s, 1.6e-11; `diagxvxd` stays for `lt` / `rt`.
+`benchmarks/predict_large.py` measures one fit and one predict with per-phase peak RSS. At 10^7, one thread (finding
+0003, "Slice 4"): fit peak 6.0 GB (whole years) and 5.9 GB (synthetic); predict 2.7 and 2.9 GB peak, 92 and 176 s.
+`compress_covariates` is 11% of predict at 10^6, so slice 5 is not triggered.
+
+**Next slice: the fit's memory at 10^7, against the 8 GB gate at 3 x 10^7** (PLAN 0.2 item 1, the ladder; Priorities
+"Peak resident memory of the hgam fit at 30 million rows: 8 GB or less"). At 10^7 the fit peaks at about 6 GB on both
+frames, about 560 bytes a row beyond the 0.7 GB frame; if that holds, 3 x 10^7 needs about 18 GB. First step: split
+the peak by allocation at 10^6 (tracemalloc snapshots inside `fit_engine_bam` / `bam_fitd`, or `VmHWM` resets between
+phases: `discrete_index` and `mf0`, `compact_design`, the distinct-row reduction, the P-IRLS working vectors, the
+rank pivot's TSQR) and list the arrays that scale with n, with their dtype and count. Candidates: n-length float64
+working vectors kept per iteration (w, z, eta, mu and their copies); `k` as `intp` (8 bytes a column, int32 would
+do below 2^31 rows); `discrete_index`'s per-column `np.unique` inverses; the frame encoding (`encode`'s Python string
+lists for the factors). Fix the largest that does not change any result (each held to the current fit bit for bit
+or at 1e-12), measure at 10^7 again on both frames, and report the projected 3 x 10^7 peak. If the gate cannot be
+met without changing mgcv's path, put the options under "Questions for Jonathan". Predict's 1.8 to 2.0 GB at 10^7 is
+second.
 
 ## Open items for Jonathan
 

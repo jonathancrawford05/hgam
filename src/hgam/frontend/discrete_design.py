@@ -23,7 +23,10 @@ reaches it; the fit sets it to the columns hgam's rank pivot removes.
 it gathers the dense rows of one block of data rows at a time from this design and accumulates
 ``X_b' W_b X_b`` and ``X_b' W_b z_b`` with BLAS. That is faster in NumPy than ``XWXd``'s per-sub-block
 passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10^5 to 10^7 rows (finding 0003,
-"Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
+"Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit takes it without
+Numba. With Numba (the optional extra ``fast``), the fit takes mgcv's path instead: ``XWXd`` / ``XWyd``
+(:func:`~hgam.engine.discrete_ops.xwxd` / :func:`~hgam.engine.discrete_ops.xwyd`) with their O(n) loops
+compiled, faster than the chunked products on both frames measured (finding 0003; PR #93, Q1 (c)).
 
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
 on PR #93): ``X'WX``, ``X'Wz`` and ``X beta`` depend on a data row only through its row of the index columns
@@ -38,7 +41,8 @@ from functools import cached_property
 
 import numpy as np
 
-from hgam.engine.discrete_ops import xbd, ztb
+import hgam.engine.discrete_ops as discrete_ops
+from hgam.engine.discrete_ops import xbd, xwxd, xwyd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_term_build import (
@@ -207,6 +211,11 @@ class CompactDesign:
             out[span] = block
         return out
 
+    @cached_property
+    def _pair_cache(self) -> dict:
+        """``xwxd`` / ``xwyd``'s cache (index-pair structure, lead columns), kept with the design."""
+        return {}
+
     def _transposed_marginals(self) -> list[np.ndarray]:
         return [np.ascontiguousarray(M.T) for M in self.X]
 
@@ -237,6 +246,10 @@ class CompactDesign:
         With ``rows``, ``w`` and ``wz`` are first summed over the data rows sharing a distinct row and the
         blocks run over the distinct rows. The result is the dense ``X'WX`` up to summation order.
         ``block_rows`` defaults to the most rows that fit in :data:`CHUNK_BYTES`.
+
+        When the compiled loops run (:data:`hgam.engine.discrete_ops.USE_KERNEL`, Numba installed) and
+        ``block_rows`` is not given, the products are mgcv's ``XWXd`` / ``XWyd`` on the same rows instead,
+        with ``drop``: equal up to summation order. Giving ``block_rows`` asks for the chunked route.
         """
         w = np.asarray(w, dtype=np.float64)
         wz = np.asarray(wz, dtype=np.float64)
@@ -248,6 +261,12 @@ class CompactDesign:
         k_all = None
         if self.rows is not None:
             w, wz, k_all = self.rows.sum(w), self.rows.sum(wz), self._k_rows
+        if block_rows is None and discrete_ops.USE_KERNEL:
+            k_use = self._k_rows
+            args = (k_use, self.ks, self.ts, self.dt, self.v, self.qc)
+            xx = xwxd(self.X, w, *args, drop=self.drop, cache=self._pair_cache)
+            xy = xwyd(self.X, np.ones_like(wz), wz, *args, drop=self.drop, cache=self._pair_cache)
+            return xx, xy
         xx = np.zeros((p, p), dtype=np.float64)
         xy = np.zeros(p, dtype=np.float64)
         for start, stop, xt in self._blocks_t(block_rows, k_all):

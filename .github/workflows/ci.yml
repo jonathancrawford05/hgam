@@ -45,3 +45,20 @@ jobs:
         env:
           HGAM_FIXTURE_DIR: oracle_out
           HGAM_REPORT_MARGINS: "1"
+
+  # The same suite against the oracle's fixtures with the optional extra `fast` (Numba): every discrete fit then
+  # takes the compiled XWXd / XWyd loops (hgam.engine._xwxd_numba) and tests/test_xwxd_kernel.py runs. PR #93, Q1 (c).
+  oracle-fast:
+    needs: oracle-fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: fixtures-tier3, path: oracle_out }
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra dev --extra fast
+      - run: uv run python -c "import hgam.engine.discrete_ops as d; assert d.USE_KERNEL, 'Numba did not import'"
+      - run: uv run pytest -q
+        env:
+          HGAM_FIXTURE_DIR: oracle_out
+          HGAM_REPORT_MARGINS: "1"

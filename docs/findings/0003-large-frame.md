@@ -314,3 +314,30 @@ rounding change on another CPU tipped it. hgam used a plain Cholesky factor and 
 (fast-REML.r) uses `chol(pivot = TRUE)` and drops the columns past `min(attr(R, "rank"), Rrank(R))`, so it fits.
 `_fit_chol` now does the same (`_pivoted_chol`, LAPACK `dpstrf` with `tol = -1`, and `_r_rank`, mgcv's `Rrank` over
 gdi.c's `R_cond`), held by section 55c.
+
+## Slice 3c, step 3b: the compiled kernel in the fit (2026-12-05)
+
+`hgam.engine._xwxd_numba` holds the loops of `benchmarks/xwx_kernel.py` (`acc_diag`, `acc_dense`, `acc_sparse`,
+`sparse_mult`, `acc_xty`; discrete.c's `XWXijs`, `indReduce`, `singleXty`, `tensorXty`). With Numba installed (the
+optional extra `fast`), `xwxd` / `xwyd` run them, and `CompactDesign.cross_products` takes `xwxd` / `xwyd` (with
+`drop`, on the distinct rows where the design has them) in place of the chunked products. The design keeps one
+cache for both: each index-column pair's structure, each term's lead columns as one `(n, rt)` matrix and each index
+column, contiguous. A first version rebuilt the lead columns and hashed `k` on every call and was slower than chunked
+on the synthetic frame (one fit 92.7 s against 83.1 s): one `cross_products` call at 10^6 spent about 0.5 s of 1.3 to
+1.5 s on that set-up, which the step 2 benchmark had left out of its timing (`Prepared`). With the cache (and the
+digest skipped when the same arrays come back), one call takes 0.98 s against 1.18 s chunked.
+
+One fit at 10^6, tier 1, one thread (`OPENBLAS_NUM_THREADS=1`), median of two timed fits after a warm-up, all four
+runs one after another on one 4-vCPU machine:
+
+| frame | chunked (s) | kernel (s) | chunked peak RSS (MB) | kernel peak RSS (MB) | eta, max abs | se, max rel | edf, max abs |
+|---|---|---|---|---|---|---|---|
+| synthetic | 86.8 | 72.5 | 819 | 1118 | 3.3e-8 | 6.4e-7 | 1.3e-5 |
+| whole years | 23.8 | 22.2 | 840 | 909 | 9.5e-9 | 1.9e-10 | 4.1e-9 |
+
+The differences are kernel against chunked (both hgam), at the 1000 sampled rows of `large_frame.py`; both fits
+converge. The kernel is faster on both frames (16% and 7%) and costs memory on both: the cached lead columns are
+`8 n sum(rt)` bytes (about 300 MB at 10^6 on the synthetic frame, where every row is distinct; less on the whole-year
+frame, where the reduction leaves fewer rows). Linear in n, that is about 9 GB at 3 x 10^7, against the 8 GB gate
+(question on the pull request). mgcv's C holds one n-vector per sub-block instead; forming the lead columns inside the
+kernel from the marginals, or in row blocks, would remove the cost.

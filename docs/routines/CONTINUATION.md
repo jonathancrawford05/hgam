@@ -1,7 +1,8 @@
 # Continuation
 
-Last updated: 2026-12-04, the eighty-first slice: 0.2 slice 3c, step 3a (the distinct-row reduction in the fit).
-PR #93 (step 2) merged. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-05, the eighty-second slice: 0.2 slice 3c, step 3b (the compiled `XWXd` kernel in the fit),
+PR on `dev/2026-12-05-xwxd-kernel`. PR #94 (step 3a) and #95 (whole-year frame) merged.
+Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -641,23 +642,26 @@ mgcv instead of stopping (section 55c).
 Real experience data hold whole years, so every ladder measurement in slices 3b to 7 reports both frames, and a
 change that helps one and hurts the other is reported, not merged silently.
 
-**Next slice: step 3b, the kernel** (item 2 below is done):
+**Step 3b done (2026-12-05, eighty-second slice, PR on `dev/2026-12-05-xwxd-kernel`).** `src/hgam/engine/_xwxd_numba.py`
+holds `acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult` and `acc_xty` (discrete.c's `XWXijs` / `indReduce` /
+`singleXty` / `tensorXty`). `discrete_ops.USE_KERNEL` (default: Numba imports) switches `xwxd` / `xwyd` to them;
+`CompactDesign.cross_products` then calls `xwxd` / `xwyd` (with `drop`, on the distinct rows) unless `block_rows` is
+given. `xwxd` / `xwyd` share one `cache` (pair structure, lead-column matrices, contiguous index columns), tied to
+`k` and the marginals by digest, skipped when the same arrays come back. Optional extra `fast = ["numba>=0.61"]`; CI
+job `oracle-fast` runs the suite against the pinned image's fixtures with it. `tests/test_xwxd_kernel.py`: kernel vs
+section 53 at 1e-8 and vs the NumPy path at 1e-12; the fit's products vs dense at 1e-12. One fit at 10^6 (finding
+0003): synthetic 72.5 s against 86.8 s chunked, whole years 22.2 against 23.8; peak RSS 1118 against 819 MB and 909
+against 840 MB (the cached lead columns, `8 n sum(rt)` bytes). Question Q1 on the PR asks about that memory.
 
-1. **Step 3b, the kernel:** `src/hgam/engine/_xwxd_numba.py` with the loops of `benchmarks/xwx_kernel.py`
-   (`acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c
-   counterpart (`XWXijs` / `indReduce` / `singleXty` / `tensorXty`, mgcv 1.9-4). `xwxd` / `xwyd` call it when Numba
-   imports and keep the NumPy loops otherwise; `CompactDesign` then uses `xwxd` / `xwyd` (with `drop`) when the
-   kernel is available. Held to section 53 (`xwxd_exit_formula`) at the 1e-8 gate and to the NumPy path at 1e-12.
-   **Numba is approved as an optional extra named `fast`, never core**; add one CI job that installs it and runs
-   the suite. Threads over term pairs stay with slice 6 unless they come almost free with the kernel. Measure one
-   full fit at 10^6 on both frames.
-
-2. **Done 2026-12-05 (see above). Was: the integer-age frame does not fit.** `benchmarks/xwx_paths.py --integer`'s frame
-   (whole-year AttdAge and PolYear, as real experience data) stops `hgam.bam` with "bam_fitd: non-finite deviance"
-   at 2 x 10^4 and 10^6 (main too); 10^5 converges. `bam_fitd` step-halves a non-finite deviance only from
-   iteration 3. Needs R (`apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`) to see what mgcv's `bam` does
-   on the same frame (`large_frame.R` with the same floor). DEFERRED has the line. It blocks measuring 3a and 3b
-   on the integer frame at 10^6, and real data look like this frame, so take it before 3b if R is available.
+**Next slice: step 3b, second part, the lead columns without an n x sum(rt) store** (if Jonathan takes Q1 option (a)):
+the kernel path holds each tensor term's lead columns as an `(n, rt)` matrix, about 300 MB at 10^6 on the synthetic
+frame and 9 GB at 3 x 10^7 by extrapolation. Either form them inside the Numba loops from the lead marginals and
+their index columns (mgcv's `tensorXj` per row; d - 1 is 1 or 2 on the exit model, so pass up to two marginals and
+index columns, with a unit marginal for d - 1 = 1), or run the accumulations over row blocks of about 65 536 rows,
+building each block's lead columns in NumPy and passing an `out` the kernels add into. Prefer the first if it keeps
+the time of this slice (72.5 s synthetic, 22.2 s whole years, one thread at 10^6); measure both frames' time and
+peak RSS against this slice's numbers and main's chunked route. Held to section 53 at 1e-8 and the NumPy path at
+1e-12 (`tests/test_xwxd_kernel.py`). After that: slice 4 (`diagXVXd` and chunked predict, `docs/PLAN.md`).
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
@@ -716,7 +720,12 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-None open.
+**Q1 on the step 3b PR (2026-12-05): the kernel path's memory.** With Numba the fit is faster on both frames (16% and
+7% at 10^6) but holds each tensor term's lead columns, `8 n sum(rt)` bytes: peak RSS 1118 against 819 MB (synthetic)
+and 909 against 840 MB (whole years) at 10^6, about +9 GB at 3 x 10^7 by extrapolation, against the 8 GB gate.
+Options: (a) merge as is, the kernel used whenever Numba imports, and remove the store in the next slice (above);
+(b) merge with `USE_KERNEL` off by default (opt-in) until that slice lands; (c) accept the memory cost.
+Recommendation: (a); Numba is opt-in already (extra `fast`), and the next slice is small.
 
 Decided on PR #93 (2026-12-04): Q1 option (c). The row reduction first, as its own slice; then the `XWXd` kernel as
 step 3b, with Numba approved as an optional extra named `fast` (never a core dependency) and one CI job that

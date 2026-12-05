@@ -650,18 +650,19 @@ which also keeps the loops' contiguous index columns and lead matrices (stamped 
 `ts`, `dt`). `tests/test_xwxd_kernel.py`: the loops uncompiled hold the NumPy path at 1e-12 and section 53 at 1e-8
 without Numba; compiled, the same plus `cross_products` vs chunked (1e-12) and the exit fit vs chunked (eta < 1e-8).
 One fit at 10^6, one thread: whole years 20.1 s against 25.1 s; synthetic 88.4 s against 85.8 s with 1085 MB against
-853 MB peak (finding 0003, "Slice 3c, step 3b"). Q1 on the PR asks what to do about that memory.
+853 MB peak (finding 0003, "Slice 3c, step 3b"). Jonathan's Q1 answer (option (d)): the kernel only where `rows` is set,
+and `k` stamped once per design. After it, at 10^6: whole years 20.6 / 19.4 s against 22.3 / 22.7 s (alternated);
+synthetic identical with and without Numba (83.6 / 82.9 s, 797 / 804 MB, eta difference 0).
 
-**Next slice: depends on Q1 of the step 3b PR, else slice 4.**
+**Next slice: slice 4, first step, `diagXVXd`** (discrete.c / misc.r, mgcv 1.9-4): the diagonal of `X V X'` from the
+compact design, for se of eta without the n x p design. Fixture: call `mgcv:::diagXVXd` on section 52/53's exit design
+with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`).
+Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it. Slice 4's memory measurement
+should report the kernel's accumulators (all `rt x ct` sub-blocks of a pair at once) apart from its kept state.
 
-1. If Jonathan picks (d) (kernel only where `CompactDesign.rows` is set): one condition in `cross_products`
-   (`self.rows is not None`) and a test that the synthetic large frame at 4000 rows (not reduced) takes the chunked
-   path; re-measure both frames at 10^6. If (b): build lead matrices per call in `_kernel_state` (keep index
-   columns), re-measure. If (a): nothing.
-2. Otherwise **slice 4, first step: `diagXVXd`** (discrete.c / misc.r, mgcv 1.9-4): the diagonal of `X V X'` from the
-   compact design, for se of eta without the n x p design. Fixture: call `mgcv:::diagXVXd` on section 52/53's exit
-   design with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base-core r-cran-mgcv
-   r-cran-jsonlite`). Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it.
+Open on PR #96 (Jonathan's call): `test_a_rank_deficient_discrete_fit_pivots_the_same_column` (hgam route vs route,
+flat fREML ridge) misses `atol=2e-6` by 2.7e-6 on some GitHub runners (also red on main at `440b1f5`); proposed
+widening it to 5e-6 or gating it against the mgcv fixture instead.
 
 Threads over term pairs (`XWXd0`'s OpenMP loop) stay with slice 6; the loops release the GIL (`nogil=True`), so a
 `ThreadPoolExecutor` over term pairs is the candidate there (`benchmarks/xwx_kernel.py --threads`).
@@ -723,17 +724,11 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 
 ## Open questions
 
-**Q1 on the step 3b PR (2026-12-05): the kernel's kept state and memory.** With `hgam[fast]`, the fit keeps the
-loops' lead matrices, index columns and pair maps for its whole length. On the synthetic frame at 10^6 (99% distinct
-rows, no reduction) that is 232 MB more peak memory (1085 against 853 MB, about 7 GB more at 3 x 10^7 against the 8 GB
-gate) for no speed (88.4 against 85.8 s); on the whole-year frame 43 MB more and a fifth faster. Options: (a) keep as
-is; (b) rebuild lead matrices per call (less memory, about 0.3 s more per call at 10^6 on the synthetic frame);
-(c) keep, and revisit with slice 4's memory measurement; (d) take the kernel only where the distinct-row reduction is
-on (`CompactDesign.rows` set), chunked otherwise. Recommendation: (d). Review of f481ef1 adds: the loops' accumulators
-hold all `rt x ct` sub-blocks of a pair at once (the C makes one pass per sub-block), a transient on top of the kept
-state (about 48 MB for one `acc_sparse` at 6e5 pairs and `rt x ct = 10`); under (a) or (c), slice 4's memory
-measurement should split the two. The synthetic frame then runs exactly as
-without Numba, and the frame shaped like real data keeps the gain.
+None open.
+
+Decided on PR #96 (2026-12-05): Q1 option (d), plus the cache stamped once per design. The kernel runs only where the
+distinct-row reduction is on (`CompactDesign.rows` set); `CompactDesign._k_rows` is read-only and owns its data, and the
+`xwxd` / `xwyd` cache hashes such a `k` once and then trusts the same object. Done on the PR; measured in finding 0003.
 
 Decided on PR #93 (2026-12-04): Q1 option (c). The row reduction first, as its own slice; then the `XWXd` kernel as
 step 3b, with Numba approved as an optional extra named `fast` (never a core dependency) and one CI job that

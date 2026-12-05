@@ -346,3 +346,14 @@ gate; on the whole-year frame the cost is 43 MB at 10^6. Part of the difference 
 accumulate all `rt x ct` sub-blocks of a term pair at once, where mgcv's C makes one pass per sub-block (PR #96
 review), so `acc_sparse` holds `npairs x rt x ct` doubles. The 232 MB was not split between the two. An earlier run of the same comparison (before the cache)
 gave NumPy 83.1 s and 22.2 s, so differences of a few percent are within this machine's noise.
+
+**After Jonathan's Q1 answer on PR #96 (option (d), and the cache stamped once).** The kernel now runs only where
+the distinct-row reduction is on (`CompactDesign.rows` set); elsewhere `cross_products` keeps the chunked products and
+no kernel state. `CompactDesign._k_rows` is a read-only copy that owns its data, and `xwxd` / `xwyd`'s cache trusts
+that same object after hashing it once; any other `k` is hashed and checked as before. One call on the whole-year
+frame at 10^6: 0.078 s (was 0.096 s with a BLAKE2b digest of `k` in each of `xwxd` and `xwyd`; chunked 0.186 s).
+
+One fit at 10^6, one thread, the same machine. Whole years, runs alternated, NumPy then kernel, twice (median of
+three each): NumPy 22.3 and 22.7 s, kernel 20.6 and 19.4 s, peak 831 / 821 MB against 884 / 885 MB; eta against
+NumPy 9.5e-9. Synthetic (not reduced, so both runs take the chunked products): 83.6 s with Numba installed and 82.9 s
+without, peak 797 and 804 MB, eta identical (difference 0).

@@ -362,11 +362,24 @@ def _sparse_product(pair: _PairIndex, wr: np.ndarray, X_other: np.ndarray, m: in
 
 
 _CACHE_K = "k"
+_CACHE_K_REF = "k_ref"
+
+
+def _frozen(k: np.ndarray) -> bool:
+    """``k`` owns its data and is read-only, so its values cannot change while it is referenced."""
+    return not k.flags.writeable and k.flags.owndata
 
 
 def _check_cache(fn: str, cache: dict, k: np.ndarray) -> None:
     """Tie ``cache`` to the ``k`` it is filled on: its shape and a digest of its values, stored under
-    ``"k"`` on first use. A later call with another ``k`` is refused."""
+    ``"k"`` on first use. A later call with another ``k`` is refused.
+
+    The digest costs time in proportion to ``n`` on every call, so a read-only ``k`` that owns its data (as
+    :class:`~hgam.frontend.discrete_design.CompactDesign` passes) is stamped once: the cache keeps a
+    reference to it, and a later call with that same object skips the digest. Any other array is checked in
+    full (PR #96, Q1)."""
+    if cache.get(_CACHE_K_REF) is k and _frozen(k):
+        return
     stamp = (k.shape, hashlib.blake2b(np.ascontiguousarray(k).tobytes(), digest_size=16).hexdigest())
     seen = cache.setdefault(_CACHE_K, stamp)
     if seen != stamp:
@@ -374,6 +387,8 @@ def _check_cache(fn: str, cache: dict, k: np.ndarray) -> None:
             f"{fn}(): cache was filled on another index matrix k (shape {seen[0]}, now {stamp[0]}); "
             "pass a fresh dict for each k."
         )
+    if _frozen(k):
+        cache[_CACHE_K_REF] = k
 
 
 def _xwx_ij(

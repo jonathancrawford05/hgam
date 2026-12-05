@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-05 (eighty-fifth slice): 0.2 slice 4, step 3, the 10^7 measurement and chunked `diag_xvx`
+
+PR #98 merged under `auto_merge` (second slice of this run). Profile at 10^6 (synthetic): 66 of 77 s of predict in NumPy `diagxvxd`; `CompactDesign.diag_xvx` over every term now uses chunked dense rows (1.29 s against 69.4 s, 1.6e-11), `diagxvxd` kept for `lt`/`rt`. `benchmarks/predict_large.py` added. PR #98's 0-row nit is a DEFERRED line.
+Tests: 1149 + 5 skipped → 1152 + 5 skipped (+3, `test_diag_xvx_over_every_term_is_diagxvxd_by_chunked_rows`). `make lint` clean. No fixture change; diag(XVX') still within 1e-8 of section 56.
+10^7, one thread: fit 330 / 1370 s, peak 6.0 / 5.9 GB; predict 92 / 176 s, peak 2.7 / 2.9 GB (whole years / synthetic; times inflated by a concurrent `make test`). The fit peak puts the 8 GB gate at 3 x 10^7 at risk (about 18 GB if linear).
+Next: split the fit's peak at 10^7 by allocation and bring it under the gate.
+
 ## 2026-12-05 (eighty-fourth slice): 0.2 slice 4, step 2, `predict.bamd` through the compact design
 
 PR #97 (step 1) merged under `auto_merge` (conditions checked in a PR comment; the proxy refused deleting its branch). Ported `predict.bamd`'s path: `predict_index` (`discrete.mf` on newdata, unpadded, unshuffled), `predict_compact_design` (marginals from the fit's term states, `drop` from the pivot), `GamFit._predict_bamd` (eta by `xb`, se by `diag_xvx(Vp)`); models with terms `compact_design` does not port keep the dense route.

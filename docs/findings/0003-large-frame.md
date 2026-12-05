@@ -357,3 +357,39 @@ One fit at 10^6, one thread, the same machine. Whole years, runs alternated, Num
 three each): NumPy 22.3 and 22.7 s, kernel 20.6 and 19.4 s, peak 831 / 821 MB against 884 / 885 MB; eta against
 NumPy 9.5e-9. Synthetic (not reduced, so both runs take the chunked products): 83.6 s with Numba installed and 82.9 s
 without, peak 797 and 804 MB, eta identical (difference 0).
+
+## Slice 4: discrete predict and the measurement to 10^7 (2026-12-05)
+
+Step 2 (PR #98) moved `GamFit.predict` on a discrete fit to `predict.bamd`'s path: newdata's compact design, eta by
+`Xbd`, se by `diag(X Vp X')`. mgcv's discrete predict does not chunk rows (`block.size` reaches only
+`predict.gam(type = "newdata")`), so no chunking was ported.
+
+**Profile, synthetic frame, 10^6 rows, one thread (`benchmarks/predict_large.py --profile`).** One
+`predict(se_fit=True)` over every row took 77 s, of which `diagxvxd` took 66 s: 265 `Xbd` passes over every row,
+one per column of Vp (and its unit vector), in NumPy. `compress_covariates` took 8.8 s (11%, mostly `argsort`;
+slice 5's 20% threshold is not reached) and `encode` 1.5 s. The synthetic frame is 99% distinct rows, so the
+row reduction does not apply.
+
+**`diag_xvx` by chunked dense rows.** Over every term `CompactDesign.diag_xvx` now forms `rowSums((X_b V) * X_b)` on
+blocks of dense rows (`_blocks_t`, `CHUNK_BYTES`), hgam's substitution as `cross_products` is for `XWXd`;
+`diagxvxd` stays for `lt` / `rt`. Exit formula fitted at 10^5, Vp, newdata at 10^6, one thread:
+
+| frame | `diagxvxd` (s) | chunked (s) | max rel difference |
+|---|---|---|---|
+| synthetic (all rows) | 69.4 | 1.29 | 1.6e-11 |
+| whole years (distinct rows) | 5.37 | 0.16 | 9.9e-12 |
+
+**10^7, one fit then one predict over every row, one thread (`benchmarks/predict_large.py`), tier 1, 4 vCPU /
+15 GB.** Peak RSS per phase from `VmHWM`, reset between phases. Both runs overlapped a `make test` on the same
+machine for part of their time, so the times are upper bounds; the memory is not affected.
+
+| frame | frame RSS (MB) | fit (s) | fit peak RSS (MB) | predict (s) | RSS before predict (MB) | predict peak RSS (MB) |
+|---|---|---|---|---|---|---|
+| whole years | 708 | 330 | 6020 | 92 | 948 | 2722 |
+| synthetic | 707 | 1370 | 5906 | 176 | 947 | 2904 |
+
+The fit's peak at 10^7 is about 6 GB on both frames. Scaled linearly to 3 x 10^7 that is about 18 GB, against
+the 8 GB gate (`docs/PRIORITIES.md`), so the gate is at risk. 10^6 gave 0.8 GB, so the growth is about linear,
+roughly 530 bytes a row beyond the frame. Predict adds about 1.8 to 2.0 GB over what is held before it at 10^7
+(about 190 bytes a row): `encode`'s string handling of the two factors, the per-group sorts in `compress_covariates`
+and `k` are the candidates. Neither has been split by allocation yet.

@@ -1,7 +1,8 @@
 # Continuation
 
-Last updated: 2026-12-05, the eighty-third slice: 0.2 slice 4, step 1 (`diagXVXd`). PR #96 (slice 3c, step 3b, the
-compiled `XWXd` kernel) merged. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-05, the eighty-fourth slice: 0.2 slice 4, step 2 (`predict.bamd` through the compact design).
+PR #97 (step 1, `diagXVXd`) merged under `auto_merge`; its branch `dev/2026-12-05-diagxvxd` could not be deleted
+(the session's proxy refuses branch deletion), so Jonathan may delete it. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -663,38 +664,27 @@ synthetic identical with and without Numba (83.6 / 82.9 s, 797 / 804 MB, eta dif
 reduction (frame x 3) equal to full rows at 1e-12; with a `drop` equal to the dense `rowSums((X V) * X)` at 1e-11.
 Nothing in the fit or predict changed yet.
 
-**Next slice: slice 4, step 2, `predict` on a discrete fit through the compact design** (`predict.bamd`, bam.r,
-mgcv 1.9-4). Today `GamFit.predict(discrete=True)` discretises `newdata` (`discretise_frame`) and then builds the
-dense model matrix at those rows (`predict_design`), so eta and se hold an n x p array. Port `predict.bamd`'s path:
-build the compact design of `newdata` (marginals from the fit's term states at newdata's discretised unique values,
-`kd` from `discrete.mf` on newdata), then eta by `CompactDesign.xb` and se by `sqrt(diag_xvx(Vp))` (`unconditional`
-takes `Vc`), with the fit's `kept_columns` as `drop`. `compact_design` builds bases from the fit data, so it needs a
-variant that reuses the fit's term states (knots, constraints, sz contrasts); terms it does not port keep today's
-dense route. Fixture: existing predict fixtures with se on discrete fits (`bam_disc_case`'s `se`, `by_extra`'s
-`se_new`, section 15, section 50b) must hold unchanged; add none unless a ported branch is not reached. Then chunked predict
-over rows (PLAN item 4's second half) and the memory measurement to 10^7, reporting the kernel's accumulators apart
-from its kept state.
+**Slice 4, step 2 done (2026-12-05, eighty-fourth slice, PR on `dev/2026-12-05-chunked-predict`).**
+`GamFit.predict(discrete=True)` on a discrete fit whose terms `compact_design` ports (cr, cr with numeric by, two-margin
+ti, sz, factors and two-factor interactions; `predict_compact_ported`) takes `predict.bamd`'s path:
+`hgam.frontend.discrete_design.predict_index` (`discrete.mf` on newdata; unshuffled and unpadded, which reorders
+marginal rows only), `predict_compact_design` (marginals at newdata's unique values from the fit's `TermState`s,
+`drop` from the fit's pivot), then `GamFit._predict_bamd`: eta by `CompactDesign.xb`, se by
+`variance_se(diag_xvx(Vp))`, delta method for `type="response"`. Other models keep the dense route
+(`discretise_frame` + `predict_design`). `tests/test_predict_bamd.py`: no `predict_design` call; compact vs dense
+eta 6e-15, se 3.2e-13 relative on 15a / 15b; a pivoted fit (`drop`) equal to the dense route; section 15 against
+mgcv unchanged inside its gates. At 10^6 new rows (15a tiled), one thread: 10.7 s and 177 MB peak (tracemalloc)
+against 35.7 s and 2052 MB.
 
-Done on PR #96 at Jonathan's request: `test_a_rank_deficient_discrete_fit_pivots_the_same_column` (hgam route vs
-route, flat fREML ridge) widened from `atol=2e-6` to 5e-6, since some GitHub runners round to 2.70e-6 there.
-
-Threads over term pairs (`XWXd0`'s OpenMP loop) stay with slice 6; the loops release the GIL (`nogil=True`), so a
-`ThreadPoolExecutor` over term pairs is the candidate there (`benchmarks/xwx_kernel.py --threads`).
-
-How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
-`xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
-`_weighted_cross_products(x, w, w * z)`; in `fit_engine_bam`, `compact_design(model, data, y)` on the data before
-`discretise_frame`, `None` on `HgamNotImplementedError`, and `drop = setdiff(range(full_width), kept_columns)` when
-the pivot removes columns. `tests/frontend/test_bam_fitd.py`'s signature test then needs `"compact"`, and a test
-taking the dense reference sets `bam_fit.DENSE_REFERENCE` (since step 1b). In `_xwx_ij`, cache each index-column
-pair's `np.unique` structure across calls (it depends on `k` only) and each tensor term's lead columns per call.
-
-Carried, optional: remove the `"hgam"` Newton iteration and its tests once nothing relies on it; ask Jonathan in that
-slice's PR whether to keep it as a diagnostic. Not ported yet (DEFERRED): the inner P-IRLS tolerance `conv.tol/100`;
-`edge.correct`; quasipoisson's log-scale coordinate.
-
-Fixture rule (from PR #32): every test module reads fixtures through `conftest.FIXTURES` or `load_fixture`, and a new
-test that holds a key result calls `margin(...)` so CI's `oracle` job prints it.
+**Next slice: slice 4, step 3, the memory measurement to 10^7 (chunking is likely not needed).** Read in mgcv
+1.9-4 (bam.r): with `discrete = TRUE` `predict.bam` returns `predict.bamd(...)` on the whole of newdata, and
+`predict.bamd` passes `block.size` only to `predict.gam(type = "newdata")` (the model frame); `discrete.mf`, `Xbd` and
+`diagXVXd` run once over every row. Step 2 already holds no n x p array, so its memory is O(n) plus the marginals. So:
+measure one discrete `predict(se_fit=True)` and one fit at 10^7 on both frames (synthetic and whole-year;
+`benchmarks/large_frame.py`), peak RSS and time, reporting the kernel's accumulators apart from its kept state; and
+profile where predict's 10.7 s at 10^6 goes (`compress_covariates`' sort is the suspect; slice 5 only if above 20%).
+Port row chunking only if a measurement shows an O(n) intermediate large enough to matter, and then as hgam's own
+step (mgcv has none here), held to the unchunked result at 1e-12. Close PLAN item 4 when measured.
 
 ## Open items for Jonathan
 

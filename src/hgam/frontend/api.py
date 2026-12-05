@@ -46,13 +46,15 @@ import numpy as np
 
 from hgam.engine.gam_basis_cr import CS_SHRINK
 from hgam.engine.gam_basis_tp import TS_SHRINK
-from hgam.engine.gam_model import EngineGAMFit, fit_engine_gam
+from hgam.engine.gam_model import EngineGAMFit, fit_engine_gam, resolve_family
 from hgam.engine.gam_rank_pivot import unidentified_directions
 from hgam.engine.gam_reml_newton import MGCV_NEWTON_CONV_TOL
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec, factor_by_terms
+from hgam.engine.gam_vcov import variance_se
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.bam_fit import fit_engine_bam
 from hgam.frontend.discrete import discretise_frame
+from hgam.frontend.discrete_design import predict_compact_design, predict_compact_ported
 from hgam.frontend.formula import (
     FsCall,
     ParametricCall,
@@ -393,9 +395,13 @@ class GamFit(EngineGAMFit):
         ``predict.bamd`` runs ``discrete.mf`` on ``newdata`` itself: each smooth covariate (and numeric
         ``by``) of ``newdata`` is compressed on its own by ``compress.df`` at ``m = NULL``, so above 1000
         unique values it is snapped to 1000 points over ``newdata``'s own range, and the prediction is
-        made at those values (:func:`~hgam.frontend.discrete.discretise_frame`). ``predict.bamd``'s
-        ``Xbd`` / ``diagXVXd`` products over the marginal matrices are replaced by the model matrix at
-        the discretised rows, which gives the same eta and se. ``discrete=False`` predicts at the
+        made at those values. Where every term is one :func:`~hgam.frontend.discrete_design.compact_design`
+        ports (:func:`~hgam.frontend.discrete_design.predict_compact_ported`), eta and se come as in
+        ``predict.bamd``: ``Xbd`` and ``diagXVXd(Vp)^0.5`` over the marginal matrices of ``newdata``'s
+        compact design (:func:`~hgam.frontend.discrete_design.predict_compact_design`), with the fit's
+        dropped columns as ``drop``, so no ``n x p`` matrix is formed. Other models keep the model matrix
+        at the discretised rows (:func:`~hgam.frontend.discrete.discretise_frame`), which gives the same eta
+        and se up to rounding. ``discrete=False`` predicts at the
         covariates as given (``predict.bam`` falling through to ``predict.gam``). Parametric covariates
         need no binning: only factors are accepted there. A factor level the fit did not see is refused
         as not ported (``predict.gam`` warns and recodes it to ``NA``; ``predict.bamd`` sets its
@@ -406,10 +412,53 @@ class GamFit(EngineGAMFit):
             self._refuse_t2_coefficients("predict(se_fit=True, unconditional=True)")
         data = newdata if encoded else self.encode(newdata)
         if discrete and self.fit_method == "fREML-discrete":
+            if predict_compact_ported(self.model):
+                return self._predict_bamd(data, type, se_fit=se_fit, unconditional=unconditional)
             data = discretise_frame(self.model, data)
         if se_fit:
             return super().predict(data, type, se_fit=True, unconditional=unconditional)
         return super().predict(data, type, se_fit=False, unconditional=unconditional)
+
+    def _predict_bamd(
+        self,
+        data: Mapping[str, np.ndarray],
+        type: Literal["link", "response"],
+        *,
+        se_fit: bool,
+        unconditional: bool,
+    ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
+        """mgcv counterpart: ``predict.bamd`` (bam.r), mgcv 1.9-4, ``type = "link"`` or ``"response"``, one
+        linear predictor, no ``terms`` / ``exclude``. Every row at once, as ``predict.bamd`` (its ``block.size``
+        reaches only ``predict.gam(type = "newdata")``).
+
+        ``fit <- Xbd(Xd, coefficients, kd, ...) + offset``; ``se.fit <- diagXVXd(Xd, Vp, kd, ...)^.5``;
+        on ``type = "response"``, ``se.fit * abs(mu.eta(fit))`` and ``linkinv(fit)``. ``data`` is encoded and
+        not yet binned (:func:`~hgam.frontend.discrete_design.predict_index` bins it). The coefficients and
+        ``Vp`` are the fit's kept ones, and ``drop`` is every other column, as ``dinfo$drop``."""
+        if type not in ("link", "response"):
+            raise HgamValidationError(f"predict: type must be 'link' or 'response', got {type!r}.")
+        kept = self.design.get("kept_columns")
+        drop = None
+        if kept is not None:
+            drop = np.setdiff1d(np.arange(self.design["full_width"]), np.asarray(kept, dtype=np.intp))
+        design = predict_compact_design(self.model, self.term_states, data, drop=drop)
+        eta = design.xb(self.coef)
+        if self.model.offset_column is not None:
+            if self.model.offset_column not in data:
+                raise HgamValidationError(
+                    f"predict: the model has offset column {self.model.offset_column!r}; newdata must "
+                    "carry it."
+                )
+            eta = eta + np.asarray(data[self.model.offset_column], dtype=np.float64)
+        family = resolve_family(self.model.family, self.model.link)
+        fit = eta if type == "link" else np.asarray(family.link.linkinv(eta), dtype=np.float64)
+        if not se_fit:
+            return fit
+        vp = self._covariance(unconditional).vp
+        se = variance_se(design.diag_xvx(vp))
+        if type == "response":
+            se = se * np.abs(np.asarray(family.link.mu_eta(eta), dtype=np.float64))
+        return fit, se
 
 
 def parametric_coefficient_names(

@@ -115,6 +115,9 @@ def test_a_rank_deficient_discrete_fit_pivots_the_same_column(load_fixture):
     # eta by 5.0e-7 (with x @ beta on both routes it was 9.7e-10). 1e-6 held that, not more (PR question).
     # R's cloglog link (-expm1 rather than 1 - exp, 2026-12-05) changes rounding in both routes and moves the
     # stop to 1.2e-6 apart on the same ridge; 2e-6 holds that (Jonathan's question on the link-fix PR).
-    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=2e-6)
+    # Some GitHub runners (same image, Python 3.14.4, numpy 2.5.4; other CPUs) round to 2.70e-6 here, and
+    # main failed the same way at 440b1f5 (2.76e-6); 5e-6 holds that (Jonathan on PR #96). A route-vs-route
+    # check, far inside the 1e-3 eta gate against mgcv.
+    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=5e-6)
     for label, value in dense.edf_per_term.items():
         assert abs(fit.edf_per_term[label] - value) < 1e-6, label

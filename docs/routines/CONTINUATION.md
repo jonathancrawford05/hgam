@@ -660,9 +660,8 @@ with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base
 Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it. Slice 4's memory measurement
 should report the kernel's accumulators (all `rt x ct` sub-blocks of a pair at once) apart from its kept state.
 
-Open on PR #96 (Jonathan's call): `test_a_rank_deficient_discrete_fit_pivots_the_same_column` (hgam route vs route,
-flat fREML ridge) misses `atol=2e-6` by 2.7e-6 on some GitHub runners (also red on main at `440b1f5`); proposed
-widening it to 5e-6 or gating it against the mgcv fixture instead.
+Done on PR #96 at Jonathan's request: `test_a_rank_deficient_discrete_fit_pivots_the_same_column` (hgam route vs
+route, flat fREML ridge) widened from `atol=2e-6` to 5e-6, since some GitHub runners round to 2.70e-6 there.
 
 Threads over term pairs (`XWXd0`'s OpenMP loop) stay with slice 6; the loops release the GIL (`nogil=True`), so a
 `ThreadPoolExecutor` over term pairs is the candidate there (`benchmarks/xwx_kernel.py --threads`).

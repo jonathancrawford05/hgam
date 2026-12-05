@@ -362,11 +362,19 @@ def _sparse_product(pair: _PairIndex, wr: np.ndarray, X_other: np.ndarray, m: in
 
 
 _CACHE_K = "k"
+_CACHE_K_OBJECT = "k object"
 
 
 def _check_cache(fn: str, cache: dict, k: np.ndarray) -> None:
     """Tie ``cache`` to the ``k`` it is filled on: its shape and a digest of its values, stored under
-    ``"k"`` on first use. A later call with another ``k`` is refused."""
+    ``"k"`` on first use. A later call with another ``k`` is refused.
+
+    The digest is taken once per array: the cache also keeps the array it last checked (``"k object"``),
+    and a call passing that same object is not hashed again (PR #96, Jonathan's answer to Q1: hashing all of
+    ``k`` on every call cost time in proportion to ``n``). Any other array is hashed and compared, so another
+    ``k`` is still refused; changing a checked ``k`` in place is not detected, as with any cached state."""
+    if cache.get(_CACHE_K_OBJECT) is k:
+        return
     stamp = (k.shape, hashlib.blake2b(np.ascontiguousarray(k).tobytes(), digest_size=16).hexdigest())
     seen = cache.setdefault(_CACHE_K, stamp)
     if seen != stamp:
@@ -374,6 +382,7 @@ def _check_cache(fn: str, cache: dict, k: np.ndarray) -> None:
             f"{fn}(): cache was filled on another index matrix k (shape {seen[0]}, now {stamp[0]}); "
             "pass a fresh dict for each k."
         )
+    cache[_CACHE_K_OBJECT] = k
 
 
 def _xwx_ij(
@@ -469,6 +478,7 @@ def _xwx_ij(
 
 _CACHE_DESIGN = "design"
 _CACHE_KERNEL = "kernel"
+_CACHE_DESIGN_OBJECTS = "design objects"
 
 
 def _kernel_state(
@@ -482,9 +492,20 @@ def _kernel_state(
     """What the compiled loops reuse between calls, kept in ``cache`` under ``"kernel"``: each index column
     of ``k`` made contiguous, and each term's lead columns as one matrix. Both depend on the marginals,
     ``ks``, ``ts`` and ``dt`` as well as ``k``, so the cache also records a digest of those (``"design"``) and
-    a call with another design is refused. Without ``cache``, a fresh dict for this call."""
+    a call with another design is refused. Without ``cache``, a fresh dict for this call. As in
+    :func:`_check_cache`, the digest is taken once: a call passing the same marginal arrays (by identity) and
+    equal ``ks``, ``ts`` and ``dt`` reuses the kept state without hashing again."""
     if cache is None:
         return {}
+    seen_objects = cache.get(_CACHE_DESIGN_OBJECTS)
+    if (
+        seen_objects is not None
+        and len(seen_objects[0]) == len(Xs)
+        and all(a is b for a, b in zip(seen_objects[0], Xs, strict=True))
+        and np.array_equal(seen_objects[1], ks)
+        and seen_objects[2] == (tuple(map(int, ts)), tuple(map(int, dt)))
+    ):
+        return cache[_CACHE_KERNEL]
     h = hashlib.blake2b(digest_size=16)
     for M in Xs:
         h.update(repr(M.shape).encode())
@@ -497,6 +518,7 @@ def _kernel_state(
             f"{fn}(): cache was filled on another design (marginals, ks, ts or dt); pass a fresh dict for "
             "each design."
         )
+    cache[_CACHE_DESIGN_OBJECTS] = (tuple(Xs), ks.copy(), (tuple(map(int, ts)), tuple(map(int, dt))))
     return cache.setdefault(_CACHE_KERNEL, {})
 
 
@@ -630,7 +652,8 @@ def xwxd(
     ``cache`` (optional, hgam's): a dict kept between calls on the same ``k``, to hold each index-column
     pair's sparsity, which does not change with ``w``. Not an mgcv argument; the result does not depend on it.
     The cache records the ``k`` it was filled on (shape and a BLAKE2b digest of its values); a call with
-    another ``k`` is refused, since the cached structure would give a wrong ``X'WX``. With the compiled loops
+    another ``k`` is refused, since the cached structure would give a wrong ``X'WX``. The digest is taken once
+    per array (:func:`_check_cache`). With the compiled loops
     it also keeps their contiguous index columns and lead matrices, and records the rest of the design
     (:func:`_kernel_state`).
     """

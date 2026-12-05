@@ -245,11 +245,13 @@ class CompactDesign:
         blocks run over the distinct rows. The result is the dense ``X'WX`` up to summation order.
         ``block_rows`` defaults to the most rows that fit in :data:`CHUNK_BYTES`.
 
-        With Numba installed (the extra ``fast``) and ``block_rows`` not given, mgcv's own path is taken
-        instead: :func:`~hgam.engine.discrete_ops.xwxd` and :func:`~hgam.engine.discrete_ops.xwyd` with
-        ``drop``, on the same rows, through the compiled loops (Jonathan's decision on PR #93). Each
+        With Numba installed (the extra ``fast``), ``rows`` set and ``block_rows`` not given, mgcv's own path
+        is taken instead: :func:`~hgam.engine.discrete_ops.xwxd` and :func:`~hgam.engine.discrete_ops.xwyd`
+        with ``drop``, on the distinct rows, through the compiled loops (Jonathan's decision on PR #93). Each
         index-column pair's sparsity and the loops' lead matrices are kept between calls
-        (:attr:`_pair_cache`).
+        (:attr:`_pair_cache`). Without ``rows`` the chunked products are kept even with Numba (Jonathan's
+        answer to Q1 on PR #96): there the loops' kept state costs memory in proportion to ``n`` and gains no
+        time.
         """
         w = np.asarray(w, dtype=np.float64)
         wz = np.asarray(wz, dtype=np.float64)
@@ -261,7 +263,7 @@ class CompactDesign:
         k_all = None
         if self.rows is not None:
             w, wz, k_all = self.rows.sum(w), self.rows.sum(wz), self._k_rows
-        if discrete_ops._KERNEL is not None and block_rows is None:
+        if discrete_ops._KERNEL is not None and block_rows is None and self.rows is not None:
             a = (self.ks, self.ts, self.dt, self.v, self.qc)
             xx = xwxd(self.X, w, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)
             xy = xwyd(self.X, np.ones_like(wz), wz, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)

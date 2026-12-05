@@ -346,3 +346,29 @@ gate; on the whole-year frame the cost is 43 MB at 10^6. Part of the difference 
 accumulate all `rt x ct` sub-blocks of a term pair at once, where mgcv's C makes one pass per sub-block (PR #96
 review), so `acc_sparse` holds `npairs x rt x ct` doubles. The 232 MB was not split between the two. An earlier run of the same comparison (before the cache)
 gave NumPy 83.1 s and 22.2 s, so differences of a few percent are within this machine's noise.
+
+### Jonathan's answer to Q1 on PR #96 (2026-12-05): kernel only on reduced rows, stamp once per design
+
+`CompactDesign.cross_products` now takes the compiled loops only when the distinct-row reduction is set (`rows`); the
+synthetic frame (99% distinct, not reduced) takes the chunked products with or without Numba. The cache's digests of
+`k` and of the design are taken once per array: the cache keeps the arrays it last checked and a call with the same
+objects is not hashed again; any other array is still hashed and refused if it differs
+(`tests/test_xwxd_kernel.py::test_the_cache_hashes_each_design_once`).
+
+One fit at 10^6, tier 1, one thread, median of three after a warm-up, the three runs one after another on the same
+4-vCPU machine (busier than the step 3b runs: NumPy synthetic took 95.2 s here against 85.8 s there). "Before" is
+`cce3ef0` (kernel on every design, digest on every call); "NumPy" is this head with the loops switched off:
+
+| frame | NumPy (s) | before (s) | after (s) | peak RSS NumPy / before / after (MB) |
+|---|---|---|---|---|
+| whole years | 29.5 (31.5, 26.4, 29.5) | 26.0 (26.0, 28.0, 23.3) | 24.0 (26.4, 23.4, 24.0) | 870 / 928 / 922 |
+| synthetic | 95.2 (89.2, 95.2, 98.2) | 107.7 (119.0, 107.0, 107.7) | 97.3 (100.2, 97.3, 91.0) | 846 / 1079 / 846 |
+
+After against NumPy: synthetic eta, se and edf identical (0.0; the same code path), same peak memory; whole years
+eta 9.5e-9, se 1.9e-10 relative, edf 4.1e-9. After against before: whole years identical (0.0).
+
+One `cross_products` call at 10^6, in one process on one design, medians of 11 interleaved calls: whole years
+(132,421 distinct rows) chunked 0.179 s, kernel 0.092 s, kernel with the `k` and design digests forced on the call
+0.104 s; synthetic, reduction forced on (990,523 rows) to time the loops, chunked 1.29 s, kernel 1.35 s, with digests
+1.36 s. The forced variant hashes `k` once per call (in `xwxd`); `cce3ef0` hashed it twice (`xwxd` and `xwyd`). So
+the digest is about a tenth of a kernel call on the whole-year frame, and grows with the rows the products run on.

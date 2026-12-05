@@ -87,8 +87,9 @@ def test_compiled_kernel_meets_the_gate_and_the_numpy_path(name, design, load_fi
 @pytest.mark.skipif(not _xwxd_numba.AVAILABLE, reason="needs Numba (the extra 'fast')")
 @pytest.mark.parametrize("drop", [None, np.array([3, 40, 131])])
 def test_cross_products_take_the_kernel(exit_fit_steps, drop, margin):  # noqa: F811
-    """``CompactDesign.cross_products`` takes xwxd / xwyd (with ``drop``) when the kernel is there, and gives
-    the chunked products within 1e-12, on every data row and on the distinct rows."""
+    """``CompactDesign.cross_products`` takes xwxd / xwyd (with ``drop``) when the kernel is there and the
+    distinct-row reduction is set, and gives the chunked products within 1e-12. Without the reduction it keeps
+    the chunked products (Jonathan's answer to Q1 on PR #96)."""
     seen = exit_fit_steps
     cd = dataclasses.replace(compact_design(seen["model"], seen["data"], seen["y"]), drop=drop)
     for rows in (None, distinct_rows(cd.k, cd.ks)):
@@ -104,7 +105,10 @@ def test_cross_products_take_the_kernel(exit_fit_steps, drop, margin):  # noqa: 
             xx, xy = c.cross_products(seen["w"], seen["wz"])
             xx2, _ = c.cross_products(seen["w"] * 2.0, seen["wz"])  # the pair cache, kept between calls
         ref_xx, ref_xy = c.cross_products(seen["w"], seen["wz"], block_rows=1 << 20)  # the chunked path
-        assert calls == [1, 1] and c._pair_cache
+        if rows is None:
+            assert calls == [] and not c._pair_cache
+        else:
+            assert calls == [1, 1] and c._pair_cache
         diff = max(_rel(xx, ref_xx), _rel(xy, ref_xy))
         margin("cross_products (kernel)", "vs chunked, max rel", diff, "1e-12 rel", "xwxd_exit_formula")
         assert diff < PATH_GATE
@@ -146,3 +150,39 @@ def test_the_loops_cache_is_tied_to_its_design(load_fixture):
         other = dict(a, X=[2.0 * a["X"][0], *a["X"][1:]])
         with pytest.raises(HgamValidationError, match="another design"):
             xwyd(w=w, y=y, cache=cache, **other)
+
+
+def test_the_cache_hashes_each_design_once(load_fixture):
+    """``k`` and the design are hashed on the first call only; later calls with the same arrays reuse the
+    stamp (Jonathan's answer to Q1 on PR #96). Another ``k`` or another design is still hashed and refused."""
+    ref = load_fixture("xwxd_te_factor_by")
+    a = _inputs(load_fixture("xbd_te_factor_by"))
+    a.pop("lpip")
+    a["k"] = np.asarray(a["k"], dtype=np.intp)
+    a["X"] = [np.asarray(M, dtype=np.float64) for M in a["X"]]
+    w, y = np.asarray(ref["w"]), np.asarray(ref["y"])
+    hashes: list[int] = []
+    real = discrete_ops.hashlib.blake2b
+
+    def counting(*args, **kwargs):
+        hashes.append(1)
+        return real(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(discrete_ops, "_KERNEL", PLAIN)
+        mp.setattr(discrete_ops, "hashlib", types.SimpleNamespace(blake2b=counting))
+        cache: dict = {}
+        first = xwxd(w=w, cache=cache, **a), xwyd(w=w, y=y, cache=cache, **a)
+        assert len(hashes) == 2, "one digest of k, one of the design"
+        for _ in range(3):
+            again = xwxd(w=w, cache=cache, **a), xwyd(w=w, y=y, cache=cache, **a)
+        assert len(hashes) == 2, "no digest on later calls with the same arrays"
+        np.testing.assert_array_equal(first[0], again[0])
+        np.testing.assert_array_equal(first[1], again[1])
+        other_k = a["k"].copy()
+        other_k[0, 0] = (other_k[0, 0] + 1) % (other_k[:, 0].max() + 1)
+        with pytest.raises(HgamValidationError, match="another index matrix"):
+            xwxd(w=w, cache=cache, **dict(a, k=other_k))
+        with pytest.raises(HgamValidationError, match="another design"):
+            xwxd(w=w, cache=cache, **dict(a, X=[2.0 * a["X"][0], *a["X"][1:]]))
+        np.testing.assert_array_equal(xwxd(w=w, cache=cache, **dict(a, k=a["k"].copy())), first[0])

@@ -1,7 +1,7 @@
 # Continuation
 
 Last updated: 2026-12-05, the eighty-second slice: 0.2 slice 3c, step 3b (the compiled `XWXd` kernel in the fit,
-optional extra `fast`). PRs #94 (step 3a) and #95 (whole-year frame) merged. Read `docs/PRIORITIES.md` before choosing work.
+optional extra `fast`), with Jonathan's answer to Q1 on PR #96 applied. PRs #94 (step 3a) and #95 (whole-year frame) merged. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -652,16 +652,25 @@ without Numba; compiled, the same plus `cross_products` vs chunked (1e-12) and t
 One fit at 10^6, one thread: whole years 20.1 s against 25.1 s; synthetic 88.4 s against 85.8 s with 1085 MB against
 853 MB peak (finding 0003, "Slice 3c, step 3b"). Q1 on the PR asks what to do about that memory.
 
-**Next slice: depends on Q1 of the step 3b PR, else slice 4.**
+**Q1 on PR #96 answered and applied (2026-12-05).** Jonathan chose (d) plus a change to the cache check: the kernel
+only where `CompactDesign.rows` is set (the synthetic frame now runs exactly as without Numba: eta, se, edf identical,
+846 MB peak either way at 10^6), and the digests of `k` and the design taken once per array, not on every call.
+Whole years at 10^6: 24.0 s against NumPy's 29.5 s (finding 0003, "Jonathan's answer to Q1 on PR #96").
 
-1. If Jonathan picks (d) (kernel only where `CompactDesign.rows` is set): one condition in `cross_products`
-   (`self.rows is not None`) and a test that the synthetic large frame at 4000 rows (not reduced) takes the chunked
-   path; re-measure both frames at 10^6. If (b): build lead matrices per call in `_kernel_state` (keep index
-   columns), re-measure. If (a): nothing.
-2. Otherwise **slice 4, first step: `diagXVXd`** (discrete.c / misc.r, mgcv 1.9-4): the diagonal of `X V X'` from the
-   compact design, for se of eta without the n x p design. Fixture: call `mgcv:::diagXVXd` on section 52/53's exit
-   design with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base-core r-cran-mgcv
-   r-cran-jsonlite`). Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it.
+**Open on PR #96, for Jonathan: CI's `test` job is red** on `tests/test_discrete_rank_pivot.py::
+test_a_rank_deficient_discrete_fit_pivots_the_same_column` (eta compact vs dense 2.70e-6 against `atol=2e-6`; also
+failed on `main` at `440b1f5`; this PR's code is not on that job's path). Options from the review: (a) widen that
+hgam-vs-hgam route check to `atol=5e-6` with the CI number in its comment, in a separate one-line PR; (b) hold the
+compact route's eta on that fit against the mgcv fixture instead. Recommendation (a), separate PR. A tolerance change
+needs Jonathan; PR #96 cannot merge (SETTINGS condition 1) until it is settled, and waits for his merge anyway
+(`.github/` change, condition 4).
+
+**Next slice (after PR #96 merges): slice 4, first step: `diagXVXd`** (discrete.c / misc.r, mgcv 1.9-4): the
+diagonal of `X V X'` from the compact design, for se of eta without the n x p design. Fixture: call `mgcv:::diagXVXd`
+on section 52/53's exit design with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base-core
+r-cran-mgcv r-cran-jsonlite`). Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it.
+Slice 4 also measures memory at scale; the kernel's accumulators (`rt x ct` sub-blocks at once) now only run on
+reduced rows.
 
 Threads over term pairs (`XWXd0`'s OpenMP loop) stay with slice 6; the loops release the GIL (`nogil=True`), so a
 `ThreadPoolExecutor` over term pairs is the candidate there (`benchmarks/xwx_kernel.py --threads`).

@@ -1,5 +1,10 @@
 # Development session log
 
+## 2026-12-05 (eighty-second slice, follow-up): Jonathan's Q1 answer on PR #96
+
+Review of cce3ef0 (Needs changes, 0 blocking). `cross_products` takes the kernel only with `rows` set; `k` and design digests taken once per array (`_check_cache`, `_kernel_state`). Tests with Numba 1140 → 1141 (+1 `test_the_cache_hashes_each_design_once`; `test_cross_products_take_the_kernel` now expects the chunked path without `rows`). `make lint` clean. No fixture change.
+10^6, one thread, NumPy / before / after: whole years 29.5 / 26.0 / 24.0 s; synthetic 95.2 / 107.7 / 97.3 s, peak 846 / 1079 / 846 MB; synthetic after = NumPy exactly. CI `test` flake (rank-pivot route check, 2.7e-6 vs 2e-6) left for Jonathan.
+
 ## 2026-12-05 (eighty-second slice): 0.2 slice 3c, step 3b, the compiled `XWXd` kernel in the fit
 
 No open PR. `hgam.engine._xwxd_numba` (Numba loops of `XWXijs` / `indReduce` / `singleXty` / `tensorXty`), extra `fast`, CI job `test-fast`; with Numba, `xwxd` / `xwyd` use the loops and `CompactDesign.cross_products` takes them with `drop`. First wiring was slower (index-column copies and lead rebuilds per call); now kept in the cache.

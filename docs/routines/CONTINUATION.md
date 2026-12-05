@@ -633,7 +633,9 @@ were not R's: cloglog's `mu` reached 1 exactly at an overshooting P-IRLS step, t
 and `bam_fitd` stopped. The links are now R's (`make.link`, family.c), held by `make_fixtures.R` section 55; the
 whole-year frame fits at 2 x 10^4 and 10^6 and meets every gate against mgcv. At 10^6, one thread, hgam took 33.5 s
 against mgcv's 45.4 s, with 771 MB against 934 MB (finding 0003). `benchmarks/large_frame.py --whole-years` and
-`Rscript benchmarks/large_frame.R N FILE REPEATS whole-years` build that frame.
+`Rscript benchmarks/large_frame.R N FILE REPEATS whole-years` build that frame. In the same change `bam_fitd`'s `_fit_chol` became
+`Sl.fitChol`'s pivoted Cholesky with mgcv's rank drop (`Rrank`), so a nearly singular penalised Hessian fits as in
+mgcv instead of stopping (section 55c).
 
 **Jonathan's direction (2026-12-05): measure on the whole-year frame as well as the synthetic one from here on.**
 Real experience data hold whole years, so every ladder measurement in slices 3b to 7 reports both frames, and a

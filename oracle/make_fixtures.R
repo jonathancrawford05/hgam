@@ -1600,4 +1600,13 @@ d55 <- bench_frame(20000, whole_years = TRUE)
 b55 <- bench_fit(d55)
 stopifnot(isTRUE(b55$converged))
 put("bench_whole_years_20000", bench_summary(b55, 20000))
+# 55c. Sl.fitChol's factor of a singular penalised Hessian (fast-REML.r): chol(A, pivot = TRUE) and mgcv's Rrank on
+# a 7 x 7 positive semi-definite matrix of rank 5 built from integers (two columns are sums of others), so R and
+# hgam build the same A exactly.
+B55 <- outer(1:9, 1:7, function(i, j) ((i * 7 + j * 3 + i * j) %% 11) - 5)
+B55[, 6] <- B55[, 1] + B55[, 2]; B55[, 7] <- B55[, 3] - B55[, 4]
+A55 <- crossprod(B55)
+R55 <- suppressWarnings(chol(A55, pivot = TRUE))
+put("pivoted_chol_rank_deficient", list(a = A55, r = unclass(R55)[, , drop = FALSE], pivot = attr(R55, "pivot"),
+  lapack_rank = attr(R55, "rank"), rrank = mgcv:::Rrank(R55), rank = min(attr(R55, "rank"), mgcv:::Rrank(R55))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

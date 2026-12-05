@@ -55,8 +55,7 @@ different builds.
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.linalg import LinAlgError as SciPyLinAlgError
-from scipy.linalg import cho_factor, cho_solve
+from scipy.linalg import lapack, solve_triangular
 
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_initial_sp import initial_log10_lambda_from_xx_diag
@@ -271,6 +270,48 @@ class _FitChol:
     ldet_xxs: float
 
 
+def _r_cond(r: np.ndarray, c: int) -> float:
+    """mgcv counterpart: ``R_cond`` (gdi.c, mgcv 1.9-4): the Cline, Moler, Stewart and Wilkinson (1979)
+    estimate of the condition number of the leading ``c`` by ``c`` block of the upper triangular ``r``."""
+    p = np.zeros(c)
+    y_inf = 0.0
+    for k in range(c - 1, -1, -1):
+        rkk = r[k, k]
+        yp = (1.0 - p[k]) / rkk
+        ym = (-1.0 - p[k]) / rkk
+        col = r[:k, k]
+        pp = p[:k] + col * yp
+        pm = p[:k] + col * ym
+        if abs(yp) + float(np.sum(np.abs(pp))) >= abs(ym) + float(np.sum(np.abs(pm))):
+            yk = yp
+            p[:k] = pp
+        else:
+            yk = ym
+            p[:k] = pm
+        y_inf = max(y_inf, abs(yk))
+    r_inf = float(np.max(np.sum(np.abs(np.triu(r[:c, :c])), axis=1))) if c > 0 else 0.0
+    return r_inf * y_inf
+
+
+def _r_rank(r: np.ndarray, tol: float = _EPS**0.9) -> int:
+    """mgcv counterpart: ``Rrank`` (mgcv.r, mgcv 1.9-4): drop trailing columns of the pivoted triangle ``r``
+    until ``R_cond``'s estimate times ``tol`` is below 1."""
+    rank = min(r.shape)
+    while rank > 0 and _r_cond(r, rank) * tol >= 1.0:
+        rank -= 1
+    return rank
+
+
+def _pivoted_chol(a: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+    """R's ``chol(a, pivot = TRUE)`` (LAPACK ``dpstrf`` with ``tol = -1``) as ``Sl.fitChol`` calls it: the
+    upper triangle, the 0-based pivot, and the rank ``min(attr(R, "rank"), Rrank(R))``."""
+    u, piv, rank, info = lapack.dpstrf(np.asarray(a, dtype=np.float64), tol=-1.0, lower=0)
+    if info < 0:
+        raise HgamComputationError(f"bam_fitd: dpstrf argument {-info} was illegal.")
+    u = np.triu(u)
+    return u, np.asarray(piv, dtype=np.int64) - 1, min(int(rank), _r_rank(u))
+
+
 def _fit_chol(
     xx: np.ndarray,
     f: np.ndarray,
@@ -303,15 +344,20 @@ def _fit_chol(
     a = xx + s_lam
     d = np.diag(a).copy()
     d = np.where(d > 0.0, np.sqrt(np.where(d > 0.0, d, 1.0)), 1.0)
-    try:
-        chol = cho_factor((a / d[:, None]) / d[None, :], lower=False)
-    except (SciPyLinAlgError, ValueError) as exc:
-        raise HgamComputationError(
-            "bam_fitd: X'WX + S_lambda is not positive definite — the design is not identified "
-            "under this penalty (bgam.fitd would pivot; the supported subset does not)."
-        ) from exc
-    beta = cho_solve(chol, f / d) / d
-    pp = cho_solve(chol, np.eye(p)) / d[:, None] / d[None, :]
+    # Sl.fitChol: a pivoted Cholesky factor of the preconditioned penalised Hessian, with the columns past
+    # its rank dropped (beta is 0 there and PP has zero rows and columns), so a nearly singular X'WX + S still
+    # gives a fit, as in mgcv, rather than stopping.
+    r_full, piv_full, r = _pivoted_chol((a / d[:, None]) / d[None, :])
+    if r == 0:
+        raise HgamComputationError("bam_fitd: X'WX + S_lambda has rank 0.")
+    rr = r_full[:r, :r]
+    piv = piv_full[:r]
+    beta = np.zeros(p)
+    beta[piv] = solve_triangular(rr, solve_triangular(rr, f[piv] / d[piv], trans="T"), lower=False) / d[piv]
+    r_inv = solve_triangular(rr, np.eye(r), lower=False)
+    pp = np.zeros((p, p))
+    pp[np.ix_(piv, piv)] = r_inv @ r_inv.T  # chol2inv(R)
+    pp = pp / d[:, None] / d[None, :]
 
     # ldetS derivatives, block by block (pseudo-determinant on the fixed-rank range)
     ldet1 = np.zeros(n_sp)
@@ -382,7 +428,7 @@ def _fit_chol(
         ms = float(np.max(np.abs(step)))
         if ms > _SP_STEP_CAP:
             step = _SP_STEP_CAP * step / ms
-    ldet_xxs = 2.0 * float(np.sum(np.log(np.diag(chol[0])) + np.log(d)))
+    ldet_xxs = 2.0 * float(np.sum(np.log(np.diag(rr)) + np.log(d[piv])))
     return _FitChol(beta=beta, grad=grad, hess=hess, step=step, pp=pp, ldet_s=ldet_s, ldet_xxs=ldet_xxs)
 
 

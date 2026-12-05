@@ -300,3 +300,11 @@ At 10^6 the two fits ran at the same time on one 4-vCPU machine, one thread each
 Every other fixture regenerates byte for byte, and all fixture margins stay in their gates (`make test` 1127
 passed). Section 55 of `oracle/make_fixtures.R` holds the links at the extremes (`family_links_extremes`, within
 5e-15 relative) and the whole-year fit at 2 x 10^4 (`bench_whole_years_20000`).
+
+**Second cause, found by CI on the same change.** On GitHub's runners (Python 3.14) the 4000-row synthetic fit then
+stopped in `_fit_chol` with "X'WX + S_lambda is not positive definite", although it passed on Python 3.13 and 3.14
+here. That fit drives seven log smoothing parameters to 11 to 14, so its penalised Hessian is close to singular and a
+rounding change on another CPU tipped it. hgam used a plain Cholesky factor and stopped; mgcv's `Sl.fitChol`
+(fast-REML.r) uses `chol(pivot = TRUE)` and drops the columns past `min(attr(R, "rank"), Rrank(R))`, so it fits.
+`_fit_chol` now does the same (`_pivoted_chol`, LAPACK `dpstrf` with `tol = -1`, and `_r_rank`, mgcv's `Rrank` over
+gdi.c's `R_cond`), held by section 55c. Every fixture margin stays in its gate (1129 tests pass on 3.13 and 3.14).

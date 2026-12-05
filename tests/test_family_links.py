@@ -65,3 +65,37 @@ def test_whole_year_frame_fits_and_meets_key_results(load_fixture, margin):
     margin(
         "whole-year frame, n = 2e4", "per-term edf, max abs", edf, "0.05 abs or 1%", "bench_whole_years_20000"
     )
+
+
+def test_pivoted_chol_is_rs_and_mgcvs_rank(load_fixture):
+    """``Sl.fitChol``'s factor: R's ``chol(A, pivot = TRUE)`` (``dpstrf``, ``tol = -1``) and the rank
+    ``min(attr(R, "rank"), Rrank(R))`` on a rank-5 7 x 7 matrix (section 55c). Past the rank R leaves the
+    trailing block unspecified, so only the leading block and pivot are compared."""
+    from hgam.frontend.bam_fitd import _pivoted_chol, _r_rank
+
+    ref = load_fixture("pivoted_chol_rank_deficient")
+    a = np.asarray(ref["a"], dtype=np.float64)
+    r_full, piv, rank = _pivoted_chol(a)
+    assert rank == ref["rank"] == 5
+    assert _r_rank(np.asarray(ref["r"], dtype=np.float64)) == ref["rrank"]
+    assert (piv[:rank] + 1).tolist() == list(ref["pivot"])[:rank]
+    want = np.asarray(ref["r"], dtype=np.float64)[:rank, :rank]
+    np.testing.assert_allclose(r_full[:rank, :rank], want, rtol=1e-8, atol=1e-8 * abs(want).max())
+
+
+def test_fit_chol_drops_an_unidentified_direction_instead_of_stopping():
+    """A penalised Hessian with an exactly repeated, unpenalised column: mgcv's ``Sl.fitChol`` drops the
+    column past the rank and fits; hgam stopped here with "not positive definite" before 2026-12-05."""
+    from hgam.frontend.bam_fitd import _fit_chol, penalty_block_structure
+
+    rng = np.random.default_rng(5)
+    x = rng.standard_normal((200, 4))
+    x[:, 3] = x[:, 2]
+    s = np.zeros((4, 4))
+    s[0, 0] = s[1, 1] = 1.0
+    blocks = (s,)
+    out = _fit_chol(
+        x.T @ x, x.T @ rng.standard_normal(200), blocks, penalty_block_structure(blocks), np.zeros(1), 1e-8
+    )
+    assert np.all(np.isfinite(out.beta)) and np.isfinite(out.ldet_xxs)
+    assert np.count_nonzero(out.beta[2:]) == 1  # one of the two equal columns is dropped

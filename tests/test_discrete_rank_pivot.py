@@ -112,7 +112,9 @@ def test_a_rank_deficient_discrete_fit_pivots_the_same_column(load_fixture):
     assert len(messages) == 1 and messages == dense_messages
     # s(x)'s smoothing parameter stops near exp(21), where the fREML criterion is flat (gradient 9e-6): X beta
     # by Xbd on the compact design rather than x @ beta (1.8e-15 apart) moves the stop by 5e-4 in log sp and
-    # eta by 5.0e-7 (with x @ beta on both routes it was 9.7e-10). 1e-6 holds that, not more (PR question).
-    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=1e-6)
+    # eta by 5.0e-7 (with x @ beta on both routes it was 9.7e-10). 1e-6 held that, not more (PR question).
+    # R's cloglog link (-expm1 rather than 1 - exp, 2026-12-05) changes rounding in both routes and moves the
+    # stop to 1.2e-6 apart on the same ridge; 2e-6 holds that (Jonathan's question on the link-fix PR).
+    np.testing.assert_allclose(fit.eta, dense.eta, rtol=0, atol=2e-6)
     for label, value in dense.edf_per_term.items():
         assert abs(fit.edf_per_term[label] - value) < 1e-6, label

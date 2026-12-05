@@ -1,5 +1,10 @@
 # Development session log
 
+
+## 2026-12-05 (from Jonathan's session): the whole-year frame, root cause and fix
+
+Installed R 4.3.3 with mgcv 1.9.1 and reproduced: mgcv fits the whole-year frame at 2 x 10^4; hgam stopped with a non-finite deviance (cloglog `mu = 1` exactly in 13 rows at an overshooting step). Ported R's logit, cloglog and log link functions (`make.link`, family.c) into `gam_family`; section 55 holds them at the extremes and the whole-year fit at 2 x 10^4; `--whole-years` added to both benchmark scripts.
+Tests: 1122 → 1127 (+5 in `tests/test_family_links.py`). `make lint` clean. Every other fixture regenerates byte for byte. Whole years, tier 1: eta 2.3e-8 at 2 x 10^4; at 10^6 hgam 33.5 s / 771 MB against mgcv 45.4 s / 934 MB, eta 7.2e-9. One hgam-vs-hgam tolerance moved (`test_discrete_rank_pivot`, flat ridge, 1e-6 to 2e-6): question on the PR.
 ## 2026-12-04 (eighty-first slice): 0.2 slice 3c, step 3a, the distinct-row reduction in the fit
 
 Merged PR #93 under `auto_merge` (six conditions in a comment on #93; the proxy refused deleting its branch). `compact_design` sets `rows = distinct_rows(k, ks)` (data order) when at most 0.9 of rows are distinct; `cross_products` and `xb` run on the distinct rows (hgam's step; Jonathan's option (c)).

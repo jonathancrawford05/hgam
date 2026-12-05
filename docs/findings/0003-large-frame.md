@@ -274,3 +274,29 @@ times moved by 9.2e-8 in eta and 6.2e-9 in edf, and that is the fit `tests/test_
 
 The integer frame at 10^6 (13% distinct rows, where the products alone were 6.3 times faster) does not fit on main
 or here: `bam_fitd` stops with a non-finite deviance (also at 2 x 10^4; DEFERRED).
+
+## The whole-year frame: root cause and fix (2026-12-05, Jonathan's session)
+
+`benchmarks/large_frame.py --whole-years` (AttdAge and PolYear floored to whole years, as real experience data hold
+them) stopped `hgam.bam` with "bam_fitd: non-finite deviance" at 2 x 10^4 and 10^6 rows. mgcv 1.9.1 fits the same
+frame (`Rscript benchmarks/large_frame.R N FILE REPEATS whole-years`) and converges at both.
+
+**Cause.** hgam's links were not R's. Its cloglog inverse link was `1 - exp(-exp(eta))` with no bounds, so a P-IRLS
+step that overshot to eta of about 3.6 or more gave `mu = 1` exactly in 13 rows at 2 x 10^4. Those rows have `y < 1`,
+so the binomial deviance was infinite, and `bam_fitd` stops on a non-finite penalised deviance before step halving
+can act (it halves only from iteration 3, as mgcv does). R's `make.link("cloglog")` keeps `mu` in `[eps, 1 - eps]`
+(`-expm1(-exp(eta))`) and floors `mu.eta` at `eps`, so mgcv's deviance stays finite and its step control recovers.
+The logit link (family.c's `logit_linkinv` / `logit_mu_eta`, clamped beyond |eta| = 30) and the log link
+(`pmax(exp(eta), eps)`) had the same gap and are ported in the same change.
+
+**After the fix,** tier 1, one thread, `benchmarks/compare.py`:
+
+| frame | n | hgam (s) | mgcv (s) | hgam / mgcv | hgam peak RSS (MB) | mgcv peak RSS (MB) | eta, max abs | se, max rel |
+|---|---|---|---|---|---|---|---|---|
+| whole years | 2 x 10^4 | converges | converges | | | | 2.3e-8 | 2.7e-6 |
+| whole years | 10^6 | 33.5 | 45.4 | 0.74 | 771 | 934 | 7.2e-9 | 3.2e-10 |
+
+At 10^6 the two fits ran at the same time on one 4-vCPU machine, one thread each, one timed fit after a warm-up.
+Every other fixture regenerates byte for byte, and all fixture margins stay in their gates (`make test` 1127
+passed). Section 55 of `oracle/make_fixtures.R` holds the links at the extremes (`family_links_extremes`, within
+5e-15 relative) and the whole-year fit at 2 x 10^4 (`bench_whole_years_20000`).

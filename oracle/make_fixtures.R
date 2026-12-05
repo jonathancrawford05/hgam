@@ -1585,4 +1585,19 @@ put("xwxd_te_factor_by", list(w = w53b, y = y53b, xwx = xwxd_of(G52b, w53b, drop
 # evaluated at, so building it on the data rows instead moves that term's penalties by 1.7% (0.2 slice 3c, step 1b).
 put("bam_discrete_exit_penalties", list(smooths = lapply(G52a$smooth, function(s) list(label = s$label,
   first = s$first.para, last = s$last.para, S = lapply(s$S, unname)))))
+# 55. R's link functions at the extremes (stats::make.link and family.c, which every mgcv family uses unchanged),
+# and the whole-year benchmark frame. 55a: linkinv and mu.eta of the logit, cloglog and log links on an eta grid
+# that reaches past every clamp (logit's +-30, cloglog's mu in [eps, 1 - eps] and eta capped at 700, log's eps
+# floor). 55b: section 51's frame at n = 2e4 with AttdAge and PolYear floored to whole years, as real experience
+# data hold them, fitted as section 51 fits it. Without R's bounds on mu, hgam's fit stopped there with a non-finite
+# deviance (mu = 1 exactly in 13 rows at an early P-IRLS step) while mgcv converges (0.2, 2026-12-05).
+eta55 <- c(-1000, -800, -745, -700, -100, -40, -37, -30.5, -30, -29.5, -20, -9, -3, -1, -0.1, 0, 0.1, 1, 2, 3, 3.5,
+           3.6, 4, 5, 10, 29.5, 30, 30.5, 37, 40, 100, 700, 701, 800, 1000)
+links55 <- list(logit = make.link("logit"), cloglog = make.link("cloglog"), log = make.link("log"))
+put("family_links_extremes", list(eta = eta55, links = lapply(links55, function(l)
+  list(linkinv = l$linkinv(eta55), mu_eta = l$mu.eta(eta55)))))
+d55 <- bench_frame(20000, whole_years = TRUE)
+b55 <- bench_fit(d55)
+stopifnot(isTRUE(b55$converged))
+put("bench_whole_years_20000", bench_summary(b55, 20000))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

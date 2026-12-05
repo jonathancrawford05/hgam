@@ -1,0 +1,67 @@
+"""R's link functions at the extremes, and the whole-year benchmark frame (``make_fixtures.R`` section 55).
+
+hgam's logit, cloglog and log links are R's (``stats::make.link`` and family.c's ``logit_linkinv`` /
+``logit_mu_eta``), which every mgcv family uses unchanged: ``mu`` held inside the family's range and ``d mu /
+d eta`` floored at ``DBL_EPSILON``. Without those bounds a P-IRLS step that overshot to a large ``eta`` gave
+``mu = 1`` exactly under cloglog, an infinite binomial deviance, and ``bam_fitd: non-finite deviance`` on the
+whole-year frame, where mgcv converges (0.2, 2026-12-05).
+"""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from hgam.engine.gam_family import binomial_cloglog, binomial_logit, poisson_log
+
+BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
+LINKS = {"logit": binomial_logit, "cloglog": binomial_cloglog, "log": poisson_log}
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(f"bench_{name}", BENCH / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("name", list(LINKS))
+def test_links_are_rs_at_the_extremes(load_fixture, name, margin):
+    ref = load_fixture("family_links_extremes")
+    eta = np.asarray(ref["eta"], dtype=np.float64)
+    link = LINKS[name]().link
+    for part, got in (("linkinv", link.linkinv(eta)), ("mu_eta", link.mu_eta(eta))):
+        # jsonlite writes R's Inf (exp(800) under the log link) as the string "Inf".
+        want = np.asarray([float(v) for v in ref["links"][name][part]], dtype=np.float64)
+        np.testing.assert_array_equal(np.isinf(got), np.isinf(want), err_msg=f"{name} {part}")
+        finite = np.isfinite(want)
+        diff = float(np.max(np.abs(got[finite] / want[finite] - 1.0)))
+        margin(f"{name} link", f"{part}, max rel", diff, "1e-8 rel", "family_links_extremes")
+        assert diff < 1e-8, (name, part)
+
+
+def test_cloglog_mu_stays_inside_zero_one():
+    eps = np.finfo(np.float64).eps
+    mu = binomial_cloglog().link.linkinv(np.array([-1000.0, -40.0, 3.6, 4.0, 40.0, 1000.0]))
+    assert mu.min() >= eps and mu.max() <= 1.0 - eps
+
+
+def test_whole_year_frame_fits_and_meets_key_results(load_fixture, margin):
+    ref = load_fixture("bench_whole_years_20000")
+    large_frame, compare = _load("large_frame"), _load("compare")
+    result = large_frame.run(20000, repeats=1, whole_years=True)
+    assert result["converged"]
+    rows = compare.key_result_rows(result, ref)
+    assert all(r.ok for r in rows), compare.table(rows)
+    eta = np.max(np.abs(np.asarray(result["eta"]) - np.asarray(ref["eta"])))
+    se = np.max(np.abs(np.asarray(result["se"]) / np.asarray(ref["se"]) - 1))
+    edf = max(abs(result["edf"][t] - v) for t, v in ref["edf"].items())
+    margin("whole-year frame, n = 2e4", "eta, max abs", eta, "1e-3 abs", "bench_whole_years_20000")
+    margin("whole-year frame, n = 2e4", "se, max rel", se, "1% rel", "bench_whole_years_20000")
+    margin(
+        "whole-year frame, n = 2e4", "per-term edf, max abs", edf, "0.05 abs or 1%", "bench_whole_years_20000"
+    )

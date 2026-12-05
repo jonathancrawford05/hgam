@@ -390,6 +390,6 @@ machine for part of their time, so the times are upper bounds; the memory is not
 
 The fit's peak at 10^7 is about 6 GB on both frames. Scaled linearly to 3 x 10^7 that is about 18 GB, against
 the 8 GB gate (`docs/PRIORITIES.md`), so the gate is at risk. 10^6 gave 0.8 GB, so the growth is about linear,
-roughly 530 bytes a row beyond the frame. Predict adds about 1.8 to 2.0 GB over what is held before it at 10^7
+roughly 560 bytes a row beyond the frame. Predict adds about 1.8 to 2.0 GB over what is held before it at 10^7
 (about 190 bytes a row): `encode`'s string handling of the two factors, the per-group sorts in `compress_covariates`
 and `k` are the candidates. Neither has been split by allocation yet.

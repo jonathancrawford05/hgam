@@ -687,7 +687,7 @@ discrete predict at 10^6 (synthetic): 66 of 77 s in NumPy `diagxvxd` (one `Xbd` 
 
 **Next slice: the fit's memory at 10^7, against the 8 GB gate at 3 x 10^7** (PLAN 0.2 item 1, the ladder; Priorities
 "Peak resident memory of the hgam fit at 30 million rows: 8 GB or less"). At 10^7 the fit peaks at about 6 GB on both
-frames, about 530 bytes a row beyond the 0.7 GB frame; if that holds, 3 x 10^7 needs about 18 GB. First step: split
+frames, about 560 bytes a row beyond the 0.7 GB frame; if that holds, 3 x 10^7 needs about 18 GB. First step: split
 the peak by allocation at 10^6 (tracemalloc snapshots inside `fit_engine_bam` / `bam_fitd`, or `VmHWM` resets between
 phases: `discrete_index` and `mf0`, `compact_design`, the distinct-row reduction, the P-IRLS working vectors, the
 rank pivot's TSQR) and list the arrays that scale with n, with their dtype and count. Candidates: n-length float64

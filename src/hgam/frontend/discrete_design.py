@@ -38,7 +38,8 @@ from functools import cached_property
 
 import numpy as np
 
-from hgam.engine.discrete_ops import xbd, ztb
+import hgam.engine.discrete_ops as discrete_ops
+from hgam.engine.discrete_ops import xbd, xwxd, xwyd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_term_build import (
@@ -171,6 +172,12 @@ class CompactDesign:
         """``k`` at the rows the products run over: the distinct rows with ``rows``, else every data row."""
         return self.k if self.rows is None else self.k[self.rows.first]
 
+    @cached_property
+    def _pair_cache(self) -> dict:
+        """``cache`` for :func:`~hgam.engine.discrete_ops.xwxd` and ``xwyd`` on :attr:`_k_rows`, kept between
+        calls."""
+        return {}
+
     @property
     def width(self) -> int:
         """The number of columns left after ``drop``."""
@@ -237,6 +244,12 @@ class CompactDesign:
         With ``rows``, ``w`` and ``wz`` are first summed over the data rows sharing a distinct row and the
         blocks run over the distinct rows. The result is the dense ``X'WX`` up to summation order.
         ``block_rows`` defaults to the most rows that fit in :data:`CHUNK_BYTES`.
+
+        With Numba installed (the extra ``fast``) and ``block_rows`` not given, mgcv's own path is taken
+        instead: :func:`~hgam.engine.discrete_ops.xwxd` and :func:`~hgam.engine.discrete_ops.xwyd` with
+        ``drop``, on the same rows, through the compiled loops (Jonathan's decision on PR #93). Each
+        index-column pair's sparsity and the loops' lead matrices are kept between calls
+        (:attr:`_pair_cache`).
         """
         w = np.asarray(w, dtype=np.float64)
         wz = np.asarray(wz, dtype=np.float64)
@@ -248,6 +261,11 @@ class CompactDesign:
         k_all = None
         if self.rows is not None:
             w, wz, k_all = self.rows.sum(w), self.rows.sum(wz), self._k_rows
+        if discrete_ops._KERNEL is not None and block_rows is None:
+            a = (self.ks, self.ts, self.dt, self.v, self.qc)
+            xx = xwxd(self.X, w, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)
+            xy = xwyd(self.X, np.ones_like(wz), wz, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)
+            return xx, xy
         xx = np.zeros((p, p), dtype=np.float64)
         xy = np.zeros(p, dtype=np.float64)
         for start, stop, xt in self._blocks_t(block_rows, k_all):

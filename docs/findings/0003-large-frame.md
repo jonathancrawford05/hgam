@@ -314,3 +314,33 @@ rounding change on another CPU tipped it. hgam used a plain Cholesky factor and 
 (fast-REML.r) uses `chol(pivot = TRUE)` and drops the columns past `min(attr(R, "rank"), Rrank(R))`, so it fits.
 `_fit_chol` now does the same (`_pivoted_chol`, LAPACK `dpstrf` with `tol = -1`, and `_r_rank`, mgcv's `Rrank` over
 gdi.c's `R_cond`), held by section 55c.
+
+## Slice 3c, step 3b: the compiled kernel in the fit (2026-12-05)
+
+`hgam.engine._xwxd_numba` holds the loops of `benchmarks/xwx_kernel.py` (`acc_diag`, `acc_dense`, `acc_sparse`,
+`sparse_mult`, `acc_xty`). With Numba installed (extra `fast`) `xwxd` / `xwyd` call them, and
+`CompactDesign.cross_products` takes `xwxd` / `xwyd` with `drop` instead of the chunked products; without Numba
+nothing changes. Against the NumPy loops: 1e-12 or better on section 53; the exit fit through the kernel against the
+chunked fit: eta below 1e-8, same iteration count.
+
+**First wiring was slower** (synthetic 10^6: 119 s against 83 s). Profile of one `cross_products` call at 10^6
+(synthetic, one thread): 2.37 s against 1.30 s chunked, of which 0.8 s copying index columns to contiguous arrays
+for every term pair and 0.5 s rebuilding lead columns in `xwxd` and again in `xwyd`. Both depend on the design
+only, so they are now made once and kept in the `cache` dict (with a digest of the marginals, `ks`, `ts`, `dt`;
+another design is refused). Then one call: synthetic 1.14 s against 1.13 s chunked; whole years 0.096 s against
+0.186 s. Of the 1.14 s, 0.21 s is the two BLAKE2b checks of `k` (one in `xwxd`, one in `xwyd`).
+
+One fit at 10^6, tier 1, one thread (`OPENBLAS_NUM_THREADS=1`, `benchmarks/large_frame.py`, median of three after
+a warm-up; kernel and NumPy run one after the other on the same 4-vCPU machine):
+
+| frame | kernel (s) | NumPy (s) | kernel peak RSS (MB) | NumPy peak RSS (MB) | eta, max abs | se, max rel | edf, max abs |
+|---|---|---|---|---|---|---|---|
+| whole years | 20.1 (19.1, 20.1, 21.6) | 25.1 (22.5, 25.1, 25.7) | 923 | 880 | 9.5e-9 | 1.9e-10 | 4.1e-9 |
+| synthetic | 88.4 (87.4, 88.4, 89.8) | 85.8 (84.4, 85.8, 87.6) | 1085 | 853 | 3.3e-8 | 6.4e-7 | 1.3e-5 |
+
+The kernel helps the whole-year frame (13% distinct rows, the shape real data have) by about a fifth and leaves the
+synthetic frame (99% distinct, not reduced) where it was, 3% slower, with 232 MB more peak memory: the kept lead
+matrices (n x sum of `rt`), contiguous index columns and each pair's row map are held for the whole fit, where the
+NumPy loops rebuilt them per call. At 3 x 10^7 rows that would be about 7 GB more on that frame, against the 8 GB
+gate; on the whole-year frame the cost is 43 MB at 10^6. An earlier run of the same comparison (before the cache)
+gave NumPy 83.1 s and 22.2 s, so differences of a few percent are within this machine's noise.

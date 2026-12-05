@@ -14,6 +14,17 @@ jobs:
       - run: uv run ruff format --check src tests oracle
       - run: uv run pytest -q
 
+  # The suite with Numba installed (the optional extra "fast"), so xwxd / xwyd and the discrete fit take the
+  # compiled loops (hgam.engine._xwxd_numba) instead of the NumPy ones. Approved on PR #93.
+  test-fast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra dev --extra fast
+      - run: uv run python -c "import hgam.engine.discrete_ops as d; assert d._KERNEL is not None"
+      - run: uv run pytest -q
+
   # Regenerate every fixture with mgcv inside the pinned image. This is the oracle: nothing in the pull
   # request can change what it produces except oracle/make_fixtures.R itself.
   oracle-fixtures:

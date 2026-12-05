@@ -15,6 +15,10 @@ a sum over each data row's unique index pair, found once per design by ``np.uniq
 threading and the cost-ordered block schedule are not ported: they change only the order blocks are
 computed in.
 
+With Numba installed (the optional extra ``fast``), ``xwxd`` and ``xwyd`` run the O(n) accumulations as
+compiled loops, one pass per term pair as in the C (:mod:`hgam.engine._xwxd_numba`); the branches and BLAS
+products are unchanged, and the result is the NumPy path's up to the rounding of those products.
+
 Indices here are 0-based: ``k``, ``ts`` and ``lt`` are mgcv's minus one, ``ks`` is mgcv's ``ks - 1`` (so each
 row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-based coefficient positions.
 """
@@ -25,7 +29,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from hgam.engine import _xwxd_numba
 from hgam.errors import HgamNotImplementedError, HgamValidationError
+
+# The compiled loops, or None for the NumPy ones. Tests set it to None to hold the two paths to each other.
+_KERNEL = _xwxd_numba if _xwxd_numba.AVAILABLE else None
 
 __all__ = ["single_xb", "tensor_xb", "xbd", "xwxd", "xwyd", "zb", "ztb"]
 
@@ -326,6 +334,7 @@ class _PairIndex:
     cols: np.ndarray
     rows: np.ndarray
     starts: np.ndarray
+    entry_rows: np.ndarray  # each unique pair's a, for the compiled indReduce product
 
 
 def _pair_index(ka: np.ndarray, kb: np.ndarray, mb: int) -> _PairIndex:
@@ -333,7 +342,13 @@ def _pair_index(ka: np.ndarray, kb: np.ndarray, mb: int) -> _PairIndex:
     uniq, inverse = np.unique(key, return_inverse=True)
     a, b = np.divmod(uniq, mb)
     rows, starts = np.unique(a, return_index=True)
-    return _PairIndex(inverse=inverse.reshape(-1), cols=b.astype(np.intp), rows=rows, starts=starts)
+    return _PairIndex(
+        inverse=inverse.reshape(-1).astype(np.intp),
+        cols=b.astype(np.intp),
+        rows=rows,
+        starts=starts,
+        entry_rows=a.astype(np.intp),
+    )
 
 
 def _sparse_product(pair: _PairIndex, wr: np.ndarray, X_other: np.ndarray, m: int) -> np.ndarray:
@@ -388,7 +403,8 @@ def _xwx_ij(
       ``C`` or ``D`` by the C's ``alpha`` cost rule.
 
     ``leads`` holds each tensor term's ``dX`` columns and ``cache`` each index-column pair's sparsity
-    (:class:`_PairIndex`), filled on first use: neither depends on ``w``.
+    (:class:`_PairIndex`), filled on first use: neither depends on ``w``. With the compiled loops
+    (:data:`_KERNEL`), :func:`xwxd` calls :func:`_xwx_ij_kernel` instead, which takes the same branches.
     """
     n = k.shape[0]
     im, jm = ts[i] + dt[i] - 1, ts[j] + dt[j] - 1
@@ -450,6 +466,136 @@ def _xwx_ij(
     return out
 
 
+_CACHE_DESIGN = "design"
+_CACHE_KERNEL = "kernel"
+
+
+def _kernel_state(
+    fn: str,
+    cache: dict | None,
+    Xs: list[np.ndarray],
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+) -> dict:
+    """What the compiled loops reuse between calls, kept in ``cache`` under ``"kernel"``: each index column
+    of ``k`` made contiguous, and each term's lead columns as one matrix. Both depend on the marginals,
+    ``ks``, ``ts`` and ``dt`` as well as ``k``, so the cache also records a digest of those (``"design"``) and
+    a call with another design is refused. Without ``cache``, a fresh dict for this call."""
+    if cache is None:
+        return {}
+    h = hashlib.blake2b(digest_size=16)
+    for M in Xs:
+        h.update(repr(M.shape).encode())
+        h.update(np.ascontiguousarray(M).tobytes())
+    h.update(np.ascontiguousarray(ks).tobytes())
+    h.update(repr((list(map(int, ts)), list(map(int, dt)))).encode())
+    stamp = h.hexdigest()
+    if cache.setdefault(_CACHE_DESIGN, stamp) != stamp:
+        raise HgamValidationError(
+            f"{fn}(): cache was filled on another design (marginals, ks, ts or dt); pass a fresh dict for "
+            "each design."
+        )
+    return cache.setdefault(_CACHE_KERNEL, {})
+
+
+def _k_column(state: dict, k: np.ndarray, c: int) -> np.ndarray:
+    """Index column ``c`` of ``k``, contiguous, made once per ``state``."""
+    if ("k", c) not in state:
+        state[("k", c)] = np.ascontiguousarray(k[:, c])
+    return state[("k", c)]
+
+
+def _lead_matrix(
+    state: dict,
+    Xs: list[np.ndarray],
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    t: int,
+) -> np.ndarray:
+    """Term ``t``'s ``dX`` columns (:func:`_lead_columns`) as one C-ordered ``n x rt`` matrix, for the
+    compiled loops, made once per ``state``; one shared column of ones for every single-matrix term."""
+    key = ("lead", t)
+    if key not in state:
+        if dt[t] > 1:
+            state[key] = np.ascontiguousarray(np.column_stack(_lead_columns(Xs, k, ks, ts[t], dt[t])))
+        else:
+            if "ones" not in state:
+                state["ones"] = np.ones((k.shape[0], 1), dtype=np.float64)
+            state[key] = state["ones"]
+    return state[key]
+
+
+def _xwx_ij_kernel(
+    kern,
+    Xs: list[np.ndarray],
+    k: np.ndarray,
+    ks: np.ndarray,
+    ts: Sequence[int],
+    dt: Sequence[int],
+    w: np.ndarray,
+    i: int,
+    j: int,
+    state: dict,
+    cache: dict[tuple[int, int], _PairIndex],
+) -> np.ndarray:
+    """mgcv counterpart: ``XWXijs`` (discrete.c), mgcv 1.9-4, as :func:`_xwx_ij` (same branches, ``rfac`` and
+    ``alpha`` rules and BLAS products), with each ``Wbar`` accumulated for every sub-block of the pair in one
+    compiled pass over the rows (``kern``, :mod:`hgam.engine._xwxd_numba`), as the C loop does. ``state``
+    holds the contiguous index columns and lead matrices (:func:`_kernel_state`)."""
+    n = k.shape[0]
+    im, jm = ts[i] + dt[i] - 1, ts[j] + dt[j] - 1
+    Xi, Xj = Xs[im], Xs[jm]
+    mim, mjm = Xi.shape[0], Xj.shape[0]
+    pim, pjm = Xi.shape[1], Xj.shape[1]
+    ci, cj = int(ks[im, 0]), int(ks[jm, 0])
+    if dt[i] == 1 and dt[j] == 1 and Xs[ts[i]].shape[0] == n and Xs[ts[j]].shape[0] == n:
+        return (Xi[k[:, ci]] * w[:, None]).T @ Xj[k[:, cj]]
+    Ki, Kj = _k_column(state, k, ci), _k_column(state, k, cj)
+    Li, Lj = _lead_matrix(state, Xs, k, ks, ts, dt, i), _lead_matrix(state, Xs, k, ks, ts, dt, j)
+    rt, ct = Li.shape[1], Lj.shape[1]
+    out = np.zeros((rt * pim, ct * pjm), dtype=np.float64)
+    if i == j:
+        wb = kern.acc_diag(Ki, w, Li, mim)
+        for r in range(rt):
+            for c in range(r, rt):
+                blk = Xi.T @ (wb[:, r, c][:, None] * Xi)
+                out[r * pim : (r + 1) * pim, c * pim : (c + 1) * pim] = blk
+                out[c * pim : (c + 1) * pim, r * pim : (r + 1) * pim] = blk.T
+        return out
+    acc_w = n > mim * mjm
+    if acc_w:
+        rfac = not (pim * mim * mjm + pim * pjm * mjm > mim * mjm * pjm + pim * pjm * mim)
+        W4 = kern.acc_dense(Ki, Kj, w, Li, Lj, mim, mjm)
+    else:
+        alpha = (2 if dt[i] > 1 else 1) + (1 if dt[j] > 1 else 0) + 1
+        rfac = not (alpha * n * pim + mjm * pim * pjm < alpha * n * pjm + mim * pim * pjm)
+        if mim == n:
+            rfac = False
+        elif mjm == n:
+            rfac = True
+        key = (ci, cj) if rfac else (cj, ci)
+        if key not in cache:
+            cache[key] = _pair_index(Ki, Kj, mjm) if rfac else _pair_index(Kj, Ki, mim)
+        pair = cache[key]
+        V = kern.acc_sparse(pair.inverse, w, Li, Lj, pair.cols.size)
+    for r in range(rt):
+        for c in range(ct):
+            if acc_w:
+                Wbar = W4[:, :, r, c]
+                blk = Xi.T @ (Wbar @ Xj) if rfac else (Wbar.T @ Xi).T @ Xj
+            else:
+                vals = np.ascontiguousarray(V[:, r, c])
+                if rfac:
+                    blk = Xi.T @ kern.sparse_mult(pair.entry_rows, pair.cols, vals, Xj, mim)
+                else:
+                    blk = kern.sparse_mult(pair.entry_rows, pair.cols, vals, Xi, mjm).T @ Xj
+            out[r * pim : (r + 1) * pim, c * pjm : (c + 1) * pjm] = blk
+    return out
+
+
 def xwxd(
     X: Sequence[np.ndarray],
     w: np.ndarray,
@@ -482,7 +628,9 @@ def xwxd(
     ``cache`` (optional, hgam's): a dict kept between calls on the same ``k``, to hold each index-column
     pair's sparsity, which does not change with ``w``. Not an mgcv argument; the result does not depend on it.
     The cache records the ``k`` it was filled on (shape and a BLAKE2b digest of its values); a call with
-    another ``k`` is refused, since the cached structure would give a wrong ``X'WX``.
+    another ``k`` is refused, since the cached structure would give a wrong ``X'WX``. With the compiled loops
+    it also keeps their contiguous index columns and lead matrices, and records the rest of the design
+    (:func:`_kernel_state`).
     """
     fn = "xwxd"
     pairs = {} if cache is None else cache
@@ -490,6 +638,7 @@ def xwxd(
     Xs, k, ks, vs, pt, width = _check_compact(fn, X, k, ks, ts, dt, v, qc)
     if cache is not None:
         _check_cache(fn, cache, k)
+    state = _kernel_state(fn, cache, Xs, ks, ts, dt) if _KERNEL is not None else {}
     nt = len(ts)
     w = np.asarray(w, dtype=np.float64).reshape(-1)
     if w.shape[0] != k.shape[0]:
@@ -509,7 +658,10 @@ def xwxd(
             )
 
     def constrained(r: int, c: int) -> np.ndarray:
-        blk = _xwx_ij(Xs, k, ks, ts, dt, w, r, c, leads, pairs)
+        if _KERNEL is not None:
+            blk = _xwx_ij_kernel(_KERNEL, Xs, k, ks, ts, dt, w, r, c, state, pairs)
+        else:
+            blk = _xwx_ij(Xs, k, ks, ts, dt, w, r, c, leads, pairs)
         if dt[r] > 1 and qc[r] != 0:
             blk = ztb(blk, vs[r], int(qc[r]), pt[r])
         if dt[c] > 1 and qc[c] != 0:
@@ -544,6 +696,7 @@ def xwyd(
     drop: Sequence[int] | None = None,
     lt: Sequence[int] | None = None,
     lpip: Sequence[Sequence[int]] | None = None,
+    cache: dict | None = None,
 ) -> np.ndarray:
     """mgcv counterpart: ``XWyd`` (misc.r) and ``XWyd`` (discrete.c) over ``singleXty`` and ``tensorXty``,
     mgcv 1.9-4.
@@ -551,16 +704,26 @@ def xwyd(
     ``X'Wy`` for the compact design (arguments as :func:`xbd`), ``y`` a vector or a matrix with one column per
     product. A single-matrix term is ``X' t`` with ``t`` the sum of ``w y`` over the rows taking each unique
     row (``singleXty``); a tensor term repeats that on the final marginal for each column ``r`` of the other
-    marginals' row tensor product, ``w y dX[:, r]`` (``tensorXty``), then applies ``Z'`` (:func:`ztb`).
+    marginals' row tensor product, ``w y dX[:, r]`` (``tensorXty``), then applies ``Z'`` (:func:`ztb`). With
+    the compiled loops (:data:`_KERNEL`) every ``r`` is summed in one pass.
 
     ``lt`` (0-based term indices) selects the terms whose rows are returned, in that order. ``drop``
     (0-based coefficient positions of the full design) is removed; with ``lt`` it is re-based to the selected
     terms through ``lpip`` (``which(lpi %in% drop)``), which is then required.
 
     Refused as in :func:`xwxd`: sparse marginals (``sXyd``), more than one index column, AR weights.
+
+    ``cache`` (optional, hgam's) is :func:`xwxd`'s: with the compiled loops it keeps their contiguous index
+    columns and lead matrices between calls, and may be the dict ``xwxd`` is given. The result does not
+    depend on it.
     """
     fn = "xwyd"
     Xs, k, ks, vs, pt, width = _check_compact(fn, X, k, ks, ts, dt, v, qc)
+    state: dict = {}
+    if _KERNEL is not None:
+        if cache is not None:
+            _check_cache(fn, cache, k)
+        state = _kernel_state(fn, cache, Xs, ks, ts, dt)
     nt = len(ts)
     n = k.shape[0]
     w = np.asarray(w, dtype=np.float64).reshape(-1)
@@ -588,12 +751,19 @@ def xwyd(
         Xm = Xs[last]
         Kd = k[:, ks[last, 0]]
         m = Xm.shape[0]
-        lead = _lead_columns(Xs, k, ks, ts[i], dt[i]) if dt[i] > 1 else [np.ones(n, dtype=np.float64)]
-        xy0 = np.empty((len(lead) * Xm.shape[1], Y.shape[1]), dtype=np.float64)
-        for c in range(Y.shape[1]):
-            for r, dx in enumerate(lead):
-                t = np.bincount(Kd, weights=WY[:, c] * dx if dt[i] > 1 else WY[:, c], minlength=m)
-                xy0[r * Xm.shape[1] : (r + 1) * Xm.shape[1], c] = Xm.T @ t
+        if _KERNEL is not None:
+            L, Kc = _lead_matrix(state, Xs, k, ks, ts, dt, i), _k_column(state, k, int(ks[last, 0]))
+            xy0 = np.empty((L.shape[1] * Xm.shape[1], Y.shape[1]), dtype=np.float64)
+            for c in range(Y.shape[1]):
+                t = _KERNEL.acc_xty(Kc, np.ascontiguousarray(WY[:, c]), L, m)
+                xy0[:, c] = (Xm.T @ t).T.reshape(-1)  # sub-block r is Xm' t[:, r]
+        else:
+            lead = _lead_columns(Xs, k, ks, ts[i], dt[i]) if dt[i] > 1 else [np.ones(n, dtype=np.float64)]
+            xy0 = np.empty((len(lead) * Xm.shape[1], Y.shape[1]), dtype=np.float64)
+            for c in range(Y.shape[1]):
+                for r, dx in enumerate(lead):
+                    t = np.bincount(Kd, weights=WY[:, c] * dx if dt[i] > 1 else WY[:, c], minlength=m)
+                    xy0[r * Xm.shape[1] : (r + 1) * Xm.shape[1], c] = Xm.T @ t
         if dt[i] > 1 and qc[i] != 0:
             xy0 = ztb(xy0, vs[i], int(qc[i]), pt[i])
         parts.append(xy0)

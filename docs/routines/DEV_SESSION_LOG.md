@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-05 (eighty-second slice): 0.2 slice 3c, step 3b, the compiled `XWXd` kernel in the fit
+
+No open PR. `hgam.engine._xwxd_numba` (Numba loops of `XWXijs` / `indReduce` / `singleXty` / `tensorXty`), extra `fast`, CI job `test-fast`; with Numba, `xwxd` / `xwyd` use the loops and `CompactDesign.cross_products` takes them with `drop`. First wiring was slower (index-column copies and lead rebuilds per call); now kept in the cache.
+Tests: 1132 → 1140 with Numba; 1135 + 5 skipped (Numba-only) without. `make lint` clean. No fixture change. Section 53 X'WX via kernel within 1e-8 (tier 1); vs NumPy loops 1e-12; exit fit vs chunked eta < 1e-8.
+10^6, one thread: whole years 20.1 s vs 25.1 s; synthetic 88.4 s vs 85.8 s, peak 1085 vs 853 MB. Q1 for Jonathan (memory; recommend kernel only where rows are reduced). PR waits for Jonathan (`.github/` change).
+
 
 ## 2026-12-05 (from Jonathan's session): the whole-year frame, root cause and fix
 

@@ -15,7 +15,7 @@ pip install hgam
 ```
 
 Python 3.12 or later; the only dependencies are NumPy and SciPy. `pip install "hgam[threads]"` adds threadpoolctl
-for `hgam.bam(..., nthreads=)` (see "Run time" below). Changes between releases are in
+for `hgam.bam(..., nthreads=)` and `pip install "hgam[fast]"` adds Numba (see "Run time" below). Changes between releases are in
 [CHANGELOG.md](https://github.com/jonathancrawford05/hgam/blob/main/CHANGELOG.md).
 
 ## Usage
@@ -84,6 +84,11 @@ count; set the variable before Python starts:
 ```bash
 OPENBLAS_NUM_THREADS=1 python your_script.py
 ```
+
+With the optional extra `hgam[fast]` (Numba), a discrete `hgam.bam` fit forms X'WX and X'Wz with compiled loops
+over the data rows, as mgcv's C does, instead of NumPy's chunked products. The result is the same up to rounding.
+On one million rows with whole-year ages it was about a fifth faster; where nearly every row is distinct it made
+no difference and used about a quarter more memory.
 
 ## What it is for
 

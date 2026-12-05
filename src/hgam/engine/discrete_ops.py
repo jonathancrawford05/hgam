@@ -16,8 +16,9 @@ threading and the cost-ordered block schedule are not ported: they change only t
 computed in.
 
 With Numba installed (the optional extra ``fast``), ``xwxd`` and ``xwyd`` run the O(n) accumulations as
-compiled loops, one pass per term pair as in the C (:mod:`hgam.engine._xwxd_numba`); the branches and BLAS
-products are unchanged, and the result is the NumPy path's up to the rounding of those products.
+compiled loops, one pass per term pair where the C makes one per sub-block (:mod:`hgam.engine._xwxd_numba`;
+a departure in loop structure, not in result). The branches and BLAS products are unchanged, and the result
+is the NumPy path's up to the rounding of those products.
 
 Indices here are 0-based: ``k``, ``ts`` and ``lt`` are mgcv's minus one, ``ks`` is mgcv's ``ks - 1`` (so each
 row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-based coefficient positions.
@@ -543,8 +544,9 @@ def _xwx_ij_kernel(
 ) -> np.ndarray:
     """mgcv counterpart: ``XWXijs`` (discrete.c), mgcv 1.9-4, as :func:`_xwx_ij` (same branches, ``rfac`` and
     ``alpha`` rules and BLAS products), with each ``Wbar`` accumulated for every sub-block of the pair in one
-    compiled pass over the rows (``kern``, :mod:`hgam.engine._xwxd_numba`), as the C loop does. ``state``
-    holds the contiguous index columns and lead matrices (:func:`_kernel_state`)."""
+    compiled pass over the rows (``kern``, :mod:`hgam.engine._xwxd_numba`); the C makes one pass per sub-block
+    (``XWXd0`` calls ``XWXijs`` per ``r, c``), so this departs from its loop structure, not its sums.
+    ``state`` holds the contiguous index columns and lead matrices (:func:`_kernel_state`)."""
     n = k.shape[0]
     im, jm = ts[i] + dt[i] - 1, ts[j] + dt[j] - 1
     Xi, Xj = Xs[im], Xs[jm]

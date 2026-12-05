@@ -342,5 +342,7 @@ The kernel helps the whole-year frame (13% distinct rows, the shape real data ha
 synthetic frame (99% distinct, not reduced) where it was, 3% slower, with 232 MB more peak memory: the kept lead
 matrices (n x sum of `rt`), contiguous index columns and each pair's row map are held for the whole fit, where the
 NumPy loops rebuilt them per call. At 3 x 10^7 rows that would be about 7 GB more on that frame, against the 8 GB
-gate; on the whole-year frame the cost is 43 MB at 10^6. An earlier run of the same comparison (before the cache)
+gate; on the whole-year frame the cost is 43 MB at 10^6. Part of the difference may be transient: the loops
+accumulate all `rt x ct` sub-blocks of a term pair at once, where mgcv's C makes one pass per sub-block (PR #96
+review), so `acc_sparse` holds `npairs x rt x ct` doubles. The 232 MB was not split between the two. An earlier run of the same comparison (before the cache)
 gave NumPy 83.1 s and 22.2 s, so differences of a few percent are within this machine's noise.

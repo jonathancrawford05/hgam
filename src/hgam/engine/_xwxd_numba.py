@@ -1,10 +1,12 @@
 """Compiled loops for :func:`~hgam.engine.discrete_ops.xwxd` and :func:`~hgam.engine.discrete_ops.xwyd`.
 
 mgcv counterpart: the O(n) accumulations of ``XWXijs``, ``indReduce``, ``singleXty`` and ``tensorXty``
-(discrete.c, mgcv 1.9-4). mgcv runs them in C; NumPy needs several passes over all n rows for every
-sub-block of a term pair, so these loops make one pass per term pair, accumulating ``Wbar`` for all of the
-pair's sub-blocks at once, as the C does. The branches, the ``rfac`` / ``alpha`` cost rules and the BLAS
-products stay in :func:`~hgam.engine.discrete_ops._xwx_ij`.
+(discrete.c, mgcv 1.9-4), compiled. A departure from the C's loop structure: ``XWXd0`` calls ``XWXijs`` once
+per sub-block ``r, c`` of a term pair, one pass over the rows each; these loops make one pass per term pair
+and accumulate ``Wbar`` for all ``rt x ct`` sub-blocks together. Each entry is still summed over the rows in
+data order, so the result is the same; the accumulators are ``rt x ct`` times the C's per-sub-block
+workspace. The branches, the ``rfac`` / ``alpha`` cost rules and the BLAS products stay in
+:func:`~hgam.engine.discrete_ops._xwx_ij`.
 
 Each loop sums over the data rows in data order with the same products as the NumPy path (``np.bincount``
 sums in that order too), so the two agree to rounding of the BLAS products only.

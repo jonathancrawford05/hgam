@@ -729,7 +729,10 @@ rows, no reduction) that is 232 MB more peak memory (1085 against 853 MB, about 
 gate) for no speed (88.4 against 85.8 s); on the whole-year frame 43 MB more and a fifth faster. Options: (a) keep as
 is; (b) rebuild lead matrices per call (less memory, about 0.3 s more per call at 10^6 on the synthetic frame);
 (c) keep, and revisit with slice 4's memory measurement; (d) take the kernel only where the distinct-row reduction is
-on (`CompactDesign.rows` set), chunked otherwise. Recommendation: (d). The synthetic frame then runs exactly as
+on (`CompactDesign.rows` set), chunked otherwise. Recommendation: (d). Review of f481ef1 adds: the loops' accumulators
+hold all `rt x ct` sub-blocks of a pair at once (the C makes one pass per sub-block), a transient on top of the kept
+state (about 48 MB for one `acc_sparse` at 6e5 pairs and `rt x ct = 10`); under (a) or (c), slice 4's memory
+measurement should split the two. The synthetic frame then runs exactly as
 without Numba, and the frame shaped like real data keeps the gain.
 
 Decided on PR #93 (2026-12-04): Q1 option (c). The row reduction first, as its own slice; then the `XWXd` kernel as

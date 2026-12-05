@@ -86,7 +86,7 @@ OPENBLAS_NUM_THREADS=1 python your_script.py
 ```
 
 With the optional extra `hgam[fast]` (Numba), a discrete `hgam.bam` fit forms X'WX and X'Wz with compiled loops
-over the data rows, as mgcv's C does, instead of NumPy's chunked products. The result is the same up to rounding.
+over the data rows, like mgcv's C, instead of NumPy's chunked products. The result is the same up to rounding.
 On one million rows with whole-year ages it was about a fifth faster; where nearly every row is distinct it made
 no difference and used about a quarter more memory.
 

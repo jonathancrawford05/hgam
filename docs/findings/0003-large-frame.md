@@ -274,3 +274,43 @@ times moved by 9.2e-8 in eta and 6.2e-9 in edf, and that is the fit `tests/test_
 
 The integer frame at 10^6 (13% distinct rows, where the products alone were 6.3 times faster) does not fit on main
 or here: `bam_fitd` stops with a non-finite deviance (also at 2 x 10^4; DEFERRED).
+
+## The whole-year frame: root cause and fix (2026-12-05, Jonathan's session)
+
+`benchmarks/large_frame.py --whole-years` (AttdAge and PolYear floored to whole years, as real experience data hold
+them) stopped `hgam.bam` with "bam_fitd: non-finite deviance" at 2 x 10^4 and 10^6 rows. mgcv 1.9.1 fits the same
+frame (`Rscript benchmarks/large_frame.R N FILE REPEATS whole-years`) and converges at both.
+
+**Cause.** hgam's links were not R's. Its cloglog inverse link was `1 - exp(-exp(eta))` with no bounds, so a P-IRLS
+step that overshot to eta of about 3.6 or more gave `mu = 1` exactly in 13 rows at 2 x 10^4. Those rows have `y < 1`,
+so the binomial deviance was infinite, and `bam_fitd` stops on a non-finite penalised deviance before step halving
+can act (it halves only from iteration 3, as mgcv does). R's `make.link("cloglog")` keeps `mu` in `[eps, 1 - eps]`
+(`-expm1(-exp(eta))`) and floors `mu.eta` at `eps`, so mgcv's deviance stays finite and its step control recovers.
+The logit link (family.c's `logit_linkinv` / `logit_mu_eta`, clamped beyond |eta| = 30) and the log link
+(`pmax(exp(eta), eps)`) had the same gap and are ported in the same change.
+
+**After the fix,** tier 1, one thread, `benchmarks/compare.py`, measured on the pull request's final head (`71ffbdd`,
+with the pivoted Cholesky below):
+
+| frame | n | hgam (s) | mgcv (s) | hgam / mgcv | hgam peak RSS (MB) | mgcv peak RSS (MB) | eta, max abs | se, max rel | per-term edf, max abs |
+|---|---|---|---|---|---|---|---|---|---|
+| whole years | 2 x 10^4 | converges | converges | | | | 5.9e-7 | 2.1e-5 | 2.1e-4 |
+| whole years | 10^6 | 30.0 | 49.2 | 0.61 | 759 | 919 | 9.5e-9 | 4.2e-10 | 2.3e-7 (share of gate) |
+
+At 10^6 each time is the median of three timed fits after a warm-up (hgam 35.4, 30.0, 27.6 s; mgcv 46.7, 49.2,
+49.2 s). Both sides ran at the same time on one 4-vCPU machine, one thread each. Before the pivoted Cholesky (the
+links alone, `67f8745`) the 2 x 10^4 margins were eta 2.3e-8, se 2.7e-6 and edf 2.3e-5, and at 10^6 one timed fit
+took 33.5 s against 45.4 s. The review of `71ffbdd` traced the step at 2 x 10^4 to rounding: no factorisation in that
+fit drops a column (largest condition number 4.7e11), and pivoting reorders the arithmetic on a badly conditioned
+Hessian. Every margin is far inside its gate. Every other fixture regenerates byte for byte, and all fixture margins
+stay in their gates (`make test` 1132 passed on Python 3.13 and 3.14). Section 55 of `oracle/make_fixtures.R` holds
+the links at the extremes, `g''/g'` as gam.fit3 forms it (`family_links_extremes`, within 4e-15 relative), the
+whole-year fit at 2 x 10^4 (`bench_whole_years_20000`) and `Sl.fitChol`'s factor (`pivoted_chol_rank_deficient`).
+
+**Second cause, found by CI on the same change.** On GitHub's runners (Python 3.14) the 4000-row synthetic fit then
+stopped in `_fit_chol` with "X'WX + S_lambda is not positive definite", although it passed on Python 3.13 and 3.14
+here. That fit drives seven log smoothing parameters to 11 to 14, so its penalised Hessian is close to singular and a
+rounding change on another CPU tipped it. hgam used a plain Cholesky factor and stopped; mgcv's `Sl.fitChol`
+(fast-REML.r) uses `chol(pivot = TRUE)` and drops the columns past `min(attr(R, "rank"), Rrank(R))`, so it fits.
+`_fit_chol` now does the same (`_pivoted_chol`, LAPACK `dpstrf` with `tol = -1`, and `_r_rank`, mgcv's `Rrank` over
+gdi.c's `R_cond`), held by section 55c.

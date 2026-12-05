@@ -628,7 +628,20 @@ One fit on the integer frame at 10^5: 5.2 to 5.8 s against main's 7.0 to 7.5 s. 
 every design reordered sums and tipped two fits near their limits on Python 3.14 (finding 0003; DEFERRED's
 flat-ridge line).
 
-**Next slice: step 3b, the kernel**, unless Jonathan puts the integer-frame failure first (below):
+**Done 2026-12-05 (Jonathan's session): the whole-year frame.** It failed because hgam's logit, cloglog and log links
+were not R's: cloglog's `mu` reached 1 exactly at an overshooting P-IRLS step, the binomial deviance went infinite
+and `bam_fitd` stopped. The links are now R's (`make.link`, family.c), held by `make_fixtures.R` section 55; the
+whole-year frame fits at 2 x 10^4 and 10^6 and meets every gate against mgcv. At 10^6, one thread, hgam took 30.0 s
+against mgcv's 49.2 s, with 759 MB against 919 MB (medians of three; finding 0003). `benchmarks/large_frame.py --whole-years` and
+`Rscript benchmarks/large_frame.R N FILE REPEATS whole-years` build that frame. In the same change `bam_fitd`'s `_fit_chol` became
+`Sl.fitChol`'s pivoted Cholesky with mgcv's rank drop (`Rrank`), so a nearly singular penalised Hessian fits as in
+mgcv instead of stopping (section 55c).
+
+**Jonathan's direction (2026-12-05): measure on the whole-year frame as well as the synthetic one from here on.**
+Real experience data hold whole years, so every ladder measurement in slices 3b to 7 reports both frames, and a
+change that helps one and hurts the other is reported, not merged silently.
+
+**Next slice: step 3b, the kernel** (item 2 below is done):
 
 1. **Step 3b, the kernel:** `src/hgam/engine/_xwxd_numba.py` with the loops of `benchmarks/xwx_kernel.py`
    (`acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c
@@ -639,7 +652,7 @@ flat-ridge line).
    the suite. Threads over term pairs stay with slice 6 unless they come almost free with the kernel. Measure one
    full fit at 10^6 on both frames.
 
-2. **Carried, found in step 3a: the integer-age frame does not fit.** `benchmarks/xwx_paths.py --integer`'s frame
+2. **Done 2026-12-05 (see above). Was: the integer-age frame does not fit.** `benchmarks/xwx_paths.py --integer`'s frame
    (whole-year AttdAge and PolYear, as real experience data) stops `hgam.bam` with "bam_fitd: non-finite deviance"
    at 2 x 10^4 and 10^6 (main too); 10^5 converges. `bam_fitd` step-halves a non-finite deviance only from
    iteration 3. Needs R (`apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`) to see what mgcv's `bam` does

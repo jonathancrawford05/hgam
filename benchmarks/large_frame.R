@@ -38,9 +38,12 @@ bench_frame_integers <- function(i) {
   list(age = age, dur = dur, year = year, face = face, smoke = smoke, expo = expo, deaths = deaths)
 }
 
-bench_frame <- function(n) {
+# whole_years floors AttdAge and PolYear to whole years, as real experience data hold them (make_fixtures.R 55b).
+bench_frame <- function(n, whole_years = FALSE) {
   z <- bench_frame_integers(as.numeric(0:(n - 1)))
-  data.frame(AttdAge = 1 + (z$age - 40) / 40, PolYear = 1 + z$dur / 100, StudyYear_C = z$year - 8.5,
+  age <- 1 + (z$age - 40) / 40; dur <- 1 + z$dur / 100
+  if (whole_years) { age <- floor(age); dur <- floor(dur) }
+  data.frame(AttdAge = age, PolYear = dur, StudyYear_C = z$year - 8.5,
              FaceSize = factor(c("Low", "High")[z$face + 1], levels = c("Low", "High")),
              Smoke = factor(c("NS", "S")[z$smoke + 1], levels = c("NS", "S")),
              ExposCnt = z$expo, DthCnt = z$deaths)
@@ -83,8 +86,8 @@ bench_summary <- function(b, n) {
        eta = unname(b$linear.predictors[rows]), se = se)
 }
 
-bench_run <- function(n, repeats = 3) {
-  d <- bench_frame(n)
+bench_run <- function(n, repeats = 3, whole_years = FALSE) {
+  d <- bench_frame(n, whole_years)
   b <- bench_fit(d)  # warm-up
   times <- numeric(repeats)
   for (r in seq_len(repeats)) {
@@ -98,7 +101,8 @@ if (sys.nframe() == 0L) {
   args <- commandArgs(trailingOnly = TRUE)
   n <- as.numeric(args[1])
   repeats <- if (length(args) >= 3) as.integer(args[3]) else 3L
-  out <- bench_run(n, repeats)
+  whole_years <- length(args) >= 4 && args[4] == "whole-years"  # Rscript large_frame.R N FILE REPEATS whole-years
+  out <- bench_run(n, repeats, whole_years)
   write_json(out, args[2], auto_unbox = TRUE, digits = NA, pretty = TRUE)
   message(sprintf("mgcv n=%d time_s=%.3f peak_rss_mb=%.0f", n, out$time_s, out$peak_rss_mb))
 }

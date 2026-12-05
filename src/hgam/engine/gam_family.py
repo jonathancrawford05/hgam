@@ -215,6 +215,68 @@ class Family:
         return float(2.0 * np.sum(weights * self._deviance_terms(y, mu)))
 
 
+# R's link functions (stats::make.link, and family.c's logit_linkinv / logit_mu_eta, R 4.3 to 4.5), which
+# every mgcv family uses unchanged. They keep mu strictly inside the family's range and d mu / d eta at least
+# DBL_EPSILON, so a P-IRLS step that overshoots to an extreme eta still gives a finite deviance and bam's step
+# halving can recover.
+_DBL_EPS = float(np.finfo(np.float64).eps)
+_LOGIT_THRESH = 30.0
+_LOGIT_MTHRESH = -30.0
+_LOGIT_INVEPS = 1.0 / _DBL_EPS
+
+
+def _logit_linkinv(eta: np.ndarray) -> np.ndarray:
+    """R counterpart: ``logit_linkinv`` (stats family.c): ``tmp = eta < -30 ? DBL_EPSILON : (eta > 30 ?
+    1/DBL_EPSILON : exp(eta))``, then ``tmp / (1 + tmp)``."""
+    eta = np.asarray(eta, dtype=np.float64)
+    with np.errstate(over="ignore"):
+        tmp = np.where(
+            eta < _LOGIT_MTHRESH,
+            _DBL_EPS,
+            np.where(eta > _LOGIT_THRESH, _LOGIT_INVEPS, np.exp(np.clip(eta, _LOGIT_MTHRESH, _LOGIT_THRESH))),
+        )
+    return tmp / (1.0 + tmp)
+
+
+def _logit_mu_eta(eta: np.ndarray) -> np.ndarray:
+    """R counterpart: ``logit_mu_eta`` (stats family.c): ``opexp = 1 + exp(eta)``, then ``DBL_EPSILON`` where
+    ``eta > 30`` or ``eta < -30``, else ``exp(eta) / opexp^2``."""
+    eta = np.asarray(eta, dtype=np.float64)
+    e = np.exp(np.clip(eta, _LOGIT_MTHRESH, _LOGIT_THRESH))
+    return np.where((eta > _LOGIT_THRESH) | (eta < _LOGIT_MTHRESH), _DBL_EPS, e / ((1.0 + e) * (1.0 + e)))
+
+
+def _logit_d2mu_deta2(eta: np.ndarray) -> np.ndarray:
+    """``-d2link(mu) * mu.eta(eta)^3``, with ``fix.family.link``'s logit ``d2link = 1/(1 - mu)^2 - 1/mu^2``
+    (gam.fit3.r, mgcv 1.9-4) at R's bounded ``mu`` and ``mu.eta``, so ``-d2mu_deta2 / mu_eta^2`` is gam.fit3's
+    ``d2link(mu) * mu.eta(eta)`` everywhere, the bounds included."""
+    mu = _logit_linkinv(eta)
+    me = _logit_mu_eta(eta)
+    return -(1.0 / (1.0 - mu) ** 2 - 1.0 / mu**2) * me**3
+
+
+def _cloglog_linkinv(eta: np.ndarray) -> np.ndarray:
+    """R counterpart: ``make.link("cloglog")$linkinv``:
+    ``pmax(pmin(-expm1(-exp(eta)), 1 - .Machine$double.eps), .Machine$double.eps)``."""
+    with np.errstate(over="ignore"):
+        return np.clip(-np.expm1(-np.exp(np.asarray(eta, dtype=np.float64))), _DBL_EPS, 1.0 - _DBL_EPS)
+
+
+def _cloglog_mu_eta(eta: np.ndarray) -> np.ndarray:
+    """R counterpart: ``make.link("cloglog")$mu.eta``: ``eta <- pmin(eta, 700)``, then ``pmax(exp(eta) *
+    exp(-exp(eta)), .Machine$double.eps)``."""
+    eta = np.minimum(np.asarray(eta, dtype=np.float64), 700.0)
+    e = np.exp(eta)
+    return np.maximum(e * np.exp(-e), _DBL_EPS)
+
+
+def _log_linkinv(eta: np.ndarray) -> np.ndarray:
+    """R counterpart: ``make.link("log")$linkinv`` and ``$mu.eta`` (the same function): ``pmax(exp(eta),
+    .Machine$double.eps)``."""
+    with np.errstate(over="ignore"):
+        return np.maximum(np.exp(np.asarray(eta, dtype=np.float64)), _DBL_EPS)
+
+
 def _gaussian_variance(mu: np.ndarray) -> np.ndarray:
     """``V(mu) = 1`` — the whole point of the Gaussian case.
 
@@ -332,11 +394,11 @@ def poisson_log() -> Family:
     ``S=0``, ``weights=1`` case."""
     log_link = Link(
         "log",
-        linkinv=lambda eta: np.exp(np.clip(eta, -700.0, 700.0)),
-        mu_eta=lambda eta: np.clip(np.exp(np.clip(eta, -700.0, 700.0)), 1e-300, None),
+        linkinv=_log_linkinv,
+        mu_eta=_log_linkinv,
         # d/deta[exp(eta)] = exp(eta) again — the log link's mu_eta and
         # d2mu_deta2 are the identical function (PLAN slice 5c Defect B).
-        d2mu_deta2=lambda eta: np.clip(np.exp(np.clip(eta, -700.0, 700.0)), 1e-300, None),
+        d2mu_deta2=_log_linkinv,
     )
     return Family(
         "poisson",
@@ -396,16 +458,13 @@ def binomial_logit() -> Family:
     concave in the coefficients (Wood §3.1.2), matching the strict-concavity
     argument ADR-189 decision 1 makes for the Poisson log-link case."""
 
-    def _p(eta: np.ndarray) -> np.ndarray:
-        return 1.0 / (1.0 + np.exp(-np.clip(eta, -700.0, 700.0)))
-
     logit_link = Link(
         "logit",
-        linkinv=_p,
-        mu_eta=lambda eta: np.clip(_p(eta) * (1.0 - _p(eta)), 1e-300, None),
-        # d/deta[mu(1-mu)] = (1-2mu) * dmu/deta = (1-2mu) * mu(1-mu) — the
-        # same mu(1-mu) product mu_eta already computes, times (1-2mu).
-        d2mu_deta2=lambda eta: np.clip(_p(eta) * (1.0 - _p(eta)), 1e-300, None) * (1.0 - 2.0 * _p(eta)),
+        linkinv=_logit_linkinv,
+        mu_eta=_logit_mu_eta,
+        # -g''(mu) * (dmu/deta)^3 with fix.family.link's logit d2link (1/(1-mu)^2 - 1/mu^2) at R's bounded mu
+        # and mu.eta: (1-2mu) * mu(1-mu) inside the bounds, and gam.fit3's d2link(mu) * mu.eta on them.
+        d2mu_deta2=_logit_d2mu_deta2,
     )
     return Family(
         "binomial",
@@ -450,26 +509,26 @@ def binomial_cloglog() -> Family:
     hazard from a continuous force of mortality, not because it is convenient
     to verify.
 
-    ``dmu/deta = exp(eta - exp(eta))`` — apply the chain rule to
-    ``mu = 1 - exp(-exp(eta))`` directly rather than going through ``1 - mu``,
-    which loses precision as ``mu -> 1``.
+    ``linkinv`` and ``mu_eta`` are R's (``make.link("cloglog")``): ``mu = -expm1(-exp(eta))`` held inside
+    ``[eps, 1 - eps]``, and ``dmu/deta = exp(eta) * exp(-exp(eta))`` floored at ``eps``. Without the bounds a
+    step to a large eta gives ``mu = 1`` exactly and an infinite deviance where mgcv's stays finite (0.2,
+    whole-year frame, 2026-12-05).
     """
 
-    def linkinv(eta: np.ndarray) -> np.ndarray:
-        eta = np.clip(eta, -700.0, 700.0)
-        return 1.0 - np.exp(-np.exp(eta))
-
-    def mu_eta(eta: np.ndarray) -> np.ndarray:
-        eta = np.clip(eta, -700.0, 700.0)
-        return np.clip(np.exp(eta - np.exp(eta)), 1e-300, None)
+    linkinv = _cloglog_linkinv
+    mu_eta = _cloglog_mu_eta
 
     def d2mu_deta2(eta: np.ndarray) -> np.ndarray:
-        """``d/deta[exp(eta - exp(eta))] = exp(eta - exp(eta)) * (1 - exp(eta))``
-        — the product rule applied to ``mu_eta`` directly, so this is
-        ``mu_eta(eta) * (1 - exp(eta))`` rather than a second derivation
-        through ``mu``."""
-        eta = np.clip(eta, -700.0, 700.0)
-        return mu_eta(eta) * (1.0 - np.exp(eta))
+        """``d2mu/deta2 = -g''(mu) * (dmu/deta)^3``, with ``mu`` and ``dmu/deta`` R's bounded ones and ``g''``
+        ``fix.family.link``'s cloglog ``d2link`` (gam.fit3.r, mgcv 1.9-4): ``l1m = log1p(-mu)``, ``-1/((1 -
+        mu)^2 l1m) (1 + 1/l1m)``. Then :meth:`Family.observed_information_weight`'s ``g''/g' = -d2mu_deta2 /
+        mu_eta^2 = d2link(mu) * mu.eta(eta)``, gam.fit3's own expression, also where ``mu`` or ``mu.eta`` sits
+        on its bound (PR #95 review)."""
+        mu = _cloglog_linkinv(eta)
+        me = _cloglog_mu_eta(eta)
+        l1m = np.log1p(-mu)
+        d2link = -1.0 / ((1.0 - mu) ** 2 * l1m) * (1.0 + 1.0 / l1m)
+        return -d2link * me**3
 
     cloglog_link = Link("cloglog", linkinv=linkinv, mu_eta=mu_eta, d2mu_deta2=d2mu_deta2)
     return Family(

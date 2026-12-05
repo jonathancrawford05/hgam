@@ -100,12 +100,17 @@ def frame_integers(i: np.ndarray) -> dict[str, np.ndarray]:
     }
 
 
-def frame(n: int) -> dict[str, Any]:
-    """The benchmark frame of ``n`` rows, as ``hgam.bam`` takes it."""
+def frame(n: int, whole_years: bool = False) -> dict[str, Any]:
+    """The benchmark frame of ``n`` rows, as ``hgam.bam`` takes it. With ``whole_years``, ``AttdAge`` and
+    ``PolYear`` are floored to whole years, as real experience data hold them (``make_fixtures.R`` 55b)."""
     z = frame_integers(np.arange(n, dtype=np.int64))
+    age = 1.0 + (z["age"] - 40) / 40.0
+    dur = 1.0 + z["dur"] / 100.0
+    if whole_years:
+        age, dur = np.floor(age), np.floor(dur)
     return {
-        "AttdAge": 1.0 + (z["age"] - 40) / 40.0,
-        "PolYear": 1.0 + z["dur"] / 100.0,
+        "AttdAge": age,
+        "PolYear": dur,
         "StudyYear_C": z["year"] - 8.5,
         "FaceSize": Factor(np.array(["Low", "High"])[z["face"]], levels=["Low", "High"]),
         "Smoke": Factor(np.array(["NS", "S"])[z["smoke"]], levels=["NS", "S"]),
@@ -158,8 +163,8 @@ def peak_rss_mb() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
 
 
-def run(n: int, repeats: int = 3) -> dict[str, Any]:
-    data = frame(n)
+def run(n: int, repeats: int = 3, whole_years: bool = False) -> dict[str, Any]:
+    data = frame(n, whole_years)
     b, times = timed(lambda: fit(data), repeats)
     rows = sample_rows(n)
     binned = discretise_frame(b.model, b.encode(data))
@@ -193,8 +198,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n", type=int, required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--repeats", type=int, default=3, help="timed fits after the warm-up (default 3)")
+    parser.add_argument(
+        "--whole-years", action="store_true", help="AttdAge and PolYear floored to whole years"
+    )
     args = parser.parse_args(argv)
-    result = run(args.n, args.repeats)
+    result = run(args.n, args.repeats, args.whole_years)
     with open(args.out, "w") as fh:
         json.dump(result, fh, indent=1)
     print(

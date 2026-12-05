@@ -1585,4 +1585,31 @@ put("xwxd_te_factor_by", list(w = w53b, y = y53b, xwx = xwxd_of(G52b, w53b, drop
 # evaluated at, so building it on the data rows instead moves that term's penalties by 1.7% (0.2 slice 3c, step 1b).
 put("bam_discrete_exit_penalties", list(smooths = lapply(G52a$smooth, function(s) list(label = s$label,
   first = s$first.para, last = s$last.para, S = lapply(s$S, unname)))))
+# 55. R's link functions at the extremes (stats::make.link and family.c, which every mgcv family uses unchanged),
+# and the whole-year benchmark frame. 55a: linkinv and mu.eta of the logit, cloglog and log links on an eta grid
+# that reaches past every clamp (logit's +-30, cloglog's mu in [eps, 1 - eps] and eta capped at 700, log's eps
+# floor). 55b: section 51's frame at n = 2e4 with AttdAge and PolYear floored to whole years, as real experience
+# data hold them, fitted as section 51 fits it. Without R's bounds on mu, hgam's fit stopped there with a non-finite
+# deviance (mu = 1 exactly in 13 rows at an early P-IRLS step) while mgcv converges (0.2, 2026-12-05).
+eta55 <- c(-1000, -800, -745, -700, -100, -40, -37, -30.5, -30, -29.5, -20, -9, -3, -1, -0.1, 0, 0.1, 1, 2, 3, 3.5,
+           3.6, 4, 5, 10, 29.5, 30, 30.5, 37, 40, 100, 700, 701, 800, 1000)
+links55 <- list(logit = make.link("logit"), cloglog = make.link("cloglog"), log = make.link("log"))
+# g''/g' as gam.fit3's observed-information weight forms it: d2link(mu) * mu.eta(eta), d2link from fix.family.link.
+fam55 <- list(logit = binomial(), cloglog = binomial(link = "cloglog"), log = poisson())
+put("family_links_extremes", list(eta = eta55, links = setNames(lapply(names(links55), function(nm) {
+  l <- links55[[nm]]; mu <- l$linkinv(eta55); me <- l$mu.eta(eta55)
+  list(linkinv = mu, mu_eta = me, g2_over_g1 = fix.family.link(fam55[[nm]])$d2link(mu) * me) }), names(links55))))
+d55 <- bench_frame(20000, whole_years = TRUE)
+b55 <- bench_fit(d55)
+stopifnot(isTRUE(b55$converged))
+put("bench_whole_years_20000", bench_summary(b55, 20000))
+# 55c. Sl.fitChol's factor of a singular penalised Hessian (fast-REML.r): chol(A, pivot = TRUE) and mgcv's Rrank on
+# a 7 x 7 positive semi-definite matrix of rank 5 built from integers (two columns are sums of others), so R and
+# hgam build the same A exactly.
+B55 <- outer(1:9, 1:7, function(i, j) ((i * 7 + j * 3 + i * j) %% 11) - 5)
+B55[, 6] <- B55[, 1] + B55[, 2]; B55[, 7] <- B55[, 3] - B55[, 4]
+A55 <- crossprod(B55)
+R55 <- suppressWarnings(chol(A55, pivot = TRUE))
+put("pivoted_chol_rank_deficient", list(a = A55, r = unclass(R55)[, , drop = FALSE], pivot = attr(R55, "pivot"),
+  lapack_rank = attr(R55, "rank"), rrank = mgcv:::Rrank(R55), rank = min(attr(R55, "rank"), mgcv:::Rrank(R55))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

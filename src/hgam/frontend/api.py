@@ -428,8 +428,8 @@ class GamFit(EngineGAMFit):
         unconditional: bool,
     ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
         """mgcv counterpart: ``predict.bamd`` (bam.r), mgcv 1.9-4, ``type = "link"`` or ``"response"``, one
-        linear predictor, no ``terms`` / ``exclude``. Every row at once, as ``predict.bamd`` (its ``block.size``
-        reaches only ``predict.gam(type = "newdata")``).
+        linear predictor, no ``terms`` / ``exclude``. Every row at once, as ``predict.bamd`` (its
+        ``block.size`` reaches only ``predict.gam(type = "newdata")``).
 
         ``fit <- Xbd(Xd, coefficients, kd, ...) + offset``; ``se.fit <- diagXVXd(Xd, Vp, kd, ...)^.5``;
         on ``type = "response"``, ``se.fit * abs(mu.eta(fit))`` and ``linkinv(fit)``. ``data`` is encoded and

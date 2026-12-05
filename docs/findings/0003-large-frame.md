@@ -407,3 +407,12 @@ design over all n data rows (n x 13 and n x 6 float64, 320 MB at 10^6) only to t
 |---|---|---|---|---|---|
 | 10^6 | whole years | 223 | 767 | 455 | 27.2 / 23.5 |
 | 10^6 | synthetic | 224 | 729 | 454 | 96.6 / 87.6 |
+| 10^7 | whole years | 719 | 6020 (slice 4) | 3239 | 278 |
+| 10^7 | synthetic | 720 | 5906 (slice 4) | 3239 | 1034 |
+
+Fit times are this change's, one thread; at 10^6 main / this change, run back to back. At 10^7 the fit holds about 250
+bytes a row beyond the frame (was about 530). Scaled linearly, 3 x 10^7 needs about 9.7 GB (frame 2.2 GB), still above
+the 8 GB gate. What remains at the traced peak at 10^6, now inside the P-IRLS loop: `discrete_index`'s `k` (64 MB:
+`np.column_stack` of int64 columns, then `.astype(np.intp)`, a second copy), `discretise_frame`'s binned copy of the
+frame (24 MB), the factors' `encode` (16 MB), and n-length float64 working vectors in `bam_fitd` and the family
+(8 MB each; `eta`, `mu`, `w`, `z`, their step-control copies `eta0`, `mu0`, and deviance temporaries).

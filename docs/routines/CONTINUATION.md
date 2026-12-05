@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-04, the eighty-first slice: 0.2 slice 3c, step 3a (the distinct-row reduction in the fit).
-PR #93 (step 2) merged. Read `docs/PRIORITIES.md` before choosing work.
+Last updated: 2026-12-05, the eighty-second slice: 0.2 slice 3c, step 3b (the compiled `XWXd` kernel in the fit,
+optional extra `fast`). PRs #94 (step 3a) and #95 (whole-year frame) merged. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
 
@@ -641,23 +641,30 @@ mgcv instead of stopping (section 55c).
 Real experience data hold whole years, so every ladder measurement in slices 3b to 7 reports both frames, and a
 change that helps one and hurts the other is reported, not merged silently.
 
-**Next slice: step 3b, the kernel** (item 2 below is done):
+**Step 3b done (2026-12-05, eighty-second slice, PR on `dev/2026-12-05-xwxd-kernel`).** `src/hgam/engine/_xwxd_numba.py`
+holds the loops (`acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`, each naming its discrete.c
+counterpart); `pyproject.toml` has the extra `fast = ["numba>=0.61"]`; CI has a `test-fast` job (waits for Jonathan's
+merge: SETTINGS condition 4). With Numba, `xwxd` / `xwyd` run `_xwx_ij_kernel` / `acc_xty`, and
+`CompactDesign.cross_products` (default `block_rows`) takes `xwxd` / `xwyd` with `drop` and the design's `_pair_cache`,
+which also keeps the loops' contiguous index columns and lead matrices (stamped with a digest of the marginals, `ks`,
+`ts`, `dt`). `tests/test_xwxd_kernel.py`: the loops uncompiled hold the NumPy path at 1e-12 and section 53 at 1e-8
+without Numba; compiled, the same plus `cross_products` vs chunked (1e-12) and the exit fit vs chunked (eta < 1e-8).
+One fit at 10^6, one thread: whole years 20.1 s against 25.1 s; synthetic 88.4 s against 85.8 s with 1085 MB against
+853 MB peak (finding 0003, "Slice 3c, step 3b"). Jonathan's Q1 answer (option (d)): the kernel only where `rows` is set,
+and `k` stamped once per design. After it, at 10^6: whole years 20.6 / 19.4 s against 22.3 / 22.7 s (alternated);
+synthetic identical with and without Numba (83.6 / 82.9 s, 797 / 804 MB, eta difference 0).
 
-1. **Step 3b, the kernel:** `src/hgam/engine/_xwxd_numba.py` with the loops of `benchmarks/xwx_kernel.py`
-   (`acc_diag`, `acc_dense`, `acc_sparse`, `sparse_mult`, `acc_xty`), each docstring naming its discrete.c
-   counterpart (`XWXijs` / `indReduce` / `singleXty` / `tensorXty`, mgcv 1.9-4). `xwxd` / `xwyd` call it when Numba
-   imports and keep the NumPy loops otherwise; `CompactDesign` then uses `xwxd` / `xwyd` (with `drop`) when the
-   kernel is available. Held to section 53 (`xwxd_exit_formula`) at the 1e-8 gate and to the NumPy path at 1e-12.
-   **Numba is approved as an optional extra named `fast`, never core**; add one CI job that installs it and runs
-   the suite. Threads over term pairs stay with slice 6 unless they come almost free with the kernel. Measure one
-   full fit at 10^6 on both frames.
+**Next slice: slice 4, first step, `diagXVXd`** (discrete.c / misc.r, mgcv 1.9-4): the diagonal of `X V X'` from the
+compact design, for se of eta without the n x p design. Fixture: call `mgcv:::diagXVXd` on section 52/53's exit design
+with b14's `Vp` (new case in `make_fixtures.R`; needs R: `apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`).
+Gate: deterministic pieces, 1e-8 relative. Then switch the discrete fit's se to it. Slice 4's memory measurement
+should report the kernel's accumulators (all `rt x ct` sub-blocks of a pair at once) apart from its kept state.
 
-2. **Done 2026-12-05 (see above). Was: the integer-age frame does not fit.** `benchmarks/xwx_paths.py --integer`'s frame
-   (whole-year AttdAge and PolYear, as real experience data) stops `hgam.bam` with "bam_fitd: non-finite deviance"
-   at 2 x 10^4 and 10^6 (main too); 10^5 converges. `bam_fitd` step-halves a non-finite deviance only from
-   iteration 3. Needs R (`apt-get install r-base-core r-cran-mgcv r-cran-jsonlite`) to see what mgcv's `bam` does
-   on the same frame (`large_frame.R` with the same floor). DEFERRED has the line. It blocks measuring 3a and 3b
-   on the integer frame at 10^6, and real data look like this frame, so take it before 3b if R is available.
+Done on PR #96 at Jonathan's request: `test_a_rank_deficient_discrete_fit_pivots_the_same_column` (hgam route vs
+route, flat fREML ridge) widened from `atol=2e-6` to 5e-6, since some GitHub runners round to 2.70e-6 there.
+
+Threads over term pairs (`XWXd0`'s OpenMP loop) stay with slice 6; the loops release the GIL (`nogil=True`), so a
+`ThreadPoolExecutor` over term pairs is the candidate there (`benchmarks/xwx_kernel.py --threads`).
 
 How the 3c switch was wired (about 60 lines, for whoever redoes it): `CompactDesign.xwx(w)` / `xwy(w, y)` calling
 `xwxd` / `xwyd` with `drop`; `bam_fitd(..., compact=)` replacing `x @ coef` (twice) and
@@ -717,6 +724,10 @@ that follow mgcv's `newton`. The rule is in `docs/PRIORITIES.md` (PR #52). Done 
 ## Open questions
 
 None open.
+
+Decided on PR #96 (2026-12-05): Q1 option (d), plus the cache stamped once per design. The kernel runs only where the
+distinct-row reduction is on (`CompactDesign.rows` set); `CompactDesign._k_rows` is read-only and owns its data, and the
+`xwxd` / `xwyd` cache hashes such a `k` once and then trusts the same object. Done on the PR; measured in finding 0003.
 
 Decided on PR #93 (2026-12-04): Q1 option (c). The row reduction first, as its own slice; then the `XWXd` kernel as
 step 3b, with Numba approved as an optional extra named `fast` (never a core dependency) and one CI job that

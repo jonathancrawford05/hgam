@@ -1594,8 +1594,11 @@ put("bam_discrete_exit_penalties", list(smooths = lapply(G52a$smooth, function(s
 eta55 <- c(-1000, -800, -745, -700, -100, -40, -37, -30.5, -30, -29.5, -20, -9, -3, -1, -0.1, 0, 0.1, 1, 2, 3, 3.5,
            3.6, 4, 5, 10, 29.5, 30, 30.5, 37, 40, 100, 700, 701, 800, 1000)
 links55 <- list(logit = make.link("logit"), cloglog = make.link("cloglog"), log = make.link("log"))
-put("family_links_extremes", list(eta = eta55, links = lapply(links55, function(l)
-  list(linkinv = l$linkinv(eta55), mu_eta = l$mu.eta(eta55)))))
+# g''/g' as gam.fit3's observed-information weight forms it: d2link(mu) * mu.eta(eta), d2link from fix.family.link.
+fam55 <- list(logit = binomial(), cloglog = binomial(link = "cloglog"), log = poisson())
+put("family_links_extremes", list(eta = eta55, links = setNames(lapply(names(links55), function(nm) {
+  l <- links55[[nm]]; mu <- l$linkinv(eta55); me <- l$mu.eta(eta55)
+  list(linkinv = mu, mu_eta = me, g2_over_g1 = fix.family.link(fam55[[nm]])$d2link(mu) * me) }), names(links55))))
 d55 <- bench_frame(20000, whole_years = TRUE)
 b55 <- bench_fit(d55)
 stopifnot(isTRUE(b55$converged))

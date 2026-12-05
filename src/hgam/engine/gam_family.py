@@ -246,6 +246,15 @@ def _logit_mu_eta(eta: np.ndarray) -> np.ndarray:
     return np.where((eta > _LOGIT_THRESH) | (eta < _LOGIT_MTHRESH), _DBL_EPS, e / ((1.0 + e) * (1.0 + e)))
 
 
+def _logit_d2mu_deta2(eta: np.ndarray) -> np.ndarray:
+    """``-d2link(mu) * mu.eta(eta)^3``, with ``fix.family.link``'s logit ``d2link = 1/(1 - mu)^2 - 1/mu^2``
+    (gam.fit3.r, mgcv 1.9-4) at R's bounded ``mu`` and ``mu.eta``, so ``-d2mu_deta2 / mu_eta^2`` is gam.fit3's
+    ``d2link(mu) * mu.eta(eta)`` everywhere, the bounds included."""
+    mu = _logit_linkinv(eta)
+    me = _logit_mu_eta(eta)
+    return -(1.0 / (1.0 - mu) ** 2 - 1.0 / mu**2) * me**3
+
+
 def _cloglog_linkinv(eta: np.ndarray) -> np.ndarray:
     """R counterpart: ``make.link("cloglog")$linkinv``:
     ``pmax(pmin(-expm1(-exp(eta)), 1 - .Machine$double.eps), .Machine$double.eps)``."""
@@ -453,9 +462,9 @@ def binomial_logit() -> Family:
         "logit",
         linkinv=_logit_linkinv,
         mu_eta=_logit_mu_eta,
-        # d/deta[mu(1-mu)] = (1-2mu) * dmu/deta = (1-2mu) * mu(1-mu) — the
-        # same mu(1-mu) product mu_eta already computes, times (1-2mu).
-        d2mu_deta2=lambda eta: _logit_mu_eta(eta) * (1.0 - 2.0 * _logit_linkinv(eta)),
+        # -g''(mu) * (dmu/deta)^3 with fix.family.link's logit d2link (1/(1-mu)^2 - 1/mu^2) at R's bounded mu
+        # and mu.eta: (1-2mu) * mu(1-mu) inside the bounds, and gam.fit3's d2link(mu) * mu.eta on them.
+        d2mu_deta2=_logit_d2mu_deta2,
     )
     return Family(
         "binomial",
@@ -510,12 +519,16 @@ def binomial_cloglog() -> Family:
     mu_eta = _cloglog_mu_eta
 
     def d2mu_deta2(eta: np.ndarray) -> np.ndarray:
-        """``d/deta[exp(eta - exp(eta))] = exp(eta - exp(eta)) * (1 - exp(eta))``
-        — the product rule applied to ``mu_eta`` directly, so this is
-        ``mu_eta(eta) * (1 - exp(eta))`` rather than a second derivation
-        through ``mu``."""
-        eta = np.minimum(eta, 700.0)
-        return mu_eta(eta) * (1.0 - np.exp(eta))
+        """``d2mu/deta2 = -g''(mu) * (dmu/deta)^3``, with ``mu`` and ``dmu/deta`` R's bounded ones and ``g''``
+        ``fix.family.link``'s cloglog ``d2link`` (gam.fit3.r, mgcv 1.9-4): ``l1m = log1p(-mu)``, ``-1/((1 -
+        mu)^2 l1m) (1 + 1/l1m)``. Then :meth:`Family.observed_information_weight`'s ``g''/g' = -d2mu_deta2 /
+        mu_eta^2 = d2link(mu) * mu.eta(eta)``, gam.fit3's own expression, also where ``mu`` or ``mu.eta`` sits
+        on its bound (PR #95 review)."""
+        mu = _cloglog_linkinv(eta)
+        me = _cloglog_mu_eta(eta)
+        l1m = np.log1p(-mu)
+        d2link = -1.0 / ((1.0 - mu) ** 2 * l1m) * (1.0 + 1.0 / l1m)
+        return -d2link * me**3
 
     cloglog_link = Link("cloglog", linkinv=linkinv, mu_eta=mu_eta, d2mu_deta2=d2mu_deta2)
     return Family(

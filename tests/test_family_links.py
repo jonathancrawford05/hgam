@@ -44,6 +44,25 @@ def test_links_are_rs_at_the_extremes(load_fixture, name, margin):
         assert diff < 1e-8, (name, part)
 
 
+@pytest.mark.parametrize("name", list(LINKS))
+def test_observed_weight_link_term_is_gam_fit3s(load_fixture, name, margin):
+    """``g''/g'`` in the observed-information weight, as gam.fit3 forms it: ``d2link(mu) * mu.eta(eta)``
+    with ``fix.family.link``'s ``d2link`` at R's bounded ``mu`` (section 55a), over the whole grid, bounds
+    included.
+    hgam forms it as ``-d2mu_deta2 / mu_eta^2``."""
+    ref = load_fixture("family_links_extremes")
+    eta = np.asarray(ref["eta"], dtype=np.float64)
+    link = LINKS[name]().link
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        got = -link.d2mu_deta2(eta) / link.mu_eta(eta) ** 2
+    want = np.asarray([float(v) for v in ref["links"][name]["g2_over_g1"]], dtype=np.float64)
+    finite = np.isfinite(want)
+    np.testing.assert_array_equal(np.isfinite(got), finite, err_msg=name)
+    diff = float(np.max(np.abs(got[finite] - want[finite]) / np.maximum(np.abs(want[finite]), 1.0)))
+    margin(f"{name} link", "g''/g' (observed weight), max rel", diff, "1e-8 rel", "family_links_extremes")
+    assert diff < 1e-8, name
+
+
 def test_cloglog_mu_stays_inside_zero_one():
     eps = np.finfo(np.float64).eps
     mu = binomial_cloglog().link.linkinv(np.array([-1000.0, -40.0, 3.6, 4.0, 40.0, 1000.0]))

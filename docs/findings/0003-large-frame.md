@@ -393,3 +393,17 @@ the 8 GB gate (`docs/PRIORITIES.md`), so the gate is at risk. 10^6 gave 0.8 GB, 
 roughly 560 bytes a row beyond the frame. Predict adds about 1.8 to 2.0 GB over what is held before it at 10^7
 (about 190 bytes a row): `encode`'s string handling of the two factors, the per-group sorts in `compress_covariates`
 and `k` are the candidates. Neither has been split by allocation yet.
+
+## The fit's memory at 10^7, first step: term states on `mf0` (2026-12-05)
+
+**Split at 10^6 (whole years, one thread, tracemalloc snapshot at the traced peak).** On main the traced peak (566 MB)
+came at the end of the fit, in `fit_term_state` (`bam_fit.py`), which rebuilt every cr and ti margin's unconstrained
+design over all n data rows (n x 13 and n x 6 float64, 320 MB at 10^6) only to take `colMeans` over `mf0`'s rows for
+`Z`: `sum_to_zero_null_space` reads nothing from that design but its width. `fit_term_state` now builds the cr basis on
+`mf0`'s rows only inside a constraint frame (`gam()` is unchanged); `Z` is bit for bit main's
+(`tests/test_discrete_constraint_rows.py`). The traced peak fell to 281 MB and moved into the P-IRLS loop.
+
+| n | frame | frame RSS (MB) | fit peak RSS, main (MB) | fit peak RSS, this change (MB) | fit (s) |
+|---|---|---|---|---|---|
+| 10^6 | whole years | 223 | 767 | 455 | 27.2 / 23.5 |
+| 10^6 | synthetic | 224 | 729 | 454 | 96.6 / 87.6 |

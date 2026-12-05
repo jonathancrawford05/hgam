@@ -289,17 +289,23 @@ can act (it halves only from iteration 3, as mgcv does). R's `make.link("cloglog
 The logit link (family.c's `logit_linkinv` / `logit_mu_eta`, clamped beyond |eta| = 30) and the log link
 (`pmax(exp(eta), eps)`) had the same gap and are ported in the same change.
 
-**After the fix,** tier 1, one thread, `benchmarks/compare.py`:
+**After the fix,** tier 1, one thread, `benchmarks/compare.py`, measured on the pull request's final head (`71ffbdd`,
+with the pivoted Cholesky below):
 
-| frame | n | hgam (s) | mgcv (s) | hgam / mgcv | hgam peak RSS (MB) | mgcv peak RSS (MB) | eta, max abs | se, max rel |
-|---|---|---|---|---|---|---|---|---|
-| whole years | 2 x 10^4 | converges | converges | | | | 2.3e-8 | 2.7e-6 |
-| whole years | 10^6 | 33.5 | 45.4 | 0.74 | 771 | 934 | 7.2e-9 | 3.2e-10 |
+| frame | n | hgam (s) | mgcv (s) | hgam / mgcv | hgam peak RSS (MB) | mgcv peak RSS (MB) | eta, max abs | se, max rel | per-term edf, max abs |
+|---|---|---|---|---|---|---|---|---|---|
+| whole years | 2 x 10^4 | converges | converges | | | | 5.9e-7 | 2.1e-5 | 2.1e-4 |
+| whole years | 10^6 | 30.0 | 49.2 | 0.61 | 759 | 919 | 9.5e-9 | 4.2e-10 | 2.3e-7 (share of gate) |
 
-At 10^6 the two fits ran at the same time on one 4-vCPU machine, one thread each, one timed fit after a warm-up.
-Every other fixture regenerates byte for byte, and all fixture margins stay in their gates (`make test` 1127
-passed). Section 55 of `oracle/make_fixtures.R` holds the links at the extremes (`family_links_extremes`, within
-5e-15 relative) and the whole-year fit at 2 x 10^4 (`bench_whole_years_20000`).
+At 10^6 each time is the median of three timed fits after a warm-up (hgam 35.4, 30.0, 27.6 s; mgcv 46.7, 49.2,
+49.2 s). Both sides ran at the same time on one 4-vCPU machine, one thread each. Before the pivoted Cholesky (the
+links alone, `67f8745`) the 2 x 10^4 margins were eta 2.3e-8, se 2.7e-6 and edf 2.3e-5, and at 10^6 one timed fit
+took 33.5 s against 45.4 s. The review of `71ffbdd` traced the step at 2 x 10^4 to rounding: no factorisation in that
+fit drops a column (largest condition number 4.7e11), and pivoting reorders the arithmetic on a badly conditioned
+Hessian. Every margin is far inside its gate. Every other fixture regenerates byte for byte, and all fixture margins
+stay in their gates (`make test` 1132 passed on Python 3.13 and 3.14). Section 55 of `oracle/make_fixtures.R` holds
+the links at the extremes, `g''/g'` as gam.fit3 forms it (`family_links_extremes`, within 4e-15 relative), the
+whole-year fit at 2 x 10^4 (`bench_whole_years_20000`) and `Sl.fitChol`'s factor (`pivoted_chol_rank_deficient`).
 
 **Second cause, found by CI on the same change.** On GitHub's runners (Python 3.14) the 4000-row synthetic fit then
 stopped in `_fit_chol` with "X'WX + S_lambda is not positive definite", although it passed on Python 3.13 and 3.14
@@ -307,4 +313,4 @@ here. That fit drives seven log smoothing parameters to 11 to 14, so its penalis
 rounding change on another CPU tipped it. hgam used a plain Cholesky factor and stopped; mgcv's `Sl.fitChol`
 (fast-REML.r) uses `chol(pivot = TRUE)` and drops the columns past `min(attr(R, "rank"), Rrank(R))`, so it fits.
 `_fit_chol` now does the same (`_pivoted_chol`, LAPACK `dpstrf` with `tol = -1`, and `_r_rank`, mgcv's `Rrank` over
-gdi.c's `R_cond`), held by section 55c. Every fixture margin stays in its gate (1129 tests pass on 3.13 and 3.14).
+gdi.c's `R_cond`), held by section 55c.

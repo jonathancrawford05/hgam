@@ -6,7 +6,7 @@
 Ported discrete.c's `XWXijs` / `indReduce` / `singleXty` / `tensorXty` loops to Numba (`hgam.engine._xwxd_numba`, optional extra `fast`, CI job `oracle-fast`); with Numba, `xwxd` / `xwyd` use them and `CompactDesign.cross_products` takes `xwxd` / `xwyd`. `xwxd` / `xwyd` share a cache of lead columns and index columns (the first version, without it, was slower than chunked on the synthetic frame).
 Tests: 1132 → 1134 passed + 6 skipped without Numba (`tests/test_xwxd_kernel.py`; the skips need the extra), 1140 passed with it. `make lint` clean. No fixture change.
 Kernel vs section 53 (tier 1): 4.7e-15 rel (gate 1e-8); vs NumPy path < 1e-12; fit's products vs dense 4e-16 / 3.1e-15. One fit at 10^6: synthetic 72.5 s vs 86.8 s chunked, whole years 22.2 vs 23.8; peak RSS 1118 vs 819 MB and 909 vs 840 MB.
-Question for Jonathan (Q1, memory of the cached lead columns); the PR also changes `.github/` (the CI job), so it waits for Jonathan. Next: lead columns without the n x sum(rt) store.
+Overlap: PR #96 (same slice, same branch name, opened 17:01 by another session) appeared during this run; push to `dev/2026-12-05-xwxd-kernel` was rejected, no pull request opened, work kept on `claude/dazzling-fermi-4jpds8`. Its memory measurement (Q1 above) is offered for #96.
 
 ## 2026-12-05 (from Jonathan's session): the whole-year frame, root cause and fix
 

@@ -23,7 +23,7 @@ private_read <- function(path) {
   out <- list()
   for (name in private_numeric) {
     x <- suppressWarnings(as.numeric(d[[name]]))
-    if (anyNA(x)) stop(path, ": column ", name, " has a value that is not a number.")
+    if (!all(is.finite(x))) stop(path, ": column ", name, " has a value that is not a finite number.")
     out[[name]] <- x
   }
   for (name in private_factors)

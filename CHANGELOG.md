@@ -3,6 +3,42 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## 0.2.0
+
+Speed and large data. The discrete `bam` path now fits the exit model at 30 million rows inside 8 GB, without
+moving any key result: every fixture test of 0.1.0 still passes at its gates. On one thread at 3 x 10^7 rows
+(whole-year covariates, tier 1) it took 688 s against mgcv 1.9.1's 1849 s.
+
+### Large data
+
+- The discrete fit no longer builds the n x p design. As mgcv's `bgam.fitd` does, it keeps the binned marginal
+  designs and an index per row, and forms X beta (`Xbd`), X'WX and X'Wz (`XWXd`, `XWyd`) and the diagonal of
+  X V X' (`diagXVXd`) from them.
+- Where at most 90% of the rows are distinct, the cross products run on the distinct rows only, with weights
+  summed over the repeats.
+- Optional compiled loops for `XWXd` and `XWyd`: install the extra `hgam[fast]` (Numba). Without it, the same
+  products run in NumPy.
+- `predict` on a discrete fit takes `predict.bamd`'s path through the compact design, for eta and its standard
+  errors, when every term is one the compact design covers (cr, cr with a numeric `by`, two-margin `ti`, sz,
+  factors and two-factor interactions). Other discrete fits predict as in 0.1.0.
+- Memory: the fit reads float64 columns of the caller's frame without copying them and holds the row index as
+  int32. On the large-frame benchmark at 3 x 10^7 rows (whole-year covariates, one thread, tier 1), the process
+  peaked at 7278 MB.
+
+### Fitting
+
+- The logit, cloglog and log links are R's (`make.link`, with its bounds on mu), so a fit no longer stops on a
+  non-finite deviance when cloglog's mu reaches 1.
+- The fast-REML step factors the penalised Hessian with `Sl.fitChol`'s pivoted Cholesky and mgcv's rank drop,
+  so a nearly singular Hessian fits as in mgcv.
+
+### Benchmarks
+
+- `benchmarks/large_frame.py` and `large_frame.R` build the same synthetic frame (optionally with whole-year
+  covariates) and record one fit on each side; `benchmarks/compare.py` judges the two records against the gates.
+- `benchmarks/compare_private.py` and `compare_private.R` do the same on a CSV of your own data and print only
+  gate margins, times and peak memory.
+
 ## 0.1.0
 
 First release. hgam ports the hierarchical-GAM core of R's mgcv (Simon N. Wood) to Python, and every ported piece

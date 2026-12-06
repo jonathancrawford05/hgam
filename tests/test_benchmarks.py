@@ -196,9 +196,18 @@ def test_private_fit_meets_key_results_against_mgcv(
         ),
         (
             "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,x,0.5,100,0,Low,NS\n",
-            "not a number",
+            "not a finite",
         ),
         ("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n", "no rows"),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,NaN,Low,NS\n",
+            "not a finite",
+        ),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,inf,0,Low,NS\n",
+            "not a finite",
+        ),
+        ("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,0,Low\n", "missing value"),
     ],
 )
 def test_private_reader_refuses_incomplete_files(compare_private, tmp_path, text, message):
@@ -206,3 +215,12 @@ def test_private_reader_refuses_incomplete_files(compare_private, tmp_path, text
     path.write_text(text)
     with pytest.raises(SystemExit, match=message):
         compare_private.read_csv(path)
+
+
+def test_private_reader_skips_blank_lines(compare_private, tmp_path):
+    path = tmp_path / "blank.csv"
+    path.write_text(
+        "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n\n1,2,0.5,100,0,Low,NS\n\n\n"
+    )
+    data, n = compare_private.read_csv(path)
+    assert n == 1 and data["DthCnt"].tolist() == [0.0]

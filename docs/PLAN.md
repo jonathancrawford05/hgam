@@ -166,7 +166,8 @@ already held to mgcv.
    the command line, prints margins only), the 0.2.0 changelog and version, and the confirmation question for
    Jonathan. He runs the script locally, answers on the pull request, merges and tags. (First step done 2026-12-06:
    `compare_private.py` and `compare_private.R` read a CSV, held to `make_fixtures.R` section 57. Parquet waits:
-   it needs a reader that is not a dependency.)
+   it needs a reader that is not a dependency. Second step 2026-12-06: the 0.2.0 changelog and version, and the
+   question to Jonathan on its pull request.)
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 

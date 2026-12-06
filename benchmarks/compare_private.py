@@ -13,14 +13,16 @@ script prints ``compare.py``'s table: counts, the largest differences, times and
 a covariate, a response, a fitted value or a factor level.
 
 Both readers code the factors the same way: levels in C-locale order (R's ``sort(unique(x), method =
-"radix")``), so the result does not depend on the machine's locale. A missing or non-numeric value in a
-column the model reads is refused. Parquet is not read: that would need a reader that is not a dependency.
-Run with ``OPENBLAS_NUM_THREADS=1`` and ``OMP_NUM_THREADS=1`` to time one thread against one thread.
+"radix")``), so the result does not depend on the machine's locale. A missing, non-numeric or non-finite
+value in a column the model reads is refused, and blank lines are skipped, as ``read.csv`` skips them. Parquet
+is not read: that would need a reader that is not a dependency. Run with ``OPENBLAS_NUM_THREADS=1`` and
+``OMP_NUM_THREADS=1`` to time one thread against one thread.
 """
 
 import argparse
 import csv
 import importlib.util
+import itertools
 import json
 import subprocess
 import sys
@@ -53,7 +55,8 @@ def _load(name: str) -> ModuleType:
 def read_csv(path: str | Path) -> tuple[dict[str, Any], int]:
     """The exit formula's columns of the CSV at ``path`` and its row count. Numeric columns are float64;
     factors are :class:`~hgam.frontend.api.Factor` with levels in C-locale order. Refuses a missing column,
-    an empty or ``NA`` cell, and a numeric cell that does not parse."""
+    an empty or ``NA`` cell (a row shorter than the header has empty cells, as ``read.csv`` pads it), and a
+    numeric cell that is not a finite number. Blank lines are skipped, as ``read.csv`` skips them."""
     numeric: dict[str, list[np.ndarray]] = {name: [] for name in NUMERIC}
     factors: dict[str, list[np.ndarray]] = {name: [] for name in FACTORS}
     with open(path, newline="") as fh:
@@ -65,20 +68,24 @@ def read_csv(path: str | Path) -> tuple[dict[str, Any], int]:
         if missing:
             raise SystemExit(f"{path}: missing column(s) {', '.join(missing)}.")
         at = {name: header.index(name) for name in NUMERIC + FACTORS}
+        rows = (row for row in reader if any(cell.strip() for cell in row))
         n = 0
         while True:
-            chunk = [row for _, row in zip(range(CHUNK_ROWS), reader, strict=False)]
+            chunk = list(itertools.islice(rows, CHUNK_ROWS))
             if not chunk:
                 break
             for name, j in at.items():
-                cells = [row[j] for row in chunk]
+                cells = [row[j] if j < len(row) else "" for row in chunk]
                 if any(c in ("", "NA") for c in cells):
                     raise SystemExit(f"{path}: column {name} has a missing value; it is refused.")
                 if name in NUMERIC:
                     try:
-                        numeric[name].append(np.array(cells, dtype=np.float64))
+                        values = np.array(cells, dtype=np.float64)
                     except ValueError:
-                        raise SystemExit(f"{path}: column {name} has a value that is not a number.") from None
+                        values = np.array([np.nan])
+                    if not np.isfinite(values).all():
+                        raise SystemExit(f"{path}: column {name} has a value that is not a finite number.")
+                    numeric[name].append(values)
                 else:
                     factors[name].append(np.array(cells, dtype=np.str_))
             n += len(chunk)

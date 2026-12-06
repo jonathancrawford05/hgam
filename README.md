@@ -3,7 +3,7 @@
 Hierarchical generalized additive models in Python: a GPL port of the hierarchical-GAM core of R's
 [mgcv](https://cran.r-project.org/package=mgcv), tested against mgcv itself.
 
-**Status: alpha (0.1.0).** `hgam.bam` fits with `method="fREML", discrete=True` only, and `hgam.gam` with
+**Status: alpha (0.2.0).** `hgam.bam` fits with `method="fREML", discrete=True` only, and `hgam.gam` with
 `method="REML"` only (it must be written out; mgcv's default `GCV.Cp` is refused). Every other method, term,
 family or option is refused by name with `NotImplementedError`. The exit test, the target model fitted through
 `hgam.bam`, meets every gate against mgcv. What is still to come is in [docs/PLAN.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/PLAN.md).

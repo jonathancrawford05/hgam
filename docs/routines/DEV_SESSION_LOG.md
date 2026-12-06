@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-06 (ninety-first slice): PLAN 0.2 slice 8, second step (0.2.0 release prep)
+
+PR #104 merged under `auto_merge` (conditions in a PR comment). Its review's two nits are fixed here: both readers refuse non-finite cells (R's too: `is.finite`, not `anyNA`), and the Python reader skips blank lines and pads short rows as `read.csv` does (section 57 checks R's reader the same way). `CHANGELOG.md` has a 0.2.0 section; `hgam.__version__` and the README say 0.2.0.
+Tests: 1181 + 5 skipped → 1185 + 5 skipped (+4, `tests/test_benchmarks.py`). `make lint` clean. Fixtures regenerate unchanged.
+No key result moved (no engine change).
+Waiting on Jonathan: the tier-3 `bench` ladder (slice 7), his `compare_private.py` run on his own data, then merge and tag `v0.2.0`.
+
 ## 2026-12-06 (ninetieth slice): PLAN 0.2 slice 8, first step (`benchmarks/compare_private.py`)
 
 PR #103 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). New `benchmarks/compare_private.py` and `compare_private.R`: both read a CSV, code factors in C-locale order, refuse missing values, fit the exit formula, and print only `compare.py`'s gate table. `make_fixtures.R` section 57 records mgcv's reader and fit of the 4000-row frame (tier 1, mgcv 1.9.1).

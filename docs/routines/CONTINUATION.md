@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-06, the ninetieth slice: PLAN 0.2 slice 8, first step (`benchmarks/compare_private.py`).
-Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3` and `dev/2026-12-06-gate-rss` could not be deleted (the
+Last updated: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -740,9 +740,16 @@ Jonathan dispatches; this routine does not). His own tier-1 measurement on #103'
 `compare.py` "All gates met" at both. Slice 6 (threads) is not triggered. When the tier-3 runs finish, record the
 table in finding 0003.
 
-**Next slice: PLAN 0.2 slice 8, second step: 0.2.0.** Add the 0.2.0 changelog entry (what 0.2 added: the discrete
-fit without the n x p design, the row reduction, the optional Numba kernel (`fast` extra), discrete predict through
-the compact design, the memory steps, `compare_private.py`), set the version to 0.2.0, and ask Jonathan, under
-"Questions for Jonathan", to run `benchmarks/compare_private.py` on his own data and to confirm the release. That
-question stops `auto_merge` by design: Jonathan answers, merges and tags. Do not tag or publish (Always ask:
-releases). If the tier-3 `bench` results are in by then, record them in finding 0003 in the same pull request.
+**PLAN 0.2 slice 8, second step done (2026-12-06, ninety-first slice, PR on `dev/2026-12-06-release-0-2-0`).**
+PR #104's two review nits are fixed: both readers refuse non-finite numeric cells, and the Python reader skips blank
+lines and treats a short row's absent cells as empty, as `read.csv` does. `CHANGELOG.md` has a 0.2.0 section, and
+`hgam.__version__` and the README say 0.2.0. The PR asks Jonathan (under "Questions for Jonathan", so it waits for
+him) to (1) dispatch the tier-3 `bench` ladder (PLAN 0.2 definition of done, item 1) and (2) run
+`compare_private.py` on his own data (item 3), and then to merge and push tag `v0.2.0` (item 4). Tests: 1185 + 5
+skipped.
+
+**Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
+results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
+0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for
+the next milestone and write its first slice here before starting it. If PLAN has none after 0.2, ask Jonathan under
+"Questions for Jonathan" and start nothing.

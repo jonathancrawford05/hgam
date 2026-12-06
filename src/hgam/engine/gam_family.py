@@ -212,7 +212,11 @@ class Family:
         fixed point is set by the weighted normal equations and the criterion
         is a relative one, but wrong as a general deviance and load-bearing
         once slice 4's REML score needs the weighted definition)."""
-        return float(2.0 * np.sum(weights * self._deviance_terms(y, mu)))
+        terms = np.asarray(self._deviance_terms(y, mu), dtype=np.float64)
+        if any(np.may_share_memory(terms, a) for a in (y, mu, weights)):
+            return float(2.0 * np.sum(weights * terms))
+        # weights * terms written over terms: the same products and the same sum, one n-vector fewer.
+        return float(2.0 * np.sum(np.multiply(weights, terms, out=terms)))
 
 
 # R's link functions (stats::make.link, and family.c's logit_linkinv / logit_mu_eta, R 4.3 to 4.5), which
@@ -258,16 +262,24 @@ def _logit_d2mu_deta2(eta: np.ndarray) -> np.ndarray:
 def _cloglog_linkinv(eta: np.ndarray) -> np.ndarray:
     """R counterpart: ``make.link("cloglog")$linkinv``:
     ``pmax(pmin(-expm1(-exp(eta)), 1 - .Machine$double.eps), .Machine$double.eps)``."""
+    # The same operations in place on one n-vector (the fit's memory at 10^7, finding 0003).
     with np.errstate(over="ignore"):
-        return np.clip(-np.expm1(-np.exp(np.asarray(eta, dtype=np.float64))), _DBL_EPS, 1.0 - _DBL_EPS)
+        t = np.exp(np.asarray(eta, dtype=np.float64))
+    np.negative(t, out=t)
+    np.expm1(t, out=t)
+    np.negative(t, out=t)
+    return np.clip(t, _DBL_EPS, 1.0 - _DBL_EPS, out=t)
 
 
 def _cloglog_mu_eta(eta: np.ndarray) -> np.ndarray:
     """R counterpart: ``make.link("cloglog")$mu.eta``: ``eta <- pmin(eta, 700)``, then ``pmax(exp(eta) *
     exp(-exp(eta)), .Machine$double.eps)``."""
-    eta = np.minimum(np.asarray(eta, dtype=np.float64), 700.0)
-    e = np.exp(eta)
-    return np.maximum(e * np.exp(-e), _DBL_EPS)
+    e = np.minimum(np.asarray(eta, dtype=np.float64), 700.0)
+    np.exp(e, out=e)
+    t = np.negative(e)
+    np.exp(t, out=t)
+    np.multiply(e, t, out=t)
+    return np.maximum(t, _DBL_EPS, out=t)
 
 
 def _log_linkinv(eta: np.ndarray) -> np.ndarray:
@@ -432,7 +444,9 @@ def quasipoisson_log() -> Family:
 
 
 def _binomial_variance(mu: np.ndarray) -> np.ndarray:
-    return np.clip(mu * (1.0 - mu), 1e-300, None)
+    t = np.subtract(1.0, mu)
+    np.multiply(mu, t, out=t)
+    return np.clip(t, 1e-300, None, out=t)
 
 
 def _binomial_variance_prime(mu: np.ndarray) -> np.ndarray:
@@ -442,15 +456,29 @@ def _binomial_variance_prime(mu: np.ndarray) -> np.ndarray:
 
 
 def _binomial_deviance_terms(y: np.ndarray, mu: np.ndarray) -> np.ndarray:
-    mu = np.clip(mu, 1e-300, 1.0 - 1e-300)
+    """``y log(y / mu) + (1 - y) log((1 - y) / (1 - mu))``, each part 0 where its ``y`` factor is 0 (R's
+    ``binomial()$dev.resids`` before ``2 * wt``). The operations are R's in R's order, done in place on
+    three n-vectors (the fit's memory at 10^7, finding 0003)."""
+    y = np.asarray(y, dtype=np.float64)
+    m = np.clip(mu, 1e-300, 1.0 - 1e-300)
+    m = m if m.dtype == np.float64 else m.astype(np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):
-        term_1 = np.where(y > 0.0, y * np.log(np.where(y > 0.0, y / mu, 1.0)), 0.0)
-        term_0 = np.where(
-            y < 1.0,
-            (1.0 - y) * np.log(np.where(y < 1.0, (1.0 - y) / (1.0 - mu), 1.0)),
-            0.0,
-        )
-    return term_1 + term_0
+        pos = y > 0.0
+        term_1 = np.divide(y, m, out=np.ones_like(m), where=pos)
+        np.log(term_1, out=term_1)
+        np.multiply(y, term_1, out=term_1)
+        term_1[~pos] = 0.0
+        del pos
+        lt1 = y < 1.0
+        one_minus_y = np.subtract(1.0, y)
+        np.subtract(1.0, m, out=m)
+        np.divide(one_minus_y, m, out=m, where=lt1)
+        m[~lt1] = 1.0
+        np.log(m, out=m)
+        np.multiply(one_minus_y, m, out=m)
+        m[~lt1] = 0.0
+    term_1 += m
+    return term_1
 
 
 def binomial_logit() -> Family:

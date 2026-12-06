@@ -59,6 +59,7 @@ from hgam.frontend.discrete import (
     _new_groups,
     compress_covariates,
     discrete_index,
+    stack_index,
 )
 
 __all__ = [
@@ -610,7 +611,7 @@ def predict_index(model: ModelSpec, data: Mapping[str, np.ndarray]) -> DiscreteI
     column_of["(Intercept)"] = len(columns) - 1
     nr["(Intercept)"] = 1
     mf0["(Intercept)"] = np.ones(1, dtype=np.float64)
-    return DiscreteIndex(mf0=mf0, k=np.column_stack(columns).astype(np.intp), column_of=column_of, nr=nr)
+    return DiscreteIndex(mf0=mf0, k=stack_index(columns), column_of=column_of, nr=nr)
 
 
 def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.ndarray]) -> None:

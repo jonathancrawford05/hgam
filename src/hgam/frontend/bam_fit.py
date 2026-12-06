@@ -9,7 +9,8 @@ search. The smoothing parameters are therefore the *iteration's end state*, whic
 ``bam`` reports and why exact-REML ``gam`` sits ~1e-2 from it on weak-signal cells.
 
 The covariates are first discretised as ``discrete.mf`` (bam.r) does
-(:func:`~hgam.frontend.discrete.discretise_frame`), and every sum-to-zero constraint is taken over
+(:func:`~hgam.frontend.discrete.discretise_frame`'s values, read from the index by
+:func:`~hgam.frontend.discrete.binned_frame`), and every sum-to-zero constraint is taken over
 ``discrete.mf``'s padded frame (:func:`~hgam.frontend.discrete.discrete_model_frame`), as ``gam.setup``
 takes it there. Without the binning the fit is mgcv's
 ``bam(discrete=FALSE)`` instead (``make_fixtures.R`` section 12 records both).
@@ -42,7 +43,7 @@ from hgam.engine.gam_predict import fit_term_state
 from hgam.engine.gam_term_spec import ModelSpec
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.bam_fitd import bam_fitd
-from hgam.frontend.discrete import DiscreteIndex, discrete_index, discretise_frame
+from hgam.frontend.discrete import DiscreteIndex, binned_frame, discrete_index
 from hgam.frontend.discrete_design import CompactDesign, compact_design
 
 __all__ = ["DENSE_REFERENCE", "fit_engine_bam"]
@@ -98,7 +99,17 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     index = discrete_index(model, data, y)
     mf0 = index.mf0
     compact = _compact_or_none(model, data, y, index)
-    data = discretise_frame(model, data)
+    raw = data
+    # discretise_frame's binned covariates, read from the index (binned_frame: mf0[name][k[, name]], no second
+    # compression). Where the compact design is ported the fit reads no covariate through them, so they are
+    # gathered after bam_fitd (the fit's memory at 10^7, finding 0003); before it, only the prior weights'
+    # and offset's columns are.
+    binned_late = compact is not None and not DENSE_REFERENCE
+    if binned_late:
+        prior = frozenset(c for c in (model.weights_column, model.offset_column) if c is not None)
+        data = binned_frame(model, raw, index, only=prior)
+    else:
+        data = binned_frame(model, raw, index)
     with constraint_frame(mf0):
         # gam.setup(..., data = mf0) (bam.r): where the compact design is ported, the penalties, their
         # scale.penalty step and the term layout come from the bases on mf0's rows, as in mgcv, and the fit
@@ -141,6 +152,8 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         prior_weights=weights,
         compact=compact,
     )
+    if binned_late:
+        data = binned_frame(model, raw, index)
     eta = res.eta
     mu = family.link.linkinv(eta)
     lam = np.exp(res.log_sp)

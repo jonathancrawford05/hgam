@@ -565,22 +565,39 @@ def bam_fitd(
                         continue
                 break
             if it > 1:
-                coef0, eta0, mu0, b0 = coef.copy(), eta.copy(), mu.copy(), beta_cur.copy()
+                # eta and mu are rebound, never written in place, so the step-control copies are references,
+                # as R's `eta0 <- eta` is (two n-vectors fewer).
+                coef0, eta0, mu0, b0 = coef.copy(), eta, mu, beta_cur.copy()
                 pen_dev = dev + float(beta_cur @ slam @ beta_cur)
             else:
                 pen_dev = dev
                 reml = dev
-            mu_eta = family.link.mu_eta(eta)
+            # bgam.fitd's z and w, R's operations in R's order, written in place so that at most three
+            # n-vectors beyond eta, mu and their step-control copies are live (the fit's memory at 10^7,
+            # finding 0003). The values are those of the expression form bit for bit.
+            mu_eta = np.asarray(family.link.mu_eta(eta), dtype=np.float64)
             good = mu_eta != 0.0
-            mu_eta = np.where(good, mu_eta, 0.1)
-            z = (eta - off) + (y - mu) / mu_eta
-            w = (wt * mu_eta**2) / family.variance(mu)
-            y_norm2 = float(np.sum(w * z**2))
+            if not good.all():
+                mu_eta = np.where(good, mu_eta, 0.1)
+            del good
+            z = eta - off
+            w = y - mu
+            w /= mu_eta
+            z += w  # z = (eta - off) + (y - mu) / mu_eta
+            np.square(mu_eta, out=w)
+            np.multiply(wt, w, out=w)
+            w /= family.variance(mu)  # w = (wt * mu_eta^2) / V(mu)
+            del mu_eta
+            wz = np.square(z)
+            np.multiply(w, wz, out=wz)
+            y_norm2 = float(np.sum(wz))  # sum(w * z^2)
+            np.multiply(w, z, out=wz)
             if x is not None and compact is None:
-                xx, f = _weighted_cross_products(x, w, w * z)
+                xx, f = _weighted_cross_products(x, w, wz)
             else:
                 assert compact is not None
-                xx, f = compact.cross_products(w, w * z)
+                xx, f = compact.cross_products(w, wz)
+            del z, w, wz
         else:
             # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
             # is the penalised deviance at the current coefficients (no step control on beta).

@@ -113,22 +113,26 @@ def distinct_rows(k: np.ndarray, ks: np.ndarray) -> DistinctRows:
     column (``np.unique(axis=0)``)."""
     k = np.asarray(k)
     cols = sorted({c for a, b in np.asarray(ks) for c in range(int(a), int(b))})
-    sub = k[:, cols]
-    if sub.shape[0] == 0:
+    if k.shape[0] == 0:
         return DistinctRows(np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp))
-    sizes = [int(c.max()) + 1 for c in sub.T]
+    sizes = [int(k[:, c].max()) + 1 for c in cols]
     if float(np.prod(np.asarray(sizes, dtype=np.float64))) < 2.0**62:
-        key = np.zeros(sub.shape[0], dtype=np.int64)
-        for c, m in zip(sub.T, sizes, strict=True):
-            key = key * m + c
+        # The key ((0 * m1 + c1) * m2 + c2) * ..., built in place from k's columns: no copy of k[:, cols]
+        # (the fit's memory at 10^7, finding 0003). Integer arithmetic, so the keys are exact.
+        key = np.zeros(k.shape[0], dtype=np.int64)
+        for c, m in zip(cols, sizes, strict=True):
+            key *= m
+            key += k[:, c]
         _, first, inverse = np.unique(key, return_index=True, return_inverse=True)
+        del key
     else:
-        _, first, inverse = np.unique(sub, axis=0, return_index=True, return_inverse=True)
+        _, first, inverse = np.unique(k[:, cols], axis=0, return_index=True, return_inverse=True)
     # Data order, not key order: where every row is distinct the products sum in the data rows' own order.
     order = np.argsort(first, kind="stable")
     rank = np.empty_like(order)
     rank[order] = np.arange(order.size)
-    return DistinctRows(first[order].astype(np.intp), rank[inverse.reshape(-1)].astype(np.intp))
+    inverse = rank[inverse.reshape(-1)]
+    return DistinctRows(first[order].astype(np.intp, copy=False), inverse.astype(np.intp, copy=False))
 
 
 @dataclass(frozen=True)

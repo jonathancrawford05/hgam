@@ -12,6 +12,7 @@ import hgam
 import hgam.frontend.api as api
 from hgam.engine import gam_family
 from hgam.frontend.discrete import binned_frame, discrete_index, discretise_frame, stack_index
+from hgam.frontend.discrete_design import distinct_rows
 
 FORMULAS = [
     "p ~ f + t2(x, z)",
@@ -148,3 +149,34 @@ def test_binomial_deviance_in_place_is_rs_expression() -> None:
         expected = float(2.0 * np.sum(wt * terms))
         assert gam_family.binomial_cloglog().deviance(y, mu, wt) == expected
         assert gam_family.binomial_logit().deviance(y, mu, wt) == expected
+
+
+def _distinct_rows_by_copy(k: np.ndarray, ks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``distinct_rows`` as it was before step 2: the key built on a copy of ``k[:, cols]``."""
+    cols = sorted({c for a, b in np.asarray(ks) for c in range(int(a), int(b))})
+    sub = k[:, cols]
+    key = np.zeros(sub.shape[0], dtype=np.int64)
+    for c in sub.T:
+        key = key * (int(c.max()) + 1) + c
+    _, first, inverse = np.unique(key, return_index=True, return_inverse=True)
+    order = np.argsort(first, kind="stable")
+    rank = np.empty_like(order)
+    rank[order] = np.arange(order.size)
+    return first[order].astype(np.intp), rank[inverse.reshape(-1)].astype(np.intp)
+
+
+@pytest.mark.parametrize("levels", [3, 40, 5000])
+def test_distinct_rows_without_the_copy_of_k(levels: int) -> None:
+    """``distinct_rows`` builds its key in place from ``k``'s columns; ``first`` and ``inverse`` are those of
+    the key built on a copy of ``k[:, cols]``, exactly."""
+    rng = np.random.default_rng(levels)
+    k = np.column_stack(
+        [rng.integers(0, levels, 20000) for _ in range(4)] + [np.zeros(20000, dtype=np.int64)]
+    )
+    k = k.astype(np.intp)
+    ks = np.asarray([[0, 1], [1, 3], [4, 5]], dtype=np.intp)
+    rows = distinct_rows(k, ks)
+    first, inverse = _distinct_rows_by_copy(k, ks)
+    assert rows.first.dtype == np.intp and rows.inverse.dtype == np.intp
+    np.testing.assert_array_equal(rows.first, first)
+    np.testing.assert_array_equal(rows.inverse, inverse)

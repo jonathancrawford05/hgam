@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-06, the eighty-eighth slice: the fit's memory at 10^7, step 3 (`k` as int32).
-Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory` and `dev/2026-12-06-fit-memory-step2` could not be deleted (the
+Last updated: 2026-12-06, the eighty-ninth slice: the fit's memory at 3 x 10^7, step 4 (the gate's own number).
+Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2` and `dev/2026-12-06-fit-memory-step3` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -711,18 +711,21 @@ cloglog link, binomial variance and binomial deviance take 0-d and broadcast inp
 whole years: fit peak 7720 MB against the 8192 MB gate** (`predict_large.py`, tier 1; fit 579 s). Synthetic not run
 at 3 x 10^7. Tests: 1171 + 5 skipped.
 
-**Next slice: the gate's own memory number at 3 x 10^7** (PLAN 0.2 item 1; Priorities "Peak resident memory of the
-hgam fit at 30 million rows: 8 GB or less", gated by `benchmarks/compare.py` at `MEMORY_GATE_MB = 8192` on
-`large_frame.py`'s `peak_rss_mb`). That number is `ru_maxrss` over the whole process, and `large_frame.timed` keeps
-the previous fit (`out`, a `GamFit` with `eta`, `y`, prior weights and the design's index) alive while the next fit
-runs, then `run` builds `discretise_frame` of the whole frame for the sampled rows. So it reads higher than the
-7720 MB fit peak. First run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python benchmarks/large_frame.py --n
-30000000 --whole-years --repeats 1 --out ...` (about 25 min) and record `peak_rss_mb`. If it is over 8192 MB, the
-first fix is in the benchmark's bookkeeping, not the fit (check how `large_frame.R` holds its fits and keep the
-two scripts alike): drop the previous result before the next timed fit, and take
-the sampled rows' binned covariates from `mf0[k[rows]]` (`binned_frame` on the sampled rows) instead of the whole
-frame. A change to how the gate is measured goes under "Questions for Jonathan" (Always ask: gates). If the fit
-itself is still over, the next candidates are the factors' int64 codes from `encode` (16 bytes a row; `api.py`
-`_FactorCoding.encode`) and the distinct-row index (`first`, `inverse`, `k_rows`). If the number is inside the gate,
-move to PLAN 0.2 slice 8 (`benchmarks/compare_private.py`) and ask Jonathan, under "Questions for Jonathan", to
-dispatch `bench` for slice 7 (the tier-3 ladder). Predict's peak at 3 x 10^7 (6362 MB) is not gated.
+**The fit's memory, step 4 done (2026-12-06, eighty-ninth slice, PR on `dev/2026-12-06-gate-rss`).** The gate's
+own number, `large_frame.py --n 30000000 --whole-years --repeats 1` (`peak_rss_mb`, whole process, the warm-up fit
+alive during the timed fit, as `large_frame.R` holds its `b`), was **8422 MB on main**, over the 8192 MB gate. The
+benchmark is unchanged (it measures as the R script does). `_numeric` copied every float64 column the model reads
+(about 40 bytes a row live at the fit's peak); it now borrows them through a read-only view, and the fit copies only
+what it stores (`gam_model.owned`). **7278 MB**, inside the gate (tier 1, 4 vCPU / 15 GB); eta, se, sp, edf and
+rank at 3 x 10^7 equal main's, and fit and predict at 10^5 on both frames are main's bit for bit (finding 0003,
+"fourth step"). Synthetic frame not run at 3 x 10^7. Tests: 1174 + 5 skipped.
+
+**Next slice: PLAN 0.2 slice 8, first step, `benchmarks/compare_private.py`** (and its R counterpart). It reads a
+CSV or Parquet path from the command line (Parquet only behind an optional reader; ask before adding a dependency),
+fits the exit formula with `hgam.bam` and, in R, `mgcv::bam` on the same file, and prints only gate margins (the
+key-result gates of `benchmarks/compare.py`), times and peak memory, never data. Reuse `compare.py`'s gate code;
+test it on a synthetic CSV written by `large_frame.py`'s `frame` (no real data in the repository). The 0.2.0
+changelog and version are the step after. **Open question for Jonathan (carried on the step-4 PR):** dispatch
+`bench` at 10^5, 10^6, 10^7 and 3 x 10^7 (slice 7, the tier-3 ladder); the memory gate at 3 x 10^7 now holds at
+tier 1 with about 900 MB to spare, and the time gate has been measured only at 10^6 (hgam 30 s against mgcv 49 s,
+whole years). Predict's peak at 3 x 10^7 (6362 MB) is not gated.

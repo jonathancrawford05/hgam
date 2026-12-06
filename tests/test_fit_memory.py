@@ -11,6 +11,7 @@ import pytest
 import hgam
 import hgam.frontend.api as api
 from hgam.engine import gam_family
+from hgam.errors import HgamValidationError
 from hgam.frontend.discrete import binned_frame, discrete_index, discretise_frame, stack_index
 from hgam.frontend.discrete_design import distinct_rows
 
@@ -228,3 +229,39 @@ def test_in_place_family_pieces_take_scalars_and_broadcast_inputs() -> None:
     assert fam.deviance(0.5, 0.4, 1.0) == 0.04082199452025517
     assert fam.deviance(1.0, 0.4, 1.0) == 1.8325814637483102
     assert fam.deviance(0.0, 0.4, 1.0) == 1.0216512475319814
+
+
+def test_numeric_borrows_a_float64_column_read_only() -> None:
+    """Step 4: ``_numeric`` reads a float64 column through a read-only view (no copy); other dtypes are
+    converted as before."""
+    frame = {"a": np.arange(5, dtype=np.float64), "b": np.arange(5, dtype=np.int64), "c": np.arange(5.0)[::2]}
+    a = api._numeric(frame, "a")
+    assert np.shares_memory(a, frame["a"]) and not a.flags.writeable
+    assert frame["a"].flags.writeable
+    b = api._numeric(frame, "b")
+    assert b.dtype == np.float64 and not np.shares_memory(b, frame["b"]) and b.flags.writeable
+    c = api._numeric(frame, "c")
+    np.testing.assert_array_equal(c, [0.0, 2.0, 4.0])
+    with pytest.raises(HgamValidationError, match="non-finite"):
+        api._numeric({"d": np.array([1.0, np.nan])}, "d")
+
+
+@pytest.mark.parametrize("discrete", [True, False])
+def test_fit_owns_what_it_stores_and_leaves_the_frame_alone(discrete: bool) -> None:
+    """The fit does not write into the caller's columns, and ``y``, ``prior_weights`` and ``offset`` on the
+    fit are its own arrays: changing the frame afterwards changes nothing in the fit."""
+    frame = _frame(3000)
+    frame["o"] = np.full(3000, 0.1)
+    before = {k: np.array(v, copy=True) for k, v in frame.items()}
+    formula = "p ~ s(x, bs='cr', k=6) + offset(o)"
+    kw = {"method": "fREML", "discrete": True} if discrete else {"method": "REML"}
+    stored = (("y", "p"), ("prior_weights", "w"), ("offset", "o"))
+    if discrete:  # discrete_model_frame refuses an offset beside prior weights
+        formula, stored = formula.replace(" + offset(o)", ""), stored[:2]
+    fit = (hgam.bam if discrete else hgam.gam)(formula, data=frame, family="gaussian", weights="w", **kw)
+    for k, v in frame.items():
+        np.testing.assert_array_equal(v, before[k])
+    for attribute, column in stored:
+        stored_array = getattr(fit, attribute)
+        assert stored_array is not None and not np.shares_memory(stored_array, frame[column])
+        np.testing.assert_array_equal(stored_array, frame[column])

@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-06 (eighty-ninth slice): the fit's memory at 3 x 10^7, fourth step (the gate's own number)
+
+PR #102 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). `large_frame.py`'s `peak_rss_mb` at 3 x 10^7 (whole years, tier 1) was 8422 MB on main, over the 8192 MB gate; `_numeric` now borrows float64 columns read-only instead of copying them, and the fit copies only what it stores (`gam_model.owned`).
+Tests: 1171 + 5 skipped → 1174 + 5 skipped (+3, `tests/test_fit_memory.py`). `make lint` clean. No fixture change; at 3 x 10^7 eta, se, sp, edf, rank equal main's, and at 10^5 both frames are main's bit for bit.
+`peak_rss_mb` at 3 x 10^7: 8422 → 7278 MB (gate 8192). Fit peak at 10^6: 370 / 362 → 332 / 325 MB (whole years / synthetic).
+Next: PLAN 0.2 slice 8 (`compare_private.py`); asked Jonathan to dispatch `bench` for the tier-3 ladder.
+
 ## 2026-12-06 (eighty-eighth slice): the fit's memory at 10^7, third step (`k` as int32)
 
 PR #101 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). `stack_index` gives int32 `k` when its values fit; `xbd`, `xwxd` / `xwyd`, `diagxvxd` take int32 or `intp` `k` without a copy (`_index_matrix`). PR #101's nit done: the in-place family pieces take 0-d and broadcast inputs again.

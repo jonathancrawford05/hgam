@@ -72,6 +72,19 @@ def zb(b0: np.ndarray, v: np.ndarray, qc: int, p: int) -> np.ndarray:
     return b0
 
 
+INDEX_DTYPES = (np.dtype(np.int32), np.dtype(np.intp))
+"""The dtypes the index matrix ``k`` is used in as it comes. ``discrete_index`` stores ``k`` as int32 when its
+values fit (mgcv's ``kd`` is an R integer matrix, 32 bits), half the bytes of ``intp``."""
+
+
+def _index_matrix(k: np.ndarray) -> np.ndarray:
+    """``k`` as it comes when its dtype is in :data:`INDEX_DTYPES`, so no n-row copy is made per call
+    (the fit's memory at 10^7, finding 0003); any other dtype is converted to ``intp``, as before.
+    Indexing gives the same rows either way."""
+    k = np.asarray(k)
+    return k if k.dtype in INDEX_DTYPES else k.astype(np.intp)
+
+
 def single_xb(X: np.ndarray, beta: np.ndarray, k: np.ndarray, kstart: int, kstop: int) -> np.ndarray:
     """mgcv counterpart: ``singleXb`` (discrete.c), mgcv 1.9-4.
 
@@ -168,7 +181,7 @@ def xbd(
                 "marginals (mgcv's sXbd, for dgCMatrix Xd) are not ported."
             )
     Xs = [np.asarray(M, dtype=np.float64) for M in X]
-    k = np.asarray(k, dtype=np.intp)
+    k = _index_matrix(k)
     ks = np.asarray(ks, dtype=np.intp).reshape(len(Xs), 2)
     if np.any(ks[:, 1] - ks[:, 0] != 1):
         raise HgamNotImplementedError(
@@ -296,7 +309,7 @@ def diagxvxd(
         lpi = np.concatenate([np.asarray(lpip[i], dtype=np.intp) for i in lt_t])
         rpi = np.concatenate([np.asarray(lpip[i], dtype=np.intp) for i in rt_t])
         Vm = Vm[np.ix_(lpi, rpi)]
-    n = np.asarray(k).shape[0]
+    n = _index_matrix(k).shape[0]
     diag = np.zeros(n, dtype=np.float64)
     e = np.zeros(Vm.shape[1], dtype=np.float64)
     for kk in range(Vm.shape[1]):
@@ -363,7 +376,7 @@ def _check_compact(
                 "marginals (mgcv's sXWXd / sXyd, for dgCMatrix Xd) are not ported."
             )
     Xs = [np.asarray(M, dtype=np.float64) for M in X]
-    k = np.asarray(k, dtype=np.intp)
+    k = _index_matrix(k)
     ks = np.asarray(ks, dtype=np.intp).reshape(len(Xs), 2)
     if np.any(ks[:, 1] - ks[:, 0] != 1):
         raise HgamNotImplementedError(

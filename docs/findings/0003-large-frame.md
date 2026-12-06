@@ -449,3 +449,31 @@ Scaled linearly, 3 x 10^7 needs about 8.5 and 8.2 GB: still above the 8 GB gate.
 distinct-row index (`first`, `inverse`, `k_rows`, 17 MB) and the P-IRLS vectors. `k` as int32 would save 32 bytes a
 row (about 1 GB at 3 x 10^7), but `xbd`, `xwxd` and `diagxvxd` (`discrete_ops`) take `np.asarray(k, dtype=np.intp)`,
 which would copy an int32 `k` on every call, so each consumer has to take `k` as it is first.
+
+## The fit's memory at 10^7, third step: `k` as int32 (2026-12-06)
+
+`stack_index` gives `k` as int32 when every value fits in 32 bits (R's `k` is an integer matrix), else `intp`
+as before. `xbd`, `xwxd` / `xwyd` and `diagxvxd` (`discrete_ops._index_matrix`) take an int32 or `intp` `k` as it
+comes instead of `np.asarray(k, dtype=np.intp)`, which would copy it on every call; `distinct_rows`, `CompactDesign`
+(`_k_rows`, the block loops) and the Numba loops index with it unchanged. Index values are unchanged, so every
+result is main's bit for bit: coefficients, fitted eta, per-term edf, lambda, Vp and predict's eta and se on both
+frames at 10^5, with and without Numba (`np.array_equal`), and every fixture test.
+
+Fit peak RSS (`VmHWM` reset after the frame), one thread, tier 1, 4 vCPU / 15 GB; main and this change run side by
+side (four processes on four cores, so the times are not a benchmark):
+
+| n | frame | frame RSS (MB) | main (MB) | this change (MB) | predict peak, main / this change (MB) |
+|---|---|---|---|---|---|
+| 10^6 | whole years | 222 | 414 | 372 | 399 / 363 |
+| 10^6 | synthetic | 222 | 405 | 362 | 359 / 331 |
+| 10^7 | whole years | 718 | 2824 | 2646 | 2282 / 2203 |
+| 10^7 | synthetic | 719 | 2738 | 2647 | 2419 / 2202 |
+
+Beyond the frame the fit holds about 193 bytes a row at 10^7 on both frames (210 / 202 before). Scaled linearly, 3 x
+10^7 needs about 7.9 GB on both frames, just under the 8 GB gate.
+
+Measured at 3 x 10^7, whole years, this change, one thread (the same script, alone on the machine): frame 1939 MB,
+**fit peak 7720 MB** against the gate's 8192 MB (`benchmarks/compare.py`'s `MEMORY_GATE_MB`), fit 579 s; predict
+232 s with a 6362 MB peak. This is `predict_large.py`'s fit peak at tier 1, not the gate's own measurement
+(`large_frame.py`'s `peak_rss_mb` in the `bench` workflow at tier 3), and the synthetic frame was not run at 3 x
+10^7 (at 10^7 its fit peak equals the whole-year frame's, 2647 against 2646 MB).

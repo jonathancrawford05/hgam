@@ -378,19 +378,27 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
 
 
 def stack_index(columns: list[np.ndarray]) -> np.ndarray:
-    """``discrete.mf``'s ``k`` (bam.r, ``k <- cbind(k, ...)``) as one n by ``len(columns)`` ``intp`` array.
+    """``discrete.mf``'s ``k`` (bam.r, ``k <- cbind(k, ...)``) as one n by ``len(columns)`` integer array.
 
     The same values as ``np.column_stack(columns).astype(np.intp)``, written into one allocation and
     emptying ``columns`` as it goes, so building ``k`` holds at most one copy of the index beyond the
-    columns still to be written (the fit's memory at 10^7, finding 0003)."""
+    columns still to be written (the fit's memory at 10^7, finding 0003). The dtype is int32 when every
+    value fits in 32 bits, as R's integer matrix ``k`` does (half the bytes of ``intp``), else
+    ``intp``. Every consumer indexes with ``k`` as it comes
+    (:data:`hgam.engine.discrete_ops.INDEX_DTYPES`)."""
     if not columns:
         raise HgamValidationError("stack_index: no index columns.")
     n = columns[0].shape[0]
-    k = np.empty((n, len(columns)), dtype=np.intp)
-    for j in range(len(columns)):
-        col = columns[j]
+    for j, col in enumerate(columns):
         if col.shape != (n,):
             raise HgamValidationError(f"stack_index: column {j} has shape {col.shape}, not ({n},).")
+    fits = n == 0 or all(
+        int(col.min()) >= np.iinfo(np.int32).min and int(col.max()) <= np.iinfo(np.int32).max
+        for col in columns
+    )
+    k = np.empty((n, len(columns)), dtype=np.int32 if fits else np.intp)
+    for j in range(len(columns)):
+        col = columns[j]
         k[:, j] = col
         columns[j] = col[:0]
     return k

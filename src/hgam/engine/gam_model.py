@@ -515,6 +515,13 @@ def _warn_if_rank_deficient(
     )
 
 
+def owned(a: np.ndarray | None) -> np.ndarray | None:
+    """``a`` as the fit stores it: a read-only array is a view of the caller's column (the front end
+    borrows float64 columns, ``hgam.frontend.api._numeric``), so the fit keeps its own copy; any other
+    array is kept as it is. hgam's helper; no mgcv counterpart (R's model frame always holds copies)."""
+    return a.copy() if a is not None and not a.flags.writeable else a
+
+
 def _per_term_edf(
     design: ModelDesign,
     family: Family,
@@ -1228,9 +1235,9 @@ def fit_engine_gam(
         at_bound_blocks=tuple(label for label, _ in upper_bound_blocks),
         dispersion=_dispersion_or_nan(y, mu, family, selection.edf_total, weights),
         term_states=tuple(fit_term_state(term, data) for term in model.terms),
-        y=y,
-        prior_weights=weights,
-        offset=offset,
+        y=owned(y),
+        prior_weights=owned(weights),
+        offset=owned(offset),
         n_iterations=selection.n_iterations if isinstance(selection, NewtonLambdaSelection) else None,
         max_abs_projected_gradient=(
             selection.max_abs_projected_gradient if isinstance(selection, NewtonLambdaSelection) else None

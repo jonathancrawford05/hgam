@@ -517,7 +517,15 @@ def _numeric(df: Mapping[str, object], name: str) -> np.ndarray:
         raise HgamValidationError(
             f"gam(): column {name!r} has dtype {_dtype_name(col)}, but the formula uses it as a number."
         )
-    values = col.astype(np.float64)
+    if col.dtype == np.float64:
+        # Borrowed, not copied: a float64 column is read through a read-only view, so the fit holds no
+        # second copy of it (8 bytes a row per column; the fit's memory at 3 x 10^7, finding 0003) and
+        # nothing in hgam can write into the caller's array. The fit keeps its own copy of what it stores
+        # (GamFit.y, prior_weights, offset: hgam.engine.gam_model.owned).
+        values = col.view()
+        values.flags.writeable = False
+    else:
+        values = col.astype(np.float64)
     if not np.all(np.isfinite(values)):
         raise HgamValidationError(f"gam(): column {name!r} contains nulls or non-finite values.")
     return values

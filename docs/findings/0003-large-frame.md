@@ -477,3 +477,33 @@ Measured at 3 x 10^7, whole years, this change, one thread (the same script, alo
 232 s with a 6362 MB peak. This is `predict_large.py`'s fit peak at tier 1, not the gate's own measurement
 (`large_frame.py`'s `peak_rss_mb` in the `bench` workflow at tier 3), and the synthetic frame was not run at 3 x
 10^7 (at 10^7 its fit peak equals the whole-year frame's, 2647 against 2646 MB).
+
+## The fit's memory at 3 x 10^7, fourth step: the gate's own number (2026-12-06)
+
+The gate's number is `large_frame.py`'s `peak_rss_mb`: `ru_maxrss` over the whole process, frame included, with
+the warm-up fit's result alive while the timed fit runs (`out = f()`). `large_frame.R` does the same
+(`b <- bench_fit(d)` keeps the previous fit until the new one returns, and `peak_rss_mb` is `VmHWM`), so the two
+scripts measure alike and the benchmark was not changed. `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python
+benchmarks/large_frame.py --n 30000000 --whole-years --repeats 1`, tier 1, 4 vCPU / 15 GB, alone on the machine:
+
+| | main (`ea8bc74`) | this change |
+|---|---|---|
+| `peak_rss_mb` | **8422** (over the 8192 MB gate) | **7278** |
+| warm-up fit's whole-process peak (`VmHWM`, sampled) | 7720 | not sampled |
+| `time_s` (one timed fit) | 514 | 507 |
+
+On main the warm-up fit already peaked at 7720 MB; the timed fit added about 700 MB, the previous fit's `eta`, `y`
+and prior weights (24 bytes a row). At the fit's peak (`distinct_rows`, sampled RSS with the main thread's stack at
+10^6) tracemalloc listed five 8-byte-a-row arrays from `api._numeric`: `astype(np.float64)` copied every float64
+column the model reads (AttdAge, PolYear, StudyYear_C, ExposCnt as weights and as the response's denominator) and
+the response. `_numeric` now reads a float64 column through a read-only view; other dtypes are converted as before.
+The fit copies only what it stores (`GamFit.y`, `prior_weights`, `offset`; `gam_model.owned`), so the fit is
+independent of the caller's frame afterwards (`test_fit_owns_what_it_stores_and_leaves_the_frame_alone`), and the
+read-only view means nothing in hgam can write into the caller's columns (the whole suite runs with it).
+
+Same values: at 3 x 10^7 the JSON's `eta`, `se`, `sp`, `edf`, `rank` are equal to main's; at 10^5 on both frames the
+coefficients, fitted eta, lambda, per-term edf, Vp and predict's eta and se are `np.array_equal` to main's.
+
+`predict_large.py` at 10^6, one thread, main and this change side by side (fit peak / predict peak, MB): whole
+years 370 / 362 to 332 / 324; synthetic 362 / 331 to 325 / 309. The synthetic frame was not run at 3 x 10^7.
+

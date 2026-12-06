@@ -467,6 +467,8 @@ def _binomial_deviance_terms(y: np.ndarray, mu: np.ndarray) -> np.ndarray:
     """``y log(y / mu) + (1 - y) log((1 - y) / (1 - mu))``, each part 0 where its ``y`` factor is 0 (R's
     ``binomial()$dev.resids`` before ``2 * wt``). The operations are R's in R's order, done in place on
     three n-vectors (the fit's memory at 10^7, finding 0003)."""
+    if np.ndim(y) == 0 and np.ndim(mu) == 0:
+        return _binomial_deviance_terms(np.reshape(y, 1), np.reshape(mu, 1))[0]
     y = np.asarray(y, dtype=np.float64)
     m = np.clip(mu, 1e-300, 1.0 - 1e-300)
     shape = np.broadcast_shapes(y.shape, np.shape(m))

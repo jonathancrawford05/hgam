@@ -223,3 +223,8 @@ def test_in_place_family_pieces_take_scalars_and_broadcast_inputs() -> None:
     )
     mu = np.r_[0.2, 0.4, 0.9]
     assert fam.deviance(y, mu, 3.0) == fam.deviance(y, mu, np.full(3, 3.0))
+    # All scalars (PR #102 review): the values main gave before PR #101.
+    assert gam_family._binomial_deviance_terms(0.5, 0.4) == 0.020410997260127586
+    assert fam.deviance(0.5, 0.4, 1.0) == 0.04082199452025517
+    assert fam.deviance(1.0, 0.4, 1.0) == 1.8325814637483102
+    assert fam.deviance(0.0, 0.4, 1.0) == 1.0216512475319814

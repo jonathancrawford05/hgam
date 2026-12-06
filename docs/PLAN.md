@@ -164,7 +164,9 @@ already held to mgcv.
    table. Gaps go back to slice 5 or 6, or to `DEFERRED.md` under the stop rules.
 8. **Real data and 0.2.0.** `benchmarks/compare_private.py` and its R counterpart (reads a CSV or Parquet path from
    the command line, prints margins only), the 0.2.0 changelog and version, and the confirmation question for
-   Jonathan. He runs the script locally, answers on the pull request, merges and tags.
+   Jonathan. He runs the script locally, answers on the pull request, merges and tags. (First step done 2026-12-06:
+   `compare_private.py` and `compare_private.R` read a CSV, held to `make_fixtures.R` section 57. Parquet waits:
+   it needs a reader that is not a dependency.)
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 

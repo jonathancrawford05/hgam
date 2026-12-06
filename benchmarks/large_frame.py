@@ -164,7 +164,12 @@ def peak_rss_mb() -> float:
 
 
 def run(n: int, repeats: int = 3, whole_years: bool = False) -> dict[str, Any]:
-    data = frame(n, whole_years)
+    return run_data(frame(n, whole_years), n, repeats)
+
+
+def run_data(data: dict[str, Any], n: int, repeats: int = 3) -> dict[str, Any]:
+    """Time the exit fit on ``data`` (``n`` rows) and record it, as :func:`run` does for the synthetic frame.
+    ``benchmarks/compare_private.py`` calls it on a frame read from a file."""
     b, times = timed(lambda: fit(data), repeats)
     rows = sample_rows(n)
     binned = discretise_frame(b.model, b.encode(data))

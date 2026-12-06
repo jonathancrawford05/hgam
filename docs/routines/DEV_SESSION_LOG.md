@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-06 (ninetieth slice): PLAN 0.2 slice 8, first step (`benchmarks/compare_private.py`)
+
+PR #103 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). New `benchmarks/compare_private.py` and `compare_private.R`: both read a CSV, code factors in C-locale order, refuse missing values, fit the exit formula, and print only `compare.py`'s gate table. `make_fixtures.R` section 57 records mgcv's reader and fit of the 4000-row frame (tier 1, mgcv 1.9.1).
+Tests: 1174 + 5 skipped → 1181 + 5 skipped (+7, `tests/test_benchmarks.py`). `make lint` clean. No other fixture changed.
+Key results on section 57: every `compare.py` key-result gate passes. End to end on a whole-year CSV of 10^5 rows (tier 1, one thread): eta 1.7e-9, se 1.2e-8 rel, edf 3.6e-6 of gate; time 5.5 s against 3.7 s (the time gate is measured at 10^6 and above), peak RSS 165 / 275 MB.
+Next: 0.2.0 changelog and version with the confirmation question for Jonathan. Jonathan answered Q1 on #103: (a), dispatch `bench` at all four rungs.
+
 ## 2026-12-06 (eighty-ninth slice): the fit's memory at 3 x 10^7, fourth step (the gate's own number)
 
 PR #102 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). `large_frame.py`'s `peak_rss_mb` at 3 x 10^7 (whole years, tier 1) was 8422 MB on main, over the 8192 MB gate; `_numeric` now borrows float64 columns read-only instead of copying them, and the fit copies only what it stores (`gam_model.owned`).

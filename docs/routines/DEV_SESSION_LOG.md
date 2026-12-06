@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-06 (eighty-seventh slice): the fit's memory at 10^7, second step (fewer n-vectors, bit for bit)
+
+PR #100 merged under `auto_merge` (conditions in a PR comment; the proxy and the classifier refused deleting its branch). Binned covariates read from `mf0` and `k` (`binned_frame`, after `bam_fitd`), `k` in one allocation (`stack_index`), `distinct_rows`' key in place, `bam_fitd`'s `z` / `w` in place and `eta0` / `mu0` as references, binomial deviance / variance and cloglog link in place.
+Tests: 1153 + 5 skipped → 1166 + 5 skipped (+13, `tests/test_fit_memory.py`). `make lint` clean. No fixture change; the fit and predict at 10^5 equal main's bit for bit on both frames.
+Fit peak RSS, one thread: 10^6 454 / 453 → 401 / 392 MB; 10^7 3239 / 3239 → 2822 / 2736 MB (whole years / synthetic). Projected 3 x 10^7: 8.5 / 8.2 GB, still over the 8 GB gate.
+Next: `k` as int32 through every consumer (about 32 bytes a row).
+
 ## 2026-12-05 (eighty-sixth slice): the fit's memory at 10^7, first step (term states on `mf0`)
 
 No open PR. tracemalloc at 10^6: the fit's peak was `fit_term_state` building every cr / ti margin's n x k design on the data rows only to take `colMeans` over `mf0`; it now builds on `mf0`'s rows in a constraint frame (`Z` bit for bit main's).

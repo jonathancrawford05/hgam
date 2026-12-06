@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-05, the eighty-sixth slice: the fit's memory at 10^7, step 1 (term states on `mf0`).
-Branches of merged PRs `dev/2026-12-05-diagxvxd` and `dev/2026-12-05-chunked-predict` could not be deleted (the
+Last updated: 2026-12-06, the eighty-seventh slice: the fit's memory at 10^7, step 2 (fewer n-vectors).
+Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict` and `dev/2026-12-05-term-state-memory` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -692,15 +692,24 @@ thread: 10^6 767 / 729 to 455 / 454 MB; 10^7 6020 / 5906 to 3239 / 3239 MB (whol
 About 250 bytes a row beyond the frame; projected 3 x 10^7 about 9.7 GB, still over the 8 GB gate. Tests: 1153 + 5
 skipped.
 
-**Next slice: the fit's memory, step 2** (PLAN 0.2 item 1; Priorities "Peak resident memory of the hgam fit at 30
-million rows: 8 GB or less"). The traced peak at 10^6 is now inside `bam_fitd`'s P-IRLS loop. Remaining arrays that
-scale with n (finding 0003, last section): `discrete_index`'s `k` (`np.column_stack` of int64 columns then
-`.astype(np.intp)`, a full second copy; int32 suffices below 2^31 rows, but check every consumer of `k` —
-`xbd`, `xwxd`, `distinct_rows`, the Numba loops — accepts it, or keep intp and drop only the copy); `discretise_frame`'s
-binned copy of every covariate (could the fit read `mf0[k]` instead?); the factors' `encode` (Python string lists);
-the n-length float64 vectors in `bam_fitd` and `gam_family` (`eta`, `mu`, `w`, `z`, `eta0`, `mu0`, deviance
-temporaries; in-place updates where the order of floating-point operations is unchanged). Each change held to the
-current fit bit for bit or at 1e-12; measure 10^6 and 10^7 on both frames with
-`/proc/self/status` VmHWM (one fit, after building the frame, reset by writing 5 to `/proc/self/clear_refs`) and report
-the projected 3 x 10^7 peak. If the gate cannot be met without leaving mgcv's path, put the options under "Questions
-for Jonathan". Predict's 1.8 to 2.0 GB at 10^7 is after that.
+**The fit's memory, step 2 done (2026-12-06, eighty-seventh slice, PR on `dev/2026-12-06-fit-memory-step2`).**
+Same values bit for bit (fit and predict at 10^5 on both frames, `np.array_equal`; `tests/test_fit_memory.py`):
+`binned_frame` reads the binned covariates as `mf0[name][k[, name]]` (after `bam_fitd` on the compact path, no
+second compression); `stack_index` builds `k` in one `intp` allocation; `distinct_rows` builds its key in place;
+`bam_fitd`'s `z`, `w` in place and `eta0` / `mu0` as references; binomial deviance, variance and cloglog link in
+place. Fit peak RSS, one thread: 10^6 454 / 453 to 401 / 392 MB; 10^7 3239 / 3239 to 2822 / 2736 MB (whole years /
+synthetic; finding 0003). About 210 / 202 bytes a row beyond the frame; projected 3 x 10^7 8.5 / 8.2 GB, still over
+the 8 GB gate. Tests: 1166 + 5 skipped.
+
+**Next slice: the fit's memory, step 3** (PLAN 0.2 item 1; Priorities "Peak resident memory of the hgam fit at 30
+million rows: 8 GB or less"). `k` as int32 (64 to 32 bytes a row, about 1 GB at 3 x 10^7): `discrete_index` and
+`predict_index` (`stack_index`) give `np.int32` when n < 2^31, and every consumer takes `k` as it comes instead of
+`np.asarray(k, dtype=np.intp)` (which would copy it per call): `discrete_ops.xbd` (line ~171), `xwxd` / `xwyd`
+(~366), `diagxvxd`, `_pair_index` (~424), `CompactDesign` (`_k_rows`, `xb`, `cross_products`, `diag_xvx`,
+`r_factor`, `dense_rows`), `distinct_rows`, and the Numba loops in `_xwxd_numba` (they compile per dtype; check
+`test-fast`). Hold the fit and predict at 10^5 equal to main bit for bit (index values are unchanged), and measure
+10^6 and 10^7 on both frames as in step 2. If the projection is still over 8 GB, the next candidates are the
+factors' int64 codes from `encode` (16 bytes a row for two factors; `api.py` `_FactorCoding.encode`) and the
+distinct-row index (`first`, `inverse`, `k_rows`). If the gate cannot be met on mgcv's path, put the options under
+"Questions for Jonathan". Predict's peak at 10^7 (2.3 to 2.4 GB, 1.3 to 1.5 GB over what it holds before) is after
+that.

@@ -1628,4 +1628,18 @@ put("diagxvxd_exit_formula", list(V = V56a, diag = d56a, lt = lt52a, diag_lt = d
 V56b <- unname(vcov(b52))
 put("diagxvxd_te_factor_by", list(V = V56b, diag = diagxvxd_of(G52b, V56b, drop = drop52b), lt = lt52b,
   diag_lt = diagxvxd_of(G52b, V56b, drop = drop52b, lt = lt52b)))
+# 57. benchmarks/compare_private.R, mgcv's side of the private-frame comparison (docs/PLAN.md 0.2, slice 8): section
+# 51's 4000-row frame written to a CSV and read back by private_read, which codes the factors with levels in C-locale
+# order (FaceSize's become High, Low), then fitted and recorded as section 51b is. The test holds
+# benchmarks/compare_private.py's reader and fit of the same frame, written by Python, to this record through
+# compare.py.
+source("benchmarks/compare_private.R")
+f57 <- tempfile(fileext = ".csv")
+write.csv(bench_frame(4000), f57, row.names = FALSE)
+d57 <- private_read(f57)
+stopifnot(identical(levels(d57$FaceSize), c("High", "Low")), identical(levels(d57$Smoke), c("NS", "S")))
+b57 <- bench_fit(d57)
+stopifnot(isTRUE(b57$converged))
+put("bench_private_csv_4000", c(bench_summary(b57, 4000),
+  list(levels = lapply(d57[private_factors], levels))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

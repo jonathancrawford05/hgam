@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-06, the eighty-ninth slice: the fit's memory at 3 x 10^7, step 4 (the gate's own number).
-Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2` and `dev/2026-12-06-fit-memory-step3` could not be deleted (the
+Last updated: 2026-12-06, the ninetieth slice: PLAN 0.2 slice 8, first step (`benchmarks/compare_private.py`).
+Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3` and `dev/2026-12-06-gate-rss` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -720,12 +720,29 @@ what it stores (`gam_model.owned`). **7278 MB**, inside the gate (tier 1, 4 vCPU
 rank at 3 x 10^7 equal main's, and fit and predict at 10^5 on both frames are main's bit for bit (finding 0003,
 "fourth step"). Synthetic frame not run at 3 x 10^7. Tests: 1174 + 5 skipped.
 
-**Next slice: PLAN 0.2 slice 8, first step, `benchmarks/compare_private.py`** (and its R counterpart). It reads a
-CSV or Parquet path from the command line (Parquet only behind an optional reader; ask before adding a dependency),
-fits the exit formula with `hgam.bam` and, in R, `mgcv::bam` on the same file, and prints only gate margins (the
-key-result gates of `benchmarks/compare.py`), times and peak memory, never data. Reuse `compare.py`'s gate code;
-test it on a synthetic CSV written by `large_frame.py`'s `frame` (no real data in the repository). The 0.2.0
-changelog and version are the step after. **Open question for Jonathan (carried on the step-4 PR):** dispatch
-`bench` at 10^5, 10^6, 10^7 and 3 x 10^7 (slice 7, the tier-3 ladder); the memory gate at 3 x 10^7 now holds at
-tier 1 with about 900 MB to spare, and the time gate has been measured only at 10^6 (hgam 30 s against mgcv 49 s,
-whole years). Predict's peak at 3 x 10^7 (6362 MB) is not gated.
+**PLAN 0.2 slice 8, first step done (2026-12-06, ninetieth slice, PR on `dev/2026-12-06-compare-private`).**
+`benchmarks/compare_private.py FILE.csv [--repeats N] [--rscript PATH]` runs hgam (`--side hgam`, in its own process)
+and `Rscript benchmarks/compare_private.R FILE OUT [REPEATS]` one after the other. Their records go to a temporary
+directory, and the script prints only `compare.py`'s table. Both readers take the exit formula's columns
+(`AttdAge`, `PolYear`, `StudyYear_C`, `ExposCnt`, `DthCnt`, `FaceSize`, `Smoke`; others ignored), code the factors
+in C-locale order and refuse an empty, `NA` or non-numeric cell. The Python reader parses 10^6 rows at a time.
+`large_frame.run` was split into `run_data` so both scripts fit and record alike. `make_fixtures.R` section 57
+(`bench_private_csv_4000`) holds mgcv's reader and fit; `tests/test_benchmarks.py` (+7) holds hgam's reader
+(levels as R's, values equal to the frame) and fit (every key-result gate) to it. The tests also check that the
+report shows no levels or fitted values. Parquet is not read: that would need a reader that is not a dependency
+(Always ask), so it waits until Jonathan asks for it. End to end on a whole-year CSV of 10^5 rows, one thread:
+every key-result gate holds (eta 1.7e-9); time 5.5 s against 3.7 s (not gated at that size); peak 165 / 275 MB.
+Tests: 1181 + 5 skipped.
+
+**Jonathan's answers on PR #103 (2026-12-06).** Q1: (a), dispatch `bench` at 10^5, 10^6, 10^7 and 3 x 10^7 (slice 7,
+Jonathan dispatches; this routine does not). His own tier-1 measurement on #103's head, one thread, whole years:
+10^7 hgam 231 s against mgcv 616 s, peak 2253 / 4347 MB; 3 x 10^7 688 s against 1849 s, peak 6564 / 12274 MB;
+`compare.py` "All gates met" at both. Slice 6 (threads) is not triggered. When the tier-3 runs finish, record the
+table in finding 0003.
+
+**Next slice: PLAN 0.2 slice 8, second step: 0.2.0.** Add the 0.2.0 changelog entry (what 0.2 added: the discrete
+fit without the n x p design, the row reduction, the optional Numba kernel (`fast` extra), discrete predict through
+the compact design, the memory steps, `compare_private.py`), set the version to 0.2.0, and ask Jonathan, under
+"Questions for Jonathan", to run `benchmarks/compare_private.py` on his own data and to confirm the release. That
+question stops `auto_merge` by design: Jonathan answers, merges and tags. Do not tag or publish (Always ask:
+releases). If the tier-3 `bench` results are in by then, record them in finding 0003 in the same pull request.

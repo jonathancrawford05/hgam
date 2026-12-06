@@ -112,3 +112,97 @@ def test_compare_exits_non_zero_on_a_miss(run_4000, compare, load_fixture, tmp_p
     shifted = dict(ref, eta=[v + 2e-3 for v in ref["eta"]])
     m_path.write_text(json.dumps(shifted))
     assert compare.main([str(h_path), str(m_path)]) == 1
+
+
+# benchmarks/compare_private.py (docs/PLAN.md 0.2, slice 8): its reader and fit of a CSV against mgcv's reader
+# and fit of the same frame (make_fixtures.R section 57, benchmarks/compare_private.R).
+
+
+@pytest.fixture(scope="module")
+def compare_private() -> ModuleType:
+    return _load("compare_private")
+
+
+def _write_csv(path: Path, data: dict, columns: list[str]) -> None:
+    values = [np.asarray(data[c].values if hasattr(data[c], "levels") else data[c]) for c in columns]
+    with open(path, "w", newline="") as fh:
+        fh.write(",".join(columns) + "\n")
+        for row in zip(*values, strict=True):
+            fh.write(",".join(repr(float(v)) if isinstance(v, np.floating) else str(v) for v in row) + "\n")
+
+
+@pytest.fixture(scope="module")
+def private_csv(large_frame, tmp_path_factory) -> Path:
+    path = tmp_path_factory.mktemp("private") / "frame.csv"
+    # An extra column the model does not read, and the columns in another order than the frame's.
+    data = dict(large_frame.frame(4000), PolicyId=np.arange(4000, dtype=np.float64))
+    _write_csv(
+        path,
+        data,
+        ["PolicyId", "DthCnt", "Smoke", "AttdAge", "FaceSize", "PolYear", "ExposCnt", "StudyYear_C"],
+    )
+    return path
+
+
+def test_private_reader_codes_factors_as_r(compare_private, private_csv, large_frame, load_fixture):
+    ref = load_fixture("bench_private_csv_4000")
+    data, n = compare_private.read_csv(private_csv)
+    assert n == 4000 and "PolicyId" not in data
+    for name, levels in ref["levels"].items():
+        assert list(data[name].levels) == levels, name
+    frame = large_frame.frame(4000)
+    for name in compare_private.NUMERIC:
+        np.testing.assert_array_equal(data[name], frame[name], err_msg=name)
+    for name in compare_private.FACTORS:
+        np.testing.assert_array_equal(data[name].values, frame[name].values, err_msg=name)
+
+
+def test_private_fit_meets_key_results_against_mgcv(
+    compare_private, private_csv, tmp_path, load_fixture, margin
+):
+    out = tmp_path / "hgam.json"
+    assert (
+        compare_private.main([str(private_csv), "--side", "hgam", "--out", str(out), "--repeats", "1"]) == 0
+    )
+    h, ref = json.loads(out.read_text()), load_fixture("bench_private_csv_4000")
+    compare = _load("compare")
+    rows = compare.key_result_rows(h, ref)
+    assert all(r.ok for r in rows), compare.table(rows)
+    eta = np.max(np.abs(np.asarray(h["eta"]) - np.asarray(ref["eta"])))
+    se = np.max(np.abs(np.asarray(h["se"]) / np.asarray(ref["se"]) - 1))
+    margin("private CSV, n = 4000", "eta, max abs", eta, "1e-3 abs", "bench_private_csv_4000")
+    margin("private CSV, n = 4000", "se, max rel", se, "1% rel", "bench_private_csv_4000")
+    # The report prints counts, differences, times and memory: none of the frame's values or levels.
+    m = dict(ref, time_s=1.0, times_s=[1.0], peak_rss_mb=1.0)
+    text, _ = compare_private.report(h, m)
+    assert "## Private frame, n = 4000" in text
+    for level in ("High", "Low", "NS"):
+        assert level not in text.replace("hgam", ""), level
+    for v in h["eta"][:5] + ref["eta"][:5]:
+        assert f"{v:.4g}" not in text
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("AttdAge,PolYear\n1,2\n", "missing column"),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,,Low,NS\n",
+            "missing value",
+        ),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,NA,Low,NS\n",
+            "missing value",
+        ),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,x,0.5,100,0,Low,NS\n",
+            "not a number",
+        ),
+        ("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n", "no rows"),
+    ],
+)
+def test_private_reader_refuses_incomplete_files(compare_private, tmp_path, text, message):
+    path = tmp_path / "bad.csv"
+    path.write_text(text)
+    with pytest.raises(SystemExit, match=message):
+        compare_private.read_csv(path)

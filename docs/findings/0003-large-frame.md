@@ -416,3 +416,36 @@ the 8 GB gate. What remains at the traced peak at 10^6, now inside the P-IRLS lo
 `np.column_stack` of int64 columns, then `.astype(np.intp)`, a second copy), `discretise_frame`'s binned copy of the
 frame (24 MB), the factors' `encode` (16 MB), and n-length float64 working vectors in `bam_fitd` and the family
 (8 MB each; `eta`, `mu`, `w`, `z`, their step-control copies `eta0`, `mu0`, and deviance temporaries).
+
+## The fit's memory at 10^7, second step: the same values from fewer n-vectors (2026-12-06)
+
+Every change gives main's values bit for bit: coefficients, fitted eta, edf, lambda, Vp and predict's eta and se
+on both frames at 10^5 (`np.array_equal`), and every fixture test unchanged. `tests/test_fit_memory.py` holds each
+piece to the form it replaces.
+
+- `binned_frame`: `discretise_frame`'s binned covariates read as `mf0[name][k[, name]]` from `discrete_index`,
+  without compressing a second time (`compress_covariates` shuffles unique rows and index together). On the compact
+  path it is gathered after `bam_fitd`; before, only the prior weights' and offset's columns.
+- `stack_index`: `k` in one `intp` allocation, not `column_stack` (int64) and then `astype(np.intp)`.
+- `distinct_rows`: the packed key built in place from `k`'s columns, no copy of `k[:, cols]` (the synthetic
+  frame's peak at 10^6 after the other changes).
+- `bam_fitd`: `z`, `w`, `w z` and `sum(w z^2)` in place, freed after the cross products; `eta0`, `mu0` are
+  references (they are rebound, never written, as R's `eta0 <- eta`).
+- The binomial deviance, binomial variance and cloglog `linkinv` / `mu.eta` in place, in R's order.
+
+Fit peak RSS (`VmHWM` reset after the frame), one thread, tier 1, 4 vCPU / 15 GB; main and this change at 10^6 run
+back to back:
+
+| n | frame | frame RSS (MB) | main (MB) | this change (MB) | fit (s) |
+|---|---|---|---|---|---|
+| 10^6 | whole years | 222 | 454 | 401 | 20.7 |
+| 10^6 | synthetic | 222 | 453 | 392 | 88.2 |
+| 10^7 | whole years | 718 | 3239 | 2822 | 216 |
+| 10^7 | synthetic | 718 | 3239 | 2736 | 981 |
+
+Beyond the frame the fit holds 210 (whole years) and 202 (synthetic) bytes a row at 10^7, against about 250.
+Scaled linearly, 3 x 10^7 needs about 8.5 and 8.2 GB: still above the 8 GB gate. At 10^6 the traced peak is now
+`k` (64 MB, 64 bytes a row: eight index columns as `intp`), the factors' int64 codes from `encode` (16 MB), the
+distinct-row index (`first`, `inverse`, `k_rows`, 17 MB) and the P-IRLS vectors. `k` as int32 would save 32 bytes a
+row (about 1 GB at 3 x 10^7), but `xbd`, `xwxd` and `diagxvxd` (`discrete_ops`) take `np.asarray(k, dtype=np.intp)`,
+which would copy an int32 `k` on every call, so each consumer has to take `k` as it is first.

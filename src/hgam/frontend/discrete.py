@@ -374,7 +374,51 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     columns.append(np.zeros(len(response), dtype=np.int64))
     column_of["(Intercept)"] = len(columns) - 1
     nr["(Intercept)"] = 1
-    return DiscreteIndex(mf0=mf0, k=np.column_stack(columns).astype(np.intp), column_of=column_of, nr=nr)
+    return DiscreteIndex(mf0=mf0, k=stack_index(columns), column_of=column_of, nr=nr)
+
+
+def stack_index(columns: list[np.ndarray]) -> np.ndarray:
+    """``discrete.mf``'s ``k`` (bam.r, ``k <- cbind(k, ...)``) as one n by ``len(columns)`` ``intp`` array.
+
+    The same values as ``np.column_stack(columns).astype(np.intp)``, written into one allocation and
+    emptying ``columns`` as it goes, so building ``k`` holds at most one copy of the index beyond the
+    columns still to be written (the fit's memory at 10^7, finding 0003)."""
+    if not columns:
+        raise HgamValidationError("stack_index: no index columns.")
+    n = columns[0].shape[0]
+    k = np.empty((n, len(columns)), dtype=np.intp)
+    for j in range(len(columns)):
+        col = columns[j]
+        if col.shape != (n,):
+            raise HgamValidationError(f"stack_index: column {j} has shape {col.shape}, not ({n},).")
+        k[:, j] = col
+        columns[j] = col[:0]
+    return k
+
+
+def binned_frame(
+    model: ModelSpec,
+    data: Mapping[str, np.ndarray],
+    index: DiscreteIndex,
+    only: frozenset[str] | None = None,
+) -> dict[str, np.ndarray]:
+    """:func:`discretise_frame`'s frame read from :func:`discrete_index`'s ``mf0`` and ``k``, without
+    compressing the covariates a second time.
+
+    mgcv counterpart: ``discrete.mf`` (bam.r), mgcv 1.9-4: a row's discretised value is
+    ``mf0[[name]][k[, ks[name, 1]]]``. :func:`compress_covariates` with ``rng`` shuffles the unique rows and
+    remaps the index together, so that value is the one :func:`discretise_frame` writes, bit for bit; the
+    padding is never indexed. ``only`` limits the columns replaced to those names (the others are
+    ``data``'s); ``None`` replaces every numeric column a smooth reaches, as :func:`discretise_frame` does.
+    """
+    factors = _factor_names(model)
+    out = dict(data)
+    for group in _new_groups(model):
+        for name in group:
+            if name in factors or (only is not None and name not in only):
+                continue
+            out[name] = index.mf0[name][index.k[:, index.column_of[name]]]
+    return out
 
 
 def discrete_model_frame(

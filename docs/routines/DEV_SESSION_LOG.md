@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-06 (eighty-eighth slice): the fit's memory at 10^7, third step (`k` as int32)
+
+PR #101 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). `stack_index` gives int32 `k` when its values fit; `xbd`, `xwxd` / `xwyd`, `diagxvxd` take int32 or `intp` `k` without a copy (`_index_matrix`). PR #101's nit done: the in-place family pieces take 0-d and broadcast inputs again.
+Tests: 1166 + 5 skipped → 1171 + 5 skipped (+5, `tests/test_fit_memory.py`; one assertion changed from `intp` to int32). `make lint` clean. No fixture change; fit and predict at 10^5 equal main's bit for bit on both frames, with and without Numba.
+Fit peak RSS, one thread: 10^6 414 / 405 → 372 / 362 MB; 10^7 2824 / 2738 → 2646 / 2647 MB (whole years / synthetic). Measured at 3 x 10^7, whole years: 7720 MB against the 8192 MB gate (tier 1, `predict_large.py`).
+Next: the gate's own measurement at 3 x 10^7 (`large_frame.py`), then slice 8 unless it misses.
+
 ## 2026-12-06 (eighty-seventh slice): the fit's memory at 10^7, second step (fewer n-vectors, bit for bit)
 
 PR #100 merged under `auto_merge` (conditions in a PR comment; the proxy and the classifier refused deleting its branch). Binned covariates read from `mf0` and `k` (`binned_frame`, after `bam_fitd`), `k` in one allocation (`stack_index`), `distinct_rows`' key in place, `bam_fitd`'s `z` / `w` in place and `eta0` / `mu0` as references, binomial deviance / variance and cloglog link in place.

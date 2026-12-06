@@ -83,10 +83,33 @@ def test_stack_index_is_column_stack() -> None:
     columns = [rng.integers(0, 50, 1000, dtype=np.int64) for _ in range(5)] + [np.zeros(1000, dtype=np.int64)]
     ref = np.column_stack(columns).astype(np.intp)
     k = stack_index(list(columns))
-    assert k.dtype == np.intp and k.flags.c_contiguous
+    assert k.dtype == np.int32 and k.flags.c_contiguous  # values fit in 32 bits, as R's integer k
     np.testing.assert_array_equal(k, ref)
     with pytest.raises(hgam.errors.HgamValidationError):
         stack_index([columns[0], columns[1][:10]])
+
+
+def test_stack_index_keeps_intp_beyond_32_bits() -> None:
+    """A value outside int32 keeps ``k`` as ``intp``, values unchanged."""
+    columns = [np.array([0, 2**31, 5], dtype=np.int64), np.zeros(3, dtype=np.int64)]
+    ref = np.column_stack(columns).astype(np.intp)
+    k = stack_index(list(columns))
+    assert k.dtype == np.intp
+    np.testing.assert_array_equal(k, ref)
+
+
+@pytest.mark.parametrize("levels", [3, 40, 5000])
+def test_distinct_rows_on_int32_k(levels: int) -> None:
+    """``distinct_rows`` on an int32 ``k`` (as ``stack_index`` gives) equals it on the ``intp`` copy."""
+    rng = np.random.default_rng(levels + 1)
+    k = np.column_stack(
+        [rng.integers(0, levels, 20000) for _ in range(4)] + [np.zeros(20000, dtype=np.int64)]
+    )
+    ks = np.asarray([[0, 1], [1, 3], [4, 5]], dtype=np.intp)
+    wide = distinct_rows(k.astype(np.intp), ks)
+    narrow = distinct_rows(k.astype(np.int32), ks)
+    np.testing.assert_array_equal(narrow.first, wide.first)
+    np.testing.assert_array_equal(narrow.inverse, wide.inverse)
 
 
 def _edge_values() -> tuple[np.ndarray, np.ndarray]:
@@ -180,3 +203,28 @@ def test_distinct_rows_without_the_copy_of_k(levels: int) -> None:
     assert rows.first.dtype == np.intp and rows.inverse.dtype == np.intp
     np.testing.assert_array_equal(rows.first, first)
     np.testing.assert_array_equal(rows.inverse, inverse)
+
+
+def test_in_place_family_pieces_take_scalars_and_broadcast_inputs() -> None:
+    """PR #101 review nit: a 0-d or broadcast input takes the expression form, as R's functions and main's
+    did, and gives the same values as the element-wise vector call."""
+    eta = np.r_[-40.0, -0.7, 0.3, 2.0, 710.0]
+    for f in (gam_family._cloglog_linkinv, gam_family._cloglog_mu_eta, gam_family._binomial_variance):
+        x = eta if f is not gam_family._binomial_variance else np.r_[0.0, 0.2, 0.3, 0.9, 1.0]
+        vec = f(x.copy())
+        for i, xi in enumerate(x):
+            assert np.ndim(f(float(xi))) == 0
+            assert f(float(xi)) == vec[i]
+    y = np.r_[0.0, 1.0, 0.5]
+    fam = gam_family.binomial_logit()
+    assert fam.deviance(y, 0.4, np.ones(3)) == fam.deviance(y, np.full(3, 0.4), np.ones(3))
+    assert fam.deviance(0.5, np.r_[0.2, 0.4, 0.9], 2.0) == fam.deviance(
+        np.full(3, 0.5), np.r_[0.2, 0.4, 0.9], 2.0
+    )
+    mu = np.r_[0.2, 0.4, 0.9]
+    assert fam.deviance(y, mu, 3.0) == fam.deviance(y, mu, np.full(3, 3.0))
+    # All scalars (PR #102 review): the values main gave before PR #101.
+    assert gam_family._binomial_deviance_terms(0.5, 0.4) == 0.020410997260127586
+    assert fam.deviance(0.5, 0.4, 1.0) == 0.04082199452025517
+    assert fam.deviance(1.0, 0.4, 1.0) == 1.8325814637483102
+    assert fam.deviance(0.0, 0.4, 1.0) == 1.0216512475319814

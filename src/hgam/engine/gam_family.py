@@ -213,7 +213,9 @@ class Family:
         is a relative one, but wrong as a general deviance and load-bearing
         once slice 4's REML score needs the weighted definition)."""
         terms = np.asarray(self._deviance_terms(y, mu), dtype=np.float64)
-        if any(np.may_share_memory(terms, a) for a in (y, mu, weights)):
+        if np.broadcast_shapes(np.shape(weights), terms.shape) != terms.shape or any(
+            np.may_share_memory(terms, a) for a in (y, mu, weights)
+        ):
             return float(2.0 * np.sum(weights * terms))
         # weights * terms written over terms: the same products and the same sum, one n-vector fewer.
         return float(2.0 * np.sum(np.multiply(weights, terms, out=terms)))
@@ -263,6 +265,8 @@ def _cloglog_linkinv(eta: np.ndarray) -> np.ndarray:
     """R counterpart: ``make.link("cloglog")$linkinv``:
     ``pmax(pmin(-expm1(-exp(eta)), 1 - .Machine$double.eps), .Machine$double.eps)``."""
     # The same operations in place on one n-vector (the fit's memory at 10^7, finding 0003).
+    if np.ndim(eta) == 0:
+        return _cloglog_linkinv(np.reshape(eta, 1))[0]
     with np.errstate(over="ignore"):
         t = np.exp(np.asarray(eta, dtype=np.float64))
     np.negative(t, out=t)
@@ -274,6 +278,8 @@ def _cloglog_linkinv(eta: np.ndarray) -> np.ndarray:
 def _cloglog_mu_eta(eta: np.ndarray) -> np.ndarray:
     """R counterpart: ``make.link("cloglog")$mu.eta``: ``eta <- pmin(eta, 700)``, then ``pmax(exp(eta) *
     exp(-exp(eta)), .Machine$double.eps)``."""
+    if np.ndim(eta) == 0:
+        return _cloglog_mu_eta(np.reshape(eta, 1))[0]
     e = np.minimum(np.asarray(eta, dtype=np.float64), 700.0)
     np.exp(e, out=e)
     t = np.negative(e)
@@ -444,6 +450,8 @@ def quasipoisson_log() -> Family:
 
 
 def _binomial_variance(mu: np.ndarray) -> np.ndarray:
+    if np.ndim(mu) == 0:
+        return _binomial_variance(np.reshape(mu, 1))[0]
     t = np.subtract(1.0, mu)
     np.multiply(mu, t, out=t)
     return np.clip(t, 1e-300, None, out=t)
@@ -459,8 +467,15 @@ def _binomial_deviance_terms(y: np.ndarray, mu: np.ndarray) -> np.ndarray:
     """``y log(y / mu) + (1 - y) log((1 - y) / (1 - mu))``, each part 0 where its ``y`` factor is 0 (R's
     ``binomial()$dev.resids`` before ``2 * wt``). The operations are R's in R's order, done in place on
     three n-vectors (the fit's memory at 10^7, finding 0003)."""
+    if np.ndim(y) == 0 and np.ndim(mu) == 0:
+        return _binomial_deviance_terms(np.reshape(y, 1), np.reshape(mu, 1))[0]
     y = np.asarray(y, dtype=np.float64)
     m = np.clip(mu, 1e-300, 1.0 - 1e-300)
+    shape = np.broadcast_shapes(y.shape, np.shape(m))
+    if y.shape != shape:  # a scalar or broadcast y, as R's recycling: the in-place forms need full vectors
+        y = np.broadcast_to(y, shape)
+    if np.shape(m) != shape:
+        m = np.broadcast_to(m, shape).copy()
     m = m if m.dtype == np.float64 else m.astype(np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):
         pos = y > 0.0

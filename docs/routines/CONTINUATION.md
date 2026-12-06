@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-06, the eighty-seventh slice: the fit's memory at 10^7, step 2 (fewer n-vectors).
-Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict` and `dev/2026-12-05-term-state-memory` could not be deleted (the
+Last updated: 2026-12-06, the eighty-eighth slice: the fit's memory at 10^7, step 3 (`k` as int32).
+Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory` and `dev/2026-12-06-fit-memory-step2` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -701,15 +701,28 @@ place. Fit peak RSS, one thread: 10^6 454 / 453 to 401 / 392 MB; 10^7 3239 / 323
 synthetic; finding 0003). About 210 / 202 bytes a row beyond the frame; projected 3 x 10^7 8.5 / 8.2 GB, still over
 the 8 GB gate. Tests: 1166 + 5 skipped.
 
-**Next slice: the fit's memory, step 3** (PLAN 0.2 item 1; Priorities "Peak resident memory of the hgam fit at 30
-million rows: 8 GB or less"). `k` as int32 (64 to 32 bytes a row, about 1 GB at 3 x 10^7): `discrete_index` and
-`predict_index` (`stack_index`) give `np.int32` when n < 2^31, and every consumer takes `k` as it comes instead of
-`np.asarray(k, dtype=np.intp)` (which would copy it per call): `discrete_ops.xbd` (line ~171), `xwxd` / `xwyd`
-(~366), `diagxvxd`, `_pair_index` (~424), `CompactDesign` (`_k_rows`, `xb`, `cross_products`, `diag_xvx`,
-`r_factor`, `dense_rows`), `distinct_rows`, and the Numba loops in `_xwxd_numba` (they compile per dtype; check
-`test-fast`). Hold the fit and predict at 10^5 equal to main bit for bit (index values are unchanged), and measure
-10^6 and 10^7 on both frames as in step 2. If the projection is still over 8 GB, the next candidates are the
-factors' int64 codes from `encode` (16 bytes a row for two factors; `api.py` `_FactorCoding.encode`) and the
-distinct-row index (`first`, `inverse`, `k_rows`). If the gate cannot be met on mgcv's path, put the options under
-"Questions for Jonathan". Predict's peak at 10^7 (2.3 to 2.4 GB, 1.3 to 1.5 GB over what it holds before) is after
-that.
+**The fit's memory, step 3 done (2026-12-06, eighty-eighth slice, PR on `dev/2026-12-06-fit-memory-step3`).**
+`stack_index` gives `k` as int32 when its values fit in 32 bits (else `intp`); `xbd`, `xwxd` / `xwyd` and `diagxvxd`
+take an int32 or `intp` `k` as it comes (`discrete_ops._index_matrix`, `INDEX_DTYPES`), so no per-call copy. Same
+values bit for bit (fit and predict at 10^5 on both frames, with and without Numba). PR #101's nit done: the in-place
+cloglog link, binomial variance and binomial deviance take 0-d and broadcast inputs again
+(`test_in_place_family_pieces_take_scalars_and_broadcast_inputs`). Fit peak RSS, one thread: 10^6 414 / 405 to
+372 / 362 MB; 10^7 2824 / 2738 to 2646 / 2647 MB (whole years / synthetic; finding 0003). **Measured at 3 x 10^7,
+whole years: fit peak 7720 MB against the 8192 MB gate** (`predict_large.py`, tier 1; fit 579 s). Synthetic not run
+at 3 x 10^7. Tests: 1171 + 5 skipped.
+
+**Next slice: the gate's own memory number at 3 x 10^7** (PLAN 0.2 item 1; Priorities "Peak resident memory of the
+hgam fit at 30 million rows: 8 GB or less", gated by `benchmarks/compare.py` at `MEMORY_GATE_MB = 8192` on
+`large_frame.py`'s `peak_rss_mb`). That number is `ru_maxrss` over the whole process, and `large_frame.timed` keeps
+the previous fit (`out`, a `GamFit` with `eta`, `y`, prior weights and the design's index) alive while the next fit
+runs, then `run` builds `discretise_frame` of the whole frame for the sampled rows. So it reads higher than the
+7720 MB fit peak. First run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run python benchmarks/large_frame.py --n
+30000000 --whole-years --repeats 1 --out ...` (about 25 min) and record `peak_rss_mb`. If it is over 8192 MB, the
+first fix is in the benchmark's bookkeeping, not the fit (check how `large_frame.R` holds its fits and keep the
+two scripts alike): drop the previous result before the next timed fit, and take
+the sampled rows' binned covariates from `mf0[k[rows]]` (`binned_frame` on the sampled rows) instead of the whole
+frame. A change to how the gate is measured goes under "Questions for Jonathan" (Always ask: gates). If the fit
+itself is still over, the next candidates are the factors' int64 codes from `encode` (16 bytes a row; `api.py`
+`_FactorCoding.encode`) and the distinct-row index (`first`, `inverse`, `k_rows`). If the number is inside the gate,
+move to PLAN 0.2 slice 8 (`benchmarks/compare_private.py`) and ask Jonathan, under "Questions for Jonathan", to
+dispatch `bench` for slice 7 (the tier-3 ladder). Predict's peak at 3 x 10^7 (6362 MB) is not gated.

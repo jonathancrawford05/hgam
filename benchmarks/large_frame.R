@@ -70,9 +70,14 @@ bench_edf <- function(b) {
   c(ep, e)
 }
 
+# Peak RSS (VmHWM) where /proc exists (Linux). Elsewhere (macOS) the current RSS from ps, a lower bound on the
+# peak: mgcv's memory is reported, not gated.
 peak_rss_mb <- function() {
-  s <- grep("^VmHWM:", readLines("/proc/self/status"), value = TRUE)
-  as.numeric(strsplit(trimws(sub("VmHWM:", "", s)), " +")[[1]][1]) / 1024
+  if (file.exists("/proc/self/status")) {
+    s <- grep("^VmHWM:", readLines("/proc/self/status"), value = TRUE)
+    return(as.numeric(strsplit(trimws(sub("VmHWM:", "", s)), " +")[[1]][1]) / 1024)
+  }
+  as.numeric(trimws(system2("ps", c("-o", "rss=", "-p", Sys.getpid()), stdout = TRUE))[1]) / 1024
 }
 
 # What both sides record about a fit of the n-row frame, apart from time and memory.

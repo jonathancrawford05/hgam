@@ -1642,12 +1642,14 @@ b57 <- bench_fit(d57)
 stopifnot(isTRUE(b57$converged))
 put("bench_private_csv_4000", c(bench_summary(b57, 4000),
   list(levels = lapply(d57[private_factors], levels))))
-# private_read refuses what compare_private.py's read_csv refuses (NaN, Inf, a short row) and skips blank lines.
+# private_read refuses what compare_private.py's read_csv refuses (NaN, Inf, a short row, a row of empty cells, a
+# line of spaces) and skips empty lines.
 refused57 <- function(rows) {
   f <- tempfile(fileext = ".csv")
   writeLines(c("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke", rows), f)
   inherits(try(private_read(f), silent = TRUE), "try-error")
 }
 stopifnot(refused57("1,2,0.5,100,NaN,Low,NS"), refused57("1,2,0.5,Inf,0,Low,NS"), refused57("1,2,0.5,100,0,Low"),
+  refused57(c(",,,,,,", "1,2,0.5,100,0,Low,NS")), refused57(c("  ", "1,2,0.5,100,0,Low,NS")),
   !refused57(c("", "1,2,0.5,100,0,Low,NS", "", "")))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

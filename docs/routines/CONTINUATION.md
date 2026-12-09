@@ -748,6 +748,8 @@ him) to (1) dispatch the tier-3 `bench` ladder (PLAN 0.2 definition of done, ite
 `compare_private.py` on his own data (item 3), and then to merge and push tag `v0.2.0` (item 4). Tests: 1185 + 5
 skipped.
 
+**Follow-up on that PR, 2026-12-09.** Jonathan found that `compare_private` could not run on macOS: `ru_maxrss` is in bytes there, and R had no `/proc/self/status`. Both are fixed (`large_frame.maxrss_mb`; R falls back to `ps`, a lower bound on mgcv's peak). He posted preliminary own-data results (ILEC 2012-19 mapped to the exit columns, Linux VM, tier 1): every key result met its gate from 57,104 to 999,312 rows. Time missed below about 10^5 rows (fixed overhead; `DEFERRED.md`). His final native-Mac tables will follow on the PR. Tests: 1188 + 5 skipped.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

@@ -1,5 +1,10 @@
 # Development session log
 
+## 2026-12-09 (ninety-first slice, follow-up on PR #105): macOS memory readings in the benchmarks
+
+Jonathan's comment 7550942713: the benchmarks read peak RSS only the Linux way. `large_frame.maxrss_mb` now reads `ru_maxrss` as bytes on macOS and KB on Linux. `large_frame.R`'s `peak_rss_mb` keeps `VmHWM` where `/proc` exists, and elsewhere reads the current RSS from `ps`, a lower bound on the peak. The docstring now names `VECLIB_MAXIMUM_THREADS=1`. The review nit is fixed as well: a row of empty cells, or a line of spaces, is refused, not skipped, as `read.csv` does. Jonathan's small-frame timings are recorded in `DEFERRED.md`.
+Tests: 1185 + 5 skipped → 1188 + 5 skipped (+3, `tests/test_benchmarks.py`). `make lint` clean. Fixtures regenerate unchanged. Linux output is unchanged.
+
 ## 2026-12-06 (ninety-first slice): PLAN 0.2 slice 8, second step (0.2.0 release prep)
 
 PR #104 merged under `auto_merge` (conditions in a PR comment). Its review's two nits are fixed here: both readers refuse non-finite cells (R's too: `is.finite`, not `anyNA`), and the Python reader skips blank lines and pads short rows as `read.csv` does (section 57 checks R's reader the same way). `CHANGELOG.md` has a 0.2.0 section; `hgam.__version__` and the README say 0.2.0.

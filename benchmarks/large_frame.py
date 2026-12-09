@@ -158,9 +158,14 @@ def timed(f: Callable[[], Any], repeats: int = 3) -> tuple[Any, list[float]]:
     return out, times
 
 
+def maxrss_mb(maxrss: float, platform: str) -> float:
+    """``ru_maxrss`` in MB: it is in KB on Linux and in bytes on macOS (``platform`` ``"darwin"``)."""
+    return maxrss / (1024.0 * 1024.0) if platform == "darwin" else maxrss / 1024.0
+
+
 def peak_rss_mb() -> float:
-    """Peak resident set size of this process (``ru_maxrss`` is in KB on Linux)."""
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    """Peak resident set size of this process."""
+    return maxrss_mb(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)
 
 
 def run(n: int, repeats: int = 3, whole_years: bool = False) -> dict[str, Any]:

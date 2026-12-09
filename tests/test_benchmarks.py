@@ -208,6 +208,14 @@ def test_private_fit_meets_key_results_against_mgcv(
             "not a finite",
         ),
         ("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,0,Low\n", "missing value"),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n,,,,,,\n1,2,0.5,100,0,Low,NS\n",
+            "missing value",
+        ),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n  \n1,2,0.5,100,0,Low,NS\n",
+            "not a finite",  # AttdAge's cell is "  "; the padded cells after it are empty
+        ),
     ],
 )
 def test_private_reader_refuses_incomplete_files(compare_private, tmp_path, text, message):
@@ -224,3 +232,9 @@ def test_private_reader_skips_blank_lines(compare_private, tmp_path):
     )
     data, n = compare_private.read_csv(path)
     assert n == 1 and data["DthCnt"].tolist() == [0.0]
+
+
+def test_maxrss_is_read_in_its_platforms_unit(large_frame):
+    # ru_maxrss is in KB on Linux and in bytes on macOS.
+    assert large_frame.maxrss_mb(2048, "linux") == 2.0
+    assert large_frame.maxrss_mb(2 * 1024 * 1024, "darwin") == 2.0

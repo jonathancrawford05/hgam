@@ -16,7 +16,10 @@ Both readers code the factors the same way: levels in C-locale order (R's ``sort
 "radix")``), so the result does not depend on the machine's locale. A missing, non-numeric or non-finite
 value in a column the model reads is refused, and blank lines are skipped, as ``read.csv`` skips them. Parquet
 is not read: that would need a reader that is not a dependency. Run with ``OPENBLAS_NUM_THREADS=1`` and
-``OMP_NUM_THREADS=1`` to time one thread against one thread.
+``OMP_NUM_THREADS=1`` to time one thread against one thread; on Apple silicon, where NumPy and SciPy use
+Accelerate, also ``VECLIB_MAXIMUM_THREADS=1``. Peak memory is ``ru_maxrss`` for hgam (KB on Linux, bytes on
+macOS). For mgcv it is ``VmHWM`` on Linux; on macOS it is the RSS at the end of the run (from ``ps``), a lower
+bound on the peak. mgcv's memory is reported, not gated.
 """
 
 import argparse
@@ -68,7 +71,9 @@ def read_csv(path: str | Path) -> tuple[dict[str, Any], int]:
         if missing:
             raise SystemExit(f"{path}: missing column(s) {', '.join(missing)}.")
         at = {name: header.index(name) for name in NUMERIC + FACTORS}
-        rows = (row for row in reader if any(cell.strip() for cell in row))
+        # An empty line (csv gives []) is skipped, as read.csv skips it. A line of spaces or of empty cells
+        # such as ",,,,,," is kept, and refused as missing values, as private_read refuses it.
+        rows = (row for row in reader if row)
         n = 0
         while True:
             chunk = list(itertools.islice(rows, CHUNK_ROWS))

@@ -750,6 +750,8 @@ skipped.
 
 **Follow-up on that PR, 2026-12-09.** Jonathan found that `compare_private` could not run on macOS: `ru_maxrss` is in bytes there, and R had no `/proc/self/status`. Both are fixed (`large_frame.maxrss_mb`; R falls back to `ps`, a lower bound on mgcv's peak). He posted preliminary own-data results (ILEC 2012-19 mapped to the exit columns, Linux VM, tier 1): every key result met its gate from 57,104 to 999,312 rows. Time missed below about 10^5 rows (fixed overhead; `DEFERRED.md`). His final native-Mac tables will follow on the PR. Tests: 1188 + 5 skipped.
 
+**PLAN 0.2 item 3 done (2026-12-10, Jonathan on PR #105).** He ran `compare_private.py` on his own data (ILEC 2012-19 mapped to the exit columns, native macOS, one thread, mgcv 1.9.4). Every gate was met at every rung from 99,711 to 30,001,355 rows: at 3 x 10^7, time 214 s against 1295 s and hgam's peak 5,371 MB. The one miss is the aggregated frame's time at 57,104 rows (1.33x, in DEFERRED). The table is in finding 0003, "Own data". Only item 1 (the tier-3 `bench` ladder) remains before the tag.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

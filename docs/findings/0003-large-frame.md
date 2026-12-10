@@ -507,3 +507,17 @@ coefficients, fitted eta, lambda, per-term edf, Vp and predict's eta and se are 
 `predict_large.py` at 10^6, one thread, main and this change side by side (fit peak / predict peak, MB): whole
 years 370 / 362 to 332 / 324; synthetic 362 / 331 to 325 / 309. The synthetic frame was not run at 3 x 10^7.
 
+
+## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
+
+Jonathan ran `benchmarks/compare_private.py` at `9ba0124` on ILEC 2012-19 (SOA), mapped to the exit formula's columns, on his own machine: MacBook Air, macOS arm64, 24 GB. Sides: hgam 0.2.0 without `[fast]`, against mgcv 1.9.4 on R 4.6.1. One thread on each side (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` all 1); medians of 3 fits after one warm-up. The row frames are nested samples of 40.07M mapped rows, and the aggregated frame sums the same rows to the formula's keys. No data left his machine.
+
+| frame | n | eta, max abs | se, max rel | edf, worst share of gate | time hgam / mgcv (s) | ratio | peak MB hgam / mgcv* |
+|---|---|---|---|---|---|---|---|
+| aggregated | 57,104 | 6.5e-7 | 1.3e-7 | 1.2e-5 | 0.81 / 0.61 | 1.33 (miss) | 142 / 302 |
+| rows | 99,711 | 9.6e-10 | 2.8e-9 | 3.7e-5 | 1.10 / 1.33 | 0.83 | 154 / 336 |
+| rows | 999,312 | 2.4e-10 | 3.5e-10 | 1.3e-4 | 6.80 / 13.40 | 0.51 | 694 / 1,015 |
+| rows | 9,999,939 | 6.7e-8 | 3.6e-8 | 9.0e-4 | 67.52 / 116.22 | 0.58 | 4,165 / 4,299 |
+| rows | 30,001,355 | 2.2e-7 | 1.5e-7 | 1.4e-2 | 214.03 / 1,295.05 | 0.17 | 5,371 / 3,215 |
+
+The structure is exact at every rung: 8 labels, 132 coefficients, 21 smoothing parameters, full rank, and both sides converged. "All gates met" from 10^5 to 3 x 10^7, including hgam's memory gate (5,371 MB against 8,192 MB at 3 x 10^7). *On macOS, mgcv's figure is its RSS at the end of the run, from `ps`: a lower bound on its peak, and not comparable with hgam's. The aggregated frame's time miss is below the ladder and is in `DEFERRED.md`.

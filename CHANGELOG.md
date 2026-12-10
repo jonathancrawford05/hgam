@@ -6,8 +6,15 @@ release may change the API.
 ## 0.2.0
 
 Speed and large data. The discrete `bam` path now fits the exit model at 30 million rows inside 8 GB, without
-moving any key result: every fixture test of 0.1.0 still passes at its gates. On one thread at 3 x 10^7 rows
-(whole-year covariates, tier 1) it took 688 s against mgcv 1.9.1's 1849 s.
+moving any key result: every fixture test of 0.1.0 still passes at its gates.
+
+Run time depends on how many rows share their binned covariates. Times below are on one thread.
+
+- **Many shared rows**, as experience data with whole-year ages and durations have: faster than mgcv. On the
+  whole-year benchmark frame at 3 x 10^7 rows, 688 s against mgcv 1.9.1's 1849 s (tier 1). On SOA ILEC data
+  from 10^6 to 3 x 10^7 rows, 0.17 to 0.58 of mgcv 1.9.4's time.
+- **Almost every row distinct**, as in the synthetic benchmark frame (tier 3, mgcv 1.9.4): slower than mgcv at
+  10^6 and 10^7 rows, 1.10 and 2.53 times its time.
 
 ### Large data
 

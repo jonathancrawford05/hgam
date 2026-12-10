@@ -124,30 +124,39 @@ def _unique_rows(
     :func:`r_double_string`; a factor as its 1-based level code), duplicates removed on that text with the
     first occurrence kept, and the unique rows ordered by their text in the C locale (byte order, as
     Python compares ASCII strings). So two doubles that agree to 15 significant digits are one row.
-    ``factors`` flags factor columns, carried as 0-based codes."""
+    ``factors`` flags factor columns, carried as 0-based codes.
+
+    The text is never built per row. ``*`` (ASCII 42) sorts below every character
+    :func:`r_double_string` and an integer code emit (``+ - . 0-9 e``), so ordering rows by their joined
+    text is ordering them by the tuple of each column's text rank. Each column's ranks come from one
+    string per distinct value. The tuple is packed into one int64 mixed-radix key when the ranks' product
+    allows, else compared column by column (``np.unique(axis=0)``). Equal text has equal rank, so it
+    merges, and ``np.unique``'s ``return_index`` keeps the first occurrence (Jonathan, PR #105)."""
     stacked = np.column_stack(columns).astype(np.float64)
     if stacked.shape[1] == 1:
-        uniq, inverse = np.unique(stacked, axis=0, return_inverse=True)
-        return uniq, inverse.reshape(-1).astype(np.int64)
+        # 1-d np.unique: the same sort and inverse as np.unique(axis=0) on the n x 1 array, without its
+        # structured-view sort (about 10 s a call at 10^7; finding 0003, "slice 5").
+        values, inverse = np.unique(stacked[:, 0], return_inverse=True)
+        return values[:, None], inverse.reshape(-1).astype(np.int64)
     flags = factors if factors is not None else (False,) * stacked.shape[1]
-    text_columns = []
+    codes = np.empty(stacked.shape, dtype=np.int64)
+    sizes = []
     for j, is_factor in enumerate(flags):
-        col = stacked[:, j]
-        values, inv = np.unique(col, return_inverse=True)
-        if is_factor:
-            strings = [str(int(v) + 1) for v in values]
-        else:
-            strings = [r_double_string(float(v)) for v in values]
-        text_columns.append(np.asarray(strings, dtype=object)[inv.reshape(-1)])
-    keys = ["*".join(parts) for parts in zip(*text_columns, strict=True)]
-    first: dict[str, int] = {}
-    for i, key in enumerate(keys):
-        first.setdefault(key, i)
-    ordered = sorted(first)
-    position = {key: j for j, key in enumerate(ordered)}
-    uniq = stacked[[first[key] for key in ordered]]
-    inverse = np.fromiter((position[key] for key in keys), dtype=np.int64, count=len(keys))
-    return uniq, inverse
+        values, inv = np.unique(stacked[:, j], return_inverse=True)
+        text = [str(int(v) + 1) if is_factor else r_double_string(float(v)) for v in values]
+        _, rank = np.unique(np.asarray(text, dtype=object), return_inverse=True)
+        rank = rank.reshape(-1)
+        codes[:, j] = rank[inv.reshape(-1)]
+        sizes.append(int(rank.max()) + 1)
+    if float(np.prod(np.asarray(sizes, dtype=np.float64))) < 2.0**62:
+        key = np.zeros(stacked.shape[0], dtype=np.int64)
+        for j, size in enumerate(sizes):
+            key *= size
+            key += codes[:, j]
+        _, first, inverse = np.unique(key, return_index=True, return_inverse=True)
+    else:
+        _, first, inverse = np.unique(codes, axis=0, return_index=True, return_inverse=True)
+    return stacked[first], inverse.reshape(-1).astype(np.int64)
 
 
 def compress_covariates(
@@ -198,7 +207,7 @@ def compress_covariates(
     threshold = (m_eff ** len(numeric)) * factor_levels
 
     flags = tuple(k in factors for k in names)
-    uniq, _ = _unique_rows([arrays[k] for k in names], flags)
+    uniq, inverse = _unique_rows([arrays[k] for k in names], flags)
     binned = False
     if uniq.shape[0] > threshold:
         binned = True
@@ -211,7 +220,7 @@ def compress_covariates(
             dx = grid[1] - grid[0]
             kx = np.rint((arrays[k] - lo) / dx).astype(np.int64)
             arrays[k] = grid[kx]
-        uniq, _ = _unique_rows([arrays[k] for k in names], flags)
+        uniq, inverse = _unique_rows([arrays[k] for k in names], flags)
 
     if uniq.shape[0] == n:
         # R returns the (possibly binned) data itself with index 1:n.
@@ -221,7 +230,7 @@ def compress_covariates(
             index=np.arange(n, dtype=np.int64),
             binned=binned,
         )
-    uniq, inverse = _unique_rows([arrays[k] for k in names], flags)
+    # compress.df takes the index from the last uniquecombs call (k <- attr(xu, "index")), as here.
     if rng is not None:
         ii = rng.sample_int(uniq.shape[0], uniq.shape[0]) - 1
         shuffled = np.empty_like(uniq)

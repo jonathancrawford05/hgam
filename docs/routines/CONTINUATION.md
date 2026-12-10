@@ -759,6 +759,8 @@ skipped.
 - mgcv runs 2.6x faster on the tier-3 runner than here, with the same `XWXd` source.
 The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's decision: slice 5 (binning), slice 6, the kernel on all rows, or a PRIORITIES change. Start no engine work before he decides.
 
+**Slice 5 done on PR #105 (2026-12-10, Jonathan's decision).** See finding 0003, "Slice 5". Compression at 10^7 went from 250 s to 20 s with identical results. The fit at 10^7 is now 1136 s here, against 1418 s before. Projected tier-3 ratios are about 0.95 at 10^6 and about 2.1 at 10^7. Jonathan re-dispatches `bench` at 10^6 and 10^7. The remaining 10^7 time is the full-row path: X'WX 605 s, X beta 145 s, factor encoding 34 s (profiled scale). What to do about it is his next decision. Tests: 1203 + 5 skipped. Tag held.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

@@ -554,3 +554,37 @@ Reading:
 - **X beta:** 145 s against 56 s, about 90 s of excess.
 
 Without the binning and X beta excess (about 270 s), hgam's 10^7 fit would be about 760 s at tier 1. At tier 3 that would still not reach mgcv's 341 s unless X'WX also gets faster on the runner. The candidates to close that gap are the compiled kernel on all rows (`[fast]`, slice 6's threads, or both). Which one to take is Jonathan's decision.
+
+## Slice 5: compression (2026-12-10, Jonathan's decision on PR #105)
+
+The cause differed from what was expected. On the synthetic frame every `_unique_rows` call at 10^7 (18 of them) takes the **one-column** branch, because each ti margin is compressed alone. That branch called `np.unique(stacked, axis=0)` on an n x 1 array, which sorts a structured view: about 10 s a call at 10^7, against about 1 s for a 1-d sort. `compress_covariates` also called `_unique_rows` a third time on a binned term, where `compress.df` takes its index from the second `uniquecombs`.
+
+The fix has three parts:
+- The one-column branch is a 1-d `np.unique`.
+- The several-column branch ranks each column's text once per distinct value and packs the ranks into a mixed-radix key, with an `axis=0` fallback (Jonathan's construction). It does not run on this frame.
+- The index of the last call is kept.
+
+`tests/test_unique_rows.py` holds the new function to the old one exactly on random frames: factor and numeric columns, 15-digit collisions, -0.0, more than two columns, and the overflow fallback. Every fixture test passes unchanged.
+
+One fit, synthetic frame, tier 1, one thread, no warm-up. The host's speed drifted between runs: the 10^6 "before" fit took 134 s and then 120 s. So the 10^6 pair below was run back to back, and the compression time is the like-for-like number.
+
+| n | fit before | fit after | compression before | compression after | fit without compression, before / after |
+|---|---|---|---|---|---|
+| 10^6 | 120.4 s | 105.7 s | 14.7 s | 1.0 s | 105.7 / 104.7 s |
+| 10^7 | 1417.9 s | 1135.8 s | 249.9 s | 20.4 s | 1168.0 / 1115.4 s |
+
+eta at the first rows and the summed edf are identical before and after, at both sizes. Peak RSS is unchanged (312 / 2254 MB).
+
+**Projected tier-3 ratios.** Taking compression's share of tier-3 time to be what it is here (12 to 15% at 10^6, 18% at 10^7):
+- 10^6: about 76 s becomes about 66 s against mgcv's 69 s, a ratio of about 0.95.
+- 10^7: about 862 s becomes about 710 s against mgcv's 341 s, a ratio of about 2.1.
+
+The re-dispatch measures it.
+
+**The rest of the fit at 10^7** (about 1115 s here) is the full-row path. From the profile above (profiled scale, 1030 s run):
+- X'WX and X'Wz: 605 s (dense rows 186 s, BLAS about 420 s; mgcv 1.9.1's `XWXd` + `XWyd` took 726 s here).
+- X beta: 145 s (mgcv 56 s).
+- Factor encoding: 34 s.
+- Deviance, edf, pivot and other: about 55 s.
+
+That is the next decision.

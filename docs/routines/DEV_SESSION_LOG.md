@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-10 (ninety-second slice, on PR #105): PLAN 0.2 slice 5, compression
+
+On Jonathan's decision after the tier-3 misses. `_unique_rows` has a 1-d sort for one column (it was `np.unique(axis=0)` on n x 1, about 10 s a call at 10^7) and text ranks with a mixed-radix key for several columns. `compress_covariates` drops its third call. Measured first, as he asked: the distinct share and hgam's and mgcv's profiles at 10^7 (finding 0003).
+Tests: 1188 + 5 skipped → 1203 + 5 skipped (+15, `tests/test_unique_rows.py`, the new function against the old one exactly). `make lint` clean. Every fixture test unchanged.
+Compression at 10^6: 14.7 → 1.0 s; at 10^7: 249.9 → 20.4 s (tier 1, synthetic). Fit 120 → 106 s and 1418 → 1136 s. Results identical.
+Next: Jonathan re-dispatches `bench` at 10^6 and 10^7, then decides on the rest of the 10^7 fit (X'WX, X beta). Tag held.
+
 ## 2026-12-09 (ninety-first slice, follow-up on PR #105): macOS memory readings in the benchmarks
 
 Jonathan's comment 7550942713: the benchmarks read peak RSS only the Linux way. `large_frame.maxrss_mb` now reads `ru_maxrss` as bytes on macOS and KB on Linux. `large_frame.R`'s `peak_rss_mb` keeps `VmHWM` where `/proc` exists, and elsewhere reads the current RSS from `ps`, a lower bound on the peak. The docstring now names `VECLIB_MAXIMUM_THREADS=1`. The review nit is fixed as well: a row of empty cells, or a line of spaces, is refused, not skipped, as `read.csv` does. Jonathan's small-frame timings are recorded in `DEFERRED.md`.

@@ -752,6 +752,13 @@ skipped.
 
 **PLAN 0.2 item 3 done (2026-12-10, Jonathan on PR #105).** He ran `compare_private.py` on his own data (ILEC 2012-19 mapped to the exit columns, native macOS, one thread, mgcv 1.9.4). Every gate was met at every rung from 99,711 to 30,001,355 rows: at 3 x 10^7, time 214 s against 1295 s and hgam's peak 5,371 MB. The one miss is the aggregated frame's time at 57,104 rows (1.33x, in DEFERRED). The table is in finding 0003, "Own data". Only item 1 (the tier-3 `bench` ladder) remains before the tag.
 
+**Tier-3 ladder (2026-12-10, Jonathan on PR #105): misses at 10^6 (1.10) and 10^7 (2.53).** mgcv was killed at 3 x 10^7. Tag held. The measurement Jonathan asked for is in finding 0003, "Tier-3 ladder misses":
+- The synthetic frame's distinct share is 0.991, 0.911 and 0.766 at 10^6, 10^7 and 3 x 10^7, so the reduction switches on only at 3 x 10^7.
+- At 10^7, tier 1, hgam's X'WX costs about what mgcv 1.9.1's `XWXd` does (605 s against 726 s).
+- hgam's excess is binning (191 s against 11 s) and X beta (145 s against 56 s).
+- mgcv runs 2.6x faster on the tier-3 runner than here, with the same `XWXd` source.
+The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's decision: slice 5 (binning), slice 6, the kernel on all rows, or a PRIORITIES change. Start no engine work before he decides.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

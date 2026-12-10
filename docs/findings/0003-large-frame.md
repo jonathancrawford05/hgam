@@ -521,3 +521,36 @@ Jonathan ran `benchmarks/compare_private.py` at `9ba0124` on ILEC 2012-19 (SOA),
 | rows | 30,001,355 | 2.2e-7 | 1.5e-7 | 1.4e-2 | 214.03 / 1,295.05 | 0.17 | 5,371 / 3,215 |
 
 The structure is exact at every rung: 8 labels, 132 coefficients, 21 smoothing parameters, full rank, and both sides converged. "All gates met" from 10^5 to 3 x 10^7, including hgam's memory gate (5,371 MB against 8,192 MB at 3 x 10^7). *On macOS, mgcv's figure is its RSS at the end of the run, from `ps`: a lower bound on its peak, and not comparable with hgam's. The aggregated frame's time miss is below the ladder and is in `DEFERRED.md`.
+
+## Tier-3 ladder misses: the measurement before a decision (2026-12-10, Jonathan's request on PR #105)
+
+Jonathan dispatched `bench` on `main` (`c5c1fa0`, synthetic frame, one thread, hgam without `[fast]`, mgcv 1.9.4). Time ratio hgam / mgcv: 0.93 at 10^5, **1.10 at 10^6**, **2.53 at 10^7** (861.8 s against 341.2 s). At 3 x 10^7 mgcv was killed (exit 137), so that rung is hgam alone: 1438.8 s and 7803 MB, inside the memory gate. Key results passed at every compared rung. Measurement only below; no engine change.
+
+**Distinct-row share of the synthetic frame** (the rows `compact_design` sees, tier 1). After binning there are 1000 x 1000 x 2 x 2 x 18 = 7.2e7 possible keys, so the share falls as n grows:
+
+| n | distinct rows | share | reduction on (`DISTINCT_SHARE` 0.9) |
+|---|---|---|---|
+| 10^6 | 990,523 | 0.991 | no |
+| 10^7 | 9,110,192 | 0.911 | no |
+| 3 x 10^7 | 22,982,090 | 0.766 | yes |
+
+On the whole-year frame the share is 0.132 at 10^6 and 0.014 at 10^7. So the tier-3 rungs at 10^6 and 10^7 ran hgam's full-row path. The reduction switches on at 3 x 10^7, which is why hgam's time grew only 1.67x from 10^7.
+
+**One fit at 10^7, synthetic, tier 1** (4 vCPU / 15 GB, one thread, same frame on both sides; hgam under cProfile, mgcv 1.9.1 with reference BLAS under `Rprof`):
+
+| part | hgam | mgcv 1.9.1 |
+|---|---|---|
+| whole fit | 1030 s (44 P-IRLS iterations, peak 2255 MB) | 895 s (44 iterations) |
+| X'WX and X'Wz | 605 s: `cross_products`, 45 calls (dense rows 186 s, BLAS products about 420 s) | 726 s: `XWXd` 675 s, `XWyd` 51 s |
+| X beta | 145 s (`xbd`; `tensor_xb` 120 s) | 56 s (`Xbd`) |
+| covariate binning | 191 s (`compress_covariates`, `np.unique` sorts 183 s) | 11 s (`discrete.mf`, `compress.df`) |
+| factor encoding | 34 s (`_strings` / `encode`) | (inside `model.frame`, 6 s) |
+| other | about 55 s | about 57 s |
+
+Reading:
+- **X'WX costs about the same on both sides here.** At 13.4 s a call, hgam's chunked products match mgcv 1.9.1's `XWXd` at 15.3 s a call. `XWXd` avoids forming dense rows: it does O(n) work per pair of terms into small tables, where hgam does n·p² multiply-adds. On this machine that saves nothing.
+- **mgcv is 2.6x faster on the tier-3 runner than here** (341 s against 895 s), while hgam takes about the same on both (862 s against 1030 s profiled). `XWXd` is the same algorithm in mgcv 1.9-1 and 1.9-4: the `discrete.c` diff changes only `int` to `ptrdiff_t`, for long vectors. So the runner's gain comes from its build or hardware (compiler flags, cache), and it falls on mgcv's scatter-heavy loops. That cannot be settled from here. It is why the tier-1 ratio (#103: 0.37 at 10^7 on whole years) and the tier-3 ratio differ.
+- **Binning is hgam's clearest excess:** 191 s against mgcv's 11 s at 10^7. At 3 x 10^7 it took 662 s on this machine just to reach the design (half of tier 3's 1439 s fit). That is slice 5's work (PLAN: "only if above 20% of the time"); here it is 19% at 10^7, and more at 3 x 10^7.
+- **X beta:** 145 s against 56 s, about 90 s of excess.
+
+Without the binning and X beta excess (about 270 s), hgam's 10^7 fit would be about 760 s at tier 1. At tier 3 that would still not reach mgcv's 341 s unless X'WX also gets faster on the runner. The candidates to close that gap are the compiled kernel on all rows (`[fast]`, slice 6's threads, or both). Which one to take is Jonathan's decision.

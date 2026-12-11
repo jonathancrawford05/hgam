@@ -6,7 +6,7 @@ Jonathan's 0.2 decisions: no slice 6; on one thread the default path within 2.5x
 - New `hgam.bam(..., kernel_all_rows=True)`. It needs `[fast]`, and is refused without it, for a model the compact design does not port, or for a value that is not a bool. It puts the compiled kernel on every row, through a context variable.
 - `large_frame.py` and `compare_private.py` gain `--kernel-all-rows`.
 - README "Speed and memory" and CHANGELOG document the trade. The run-time line in DEFERRED is rewritten. Finding 0005 proposes the PRIORITIES wording and one-job interleaved pairs for the time gate; neither is applied.
-- Tests: 1204 → 1207 run here (+4 in `tests/test_kernel_all_rows.py`, two of them Numba-only). `make lint` clean.
+- Tests (+4, `tests/test_kernel_all_rows.py`): without Numba 1204 + 5 skipped → 1206 + 7 skipped (the two Numba tests skip); with `[fast]` 1212 passed + 1 skipped. `make lint` clean.
 
 ## 2026-12-11 (on PR #105): bench `extras` and `distinct_share` inputs; slice 6 design note
 

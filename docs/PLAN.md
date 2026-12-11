@@ -66,6 +66,93 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    The release: Jonathan chose GitHub tag plus PyPI (PR #82, option (b), 2026-12-01); version, changelog and the
    release workflow are in the release PR (2026-12-01), and Jonathan pushes the tag `v0.1.0`.
 
+## 0.3: the production specification ("slice 7", Jonathan, 2026-12-11)
+
+0.2.0 is released. Jonathan's validation script (`validate_gammi.py`, his own machine, his own data; nothing from it
+is in this repository) tried the production mortality formula on 8,953,783 rows. It listed six gaps and then
+stopped with `MemoryError: Unable to allocate 77.7 GiB for an array with shape (8953783, 1164)`. 0.3 makes that
+formula fit as written, held to mgcv, at that size.
+
+### What the failure was (read from the code, 2026-12-11)
+
+`compact_design` (`hgam.frontend.discrete_design`) ports only `cr`, `ti` on `cr`, `sz` and factor terms, and a
+numeric `by` on `cr` only. For any other term (here `s(company, bs="re")` and `s(company_treaty, bs="re")`) it
+raises, `bam_fit._compact_or_none` returns `None`, and the fit falls back to the dense n x p design. With two random
+effects of about a thousand levels between them, p = 1164 and the dense design is 8.95e6 x 1164 x 8 bytes = 77.7 GiB.
+The silent fallback is the first thing to fix: a discrete fit must never allocate an n x p design it cannot hold.
+Even with the memory solved, the chunked dense X'WX costs n p^2 per call, about 1.2e13 flops at this size, which is
+minutes per call and hours per fit. Random-effect blocks need mgcv's indexed accumulation (`XWXd` treats an `re`
+term as one factor margin: its own block is a diagonal summed over levels, its block against a smooth is one pass
+over the rows).
+
+### The gaps, checked against mgcv 1.9.1 (Jonathan's session, 2026-12-11; a 2000-row synthetic frame)
+
+| # | Production term | hgam today | mgcv | Work |
+|---|---|---|---|---|
+| 0 | any term `compact_design` does not port, in `bam(discrete = TRUE)` | dense n x p fallback, out of memory | indexed marginals | `re` in the compact design; refuse instead of a dense design past a memory budget |
+| 1 | `Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff` (numeric slopes) | refused | `model.matrix` columns; in discrete bam a numeric parametric margin | port, `gam` and compact design |
+| 2 | `s(x, by = Smoke_o, m = 1)` on `cr` | `m=` refused | `cr` ignores `m`: the fit with `m = 1` equals the default to 0 in eta | accept `m` on `cr` exactly as mgcv does (ADR: mgcv ignores it); on `tp`, `m = 1` changes the fit (eta 4.9e-2) and is a separate port, needed only if production uses `tp` |
+| 3 | `s(company, bs = "re", by = prefWO)` | `by=` on `re` refused | `X` times the numeric `by`, label `s(company):prefWO` | port, `gam` and compact design |
+| 4 | `bam(scale = disp_grain)`, quasipoisson | `scale=` refused | fixed scale: `scale.estimated` FALSE, the fREML criterion at known phi | port `bgam.fitd`'s `scale > 0` branch and `gam`'s known-scale REML; `summary`, `vcov`, `predict` use it |
+| 5 | `select = TRUE` with `s(x)` beside `s(x, by = factor)` | refused (ADR-258: measured on hgam's earlier outer search, 17 of 120 draws missed) | fits | re-measure on today's ported searches (`bgam.fitd` for bam, mgcv's `newton` for gam); lift where none miss |
+| 6 | `Smoke_o` ordered, in `by=` | refused | an ordered `by` drops its first level: one "difference" smooth, `s(x):Smoke_oS` | port `smoothCon`'s ordered-by branch (an ordered factor as a parametric main effect, `contr.poly`, stays refused unless production needs it) |
+
+Gaps 3, 4, 5 and the numeric slopes already work in mgcv's discrete `bam` on that frame (checked: `bam(y ~ f + z +
+s(x, bs = "cr"), discrete = TRUE)` and `bam(..., s(g, bs = "re", by = w), family = quasipoisson, discrete = TRUE,
+scale = 1.7)` fit, with `scale.estimated = FALSE`).
+
+### Definition of done
+
+1. **The production formula fits as written** through `hgam.bam(..., discrete=True, select=True, scale=...)`, with
+   no term dropped or rewritten, on a synthetic frame shaped like the production data (below).
+2. **Held to mgcv** at fixture size (10^5 rows, `make_fixtures.R`): every key result at its gate in
+   `docs/PRIORITIES.md`, including per-term edf and the smooth-term tests, with the scale fixed as production fixes
+   it.
+3. **At full size** (9 x 10^6 rows, the production frame's size, `benchmarks/`): the run-time and memory gates for
+   0.3 in `docs/PRIORITIES.md`, and every key result at its gate against mgcv on the same frame.
+4. **Jonathan's own run:** `validate_gammi.py` on his data reports no gaps and fits; he records the margins against
+   his R fit on the 0.3 confirmation pull request (as for 0.2: margins only, never data).
+5. **Released:** 0.3.0 in the changelog and `hgam.__version__`; Jonathan tags `v0.3.0`.
+
+**Stop rules.** Port only what the production formula uses: no `tp` with `m = 1` unless production uses `tp`, no
+`contr.poly` unless production has an ordered parametric main effect, no `re` with more than one variable. Do not
+tune past the gates. A gap that cannot be closed after one honest attempt at mgcv's path goes to Jonathan.
+
+### The production-shaped benchmark frame
+
+`benchmarks/production_frame.py` and `production_frame.R` build the same frame from integer arithmetic, as
+`large_frame` does, with the production formula's columns: `Smoke` (factor) and `Smoke_o` (the same, ordered),
+three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`, `duration`, the `ti` margins
+`AA`, `Dur`, `log_Face_Ct`, `company` and `company_treaty` factors with Jonathan's level counts, `prefWO` numeric,
+`exposure_adj` and `log_exposure_adj`, and a quasipoisson death count. Each script fits the production formula with
+`bam(discrete = TRUE, select = TRUE, scale = disp_grain)` and writes the JSON `benchmarks/compare.py` reads.
+
+### Slices
+
+1. **Measure and guard.** The production-shaped frame and formula in both languages, with mgcv's fit at 10^5 and
+   10^6 recorded (tier 1), and hgam's list of refusals on it. In the same slice: `fit_engine_bam` refuses (by name,
+   with the estimated size) instead of building a dense n x p design above `CHUNK_BYTES`-scale memory, so a term
+   `compact_design` does not port fails fast rather than allocating 77.7 GiB.
+2. **`re` in the compact design.** An `re` term as one factor margin (`smooth.construct.re.smooth.spec`'s
+   `tensor.smooth.spec` branch as bam builds it), with its X'WX blocks by indexed accumulation: the `re` x `re`
+   block as a sum over levels and `re` x other blocks in one pass over rows (`XWXd`'s factor branch). Held to
+   `mgcv:::XWXd` on a fixture with two `re` terms, and to the dense path at 1e-12. Measure one fit with p of about
+   1200 at 10^6.
+3. **Numeric `by` on `re`** (gap 3), in `gam` and the compact design.
+4. **Numeric parametric terms** (gap 1), in `gam` and the compact design (`terms2tensor`'s numeric margins).
+5. **Ordered factor `by`** (gap 6) and **`m` on `cr`** (gap 2): `smoothCon`'s ordered branch; `m` accepted on `cr`
+   because mgcv's `cr` constructor never reads it (an ADR records that, with the fixture showing equal fits).
+6. **Fixed scale** (gap 4): `bgam.fitd`'s and `gam`'s known-scale branches; `summary`, `vcov` and `predict` use
+   the fixed scale. Held to mgcv fits with `scale` fixed, for quasipoisson and gaussian.
+7. **`select = TRUE` beside a factor `by`** (gap 5): re-run ADR-258's draws on today's searches, ordered `by`
+   included; lift the refusal where no draw misses, keep it (with the numbers) where one does.
+8. **The production formula end to end:** the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
+   mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
+   and version.
+
+Expected size: 8 to 12 pull requests. Slices 3 to 6 are independent of each other and of slice 2 for `gam`;
+slice 2 is the one that unblocks the fit at full size.
+
 ## 0.2: speed and large data (Jonathan, 2026-12-02; done 2026-12-11, PR #105)
 
 **Done.** Every item of the definition of done below holds under the gates as revised on PR #105

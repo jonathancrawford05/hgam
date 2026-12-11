@@ -28,6 +28,11 @@ it gathers the dense rows of one block of data rows at a time from this design a
 passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10^5 to 10^7 rows (finding 0003,
 "Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
 
+Blocks listed in :attr:`CompactDesign.indexed` (every ``re``) are the exception: their products are
+accumulated by their index column, as ``XWXd`` does, and only the other blocks' dense rows are gathered
+(:meth:`CompactDesign._indexed_cross_products`). At p = 1111, about 1100 of them ``re``, one fit took 13.5 to
+15.4 s at 10^5 rows instead of 70.4 s (finding 0006, "Slice 2, second step").
+
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
 on PR #93): ``X'WX``, ``X'Wz``, ``X beta`` and ``diag(X V X')`` depend on a data row only through its row
 of the index columns the design refers to, so :meth:`CompactDesign.cross_products` sums ``w`` and ``w z``
@@ -44,6 +49,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
+from scipy import sparse
 
 import hgam.engine.discrete_ops as discrete_ops
 from hgam.engine.discrete_ops import diagxvxd, xbd, xwxd, xwyd, ztb
@@ -147,7 +153,9 @@ class CompactDesign:
     0-based, with each block's label (``names(G$ts)``). ``compact_design`` never sets ``drop``; the fit sets
     it to the columns hgam's rank pivot removes (0-based positions in the full layout). ``rows``, when set,
     is the distinct-row reduction :meth:`cross_products` and :meth:`xb` work on (hgam's); ``None`` works on
-    every data row."""
+    every data row. ``indexed`` lists the blocks (positions in ``ts``) whose products
+    :meth:`cross_products` accumulates by their index column rather than through the dense rows: one
+    marginal, no constraint (``compact_design`` puts every ``re`` block there)."""
 
     X: tuple[np.ndarray, ...]
     k: np.ndarray
@@ -160,8 +168,15 @@ class CompactDesign:
     labels: tuple[str, ...]
     drop: np.ndarray | None = None
     rows: DistinctRows | None = None
+    indexed: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
+        for i in self.indexed:
+            if not 0 <= i < len(self.ts) or self.dt[i] != 1 or self.qc[i] != 0:
+                raise HgamValidationError(
+                    f"CompactDesign: indexed block {i} must be a block of one marginal with no constraint "
+                    f"(dt 1, qc 0); there are {len(self.ts)} blocks."
+                )
         if self.rows is not None and self.rows.inverse.shape[0] != self.k.shape[0]:
             raise HgamValidationError(
                 f"CompactDesign: rows maps {self.rows.inverse.shape[0]} data rows but k has "
@@ -263,17 +278,27 @@ class CompactDesign:
         return self.n_coef - (0 if self.drop is None else len(self.drop))
 
     def _rows_t(
-        self, start: int, stop: int, XT: list[np.ndarray], out: np.ndarray, k_all: np.ndarray | None = None
+        self,
+        start: int,
+        stop: int,
+        XT: list[np.ndarray],
+        out: np.ndarray,
+        k_all: np.ndarray | None = None,
+        terms: tuple[int, ...] | None = None,
+        lpip: tuple[np.ndarray, ...] | None = None,
     ) -> np.ndarray:
         """Rows ``start`` to ``stop - 1`` of the dense model matrix, transposed (``n_coef`` by the rows) into
         ``out`` (C-contiguous), every column kept. ``XT`` holds each marginal transposed, so each gather is
         ``np.take`` along the rows of a small matrix, and a tensor term's last Kronecker factor is written
         straight into its rows of ``out`` when the term has no constraint. ``k_all`` is the index the rows are
-        taken from (default ``k``)."""
+        taken from (default ``k``). ``terms`` (default every block) are the blocks written, each to its rows
+        ``lpip[i]`` of ``out`` (default :attr:`lpip`)."""
         k = (self.k if k_all is None else k_all)[start:stop]
         nb = k.shape[0]
-        for i, first in enumerate(self.ts):
-            ix = np.asarray(self.lpip[i], dtype=np.intp)
+        lpip = self.lpip if lpip is None else lpip
+        for i in range(len(self.ts)) if terms is None else terms:
+            first = self.ts[i]
+            ix = np.asarray(lpip[i], dtype=np.intp)
             span: slice | np.ndarray = ix
             if ix.size and ix[-1] - ix[0] + 1 == ix.size and np.all(np.diff(ix) == 1):
                 span = slice(int(ix[0]), int(ix[-1]) + 1)
@@ -346,12 +371,103 @@ class CompactDesign:
             xx = xwxd(self.X, w, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)
             xy = xwyd(self.X, np.ones_like(wz), wz, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)
             return xx, xy
+        if self.indexed:
+            return self._indexed_cross_products(w, wz, block_rows, k_all)
         xx = np.zeros((p, p), dtype=np.float64)
         xy = np.zeros(p, dtype=np.float64)
         for start, stop, xt in self._blocks_t(block_rows, k_all):
             xx += (xt * w[start:stop]) @ xt.T
             xy += xt @ wz[start:stop]
         return xx, xy
+
+    def _indexed_cross_products(
+        self, w: np.ndarray, wz: np.ndarray, block_rows: int | None, k_all: np.ndarray | None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`cross_products` with the :attr:`indexed` blocks accumulated by their index column.
+
+        mgcv counterpart: ``XWXijs`` (discrete.c, mgcv 1.9-4) for a pair of single-marginal blocks without
+        constraint, the branches it takes for ``re``: for a block with itself, ``i == j && si == 1``, "just
+        accumulate diagonal" (``M' diag(wb) M``, ``wb`` the weights summed over the marginal's rows,
+        ``bincount``); for two indexed blocks, ``M_a' C M_b`` with ``C`` the weights summed over the pairs of
+        rows (SciPy COO, as ``XWXd``'s sparse ``indReduce``). ``XWyd``'s single-marginal path for ``X'Wz``:
+        ``M' bincount(k, w z)``. hgam's own step for an indexed block against the other blocks: their dense
+        rows (as :meth:`cross_products`) multiplied by ``w`` and summed into the marginal's rows,
+        ``S = sum_i w_i e_{k_i} x_i'``, block by block, then ``M' S``; ``XWXd`` forms the same product through
+        each other marginal's index instead. Each product is the dense one up to summation order.
+
+        Per call this costs O(n p_d) for the ``p_d`` columns of the other blocks, where the dense rows cost
+        O(n p^2) for all ``p``: the ``re`` blocks of the production formula hold about 1100 of its 1300
+        columns (finding 0006).
+        """
+        index = self.k if k_all is None else k_all
+        n = index.shape[0]
+        indexed = self.indexed
+        others = tuple(i for i in range(len(self.ts)) if i not in indexed)
+        cols_d = (
+            np.concatenate([np.asarray(self.lpip[i], dtype=np.intp) for i in others])
+            if others
+            else np.zeros(0, dtype=np.intp)
+        )
+        p_d = cols_d.size
+        # Each other block's rows in the stacked dense rows (0..p_d-1), in the order of ``others``.
+        local: list[np.ndarray] = [np.zeros(0, dtype=np.intp)] * len(self.ts)
+        at = 0
+        for i in others:
+            size = np.asarray(self.lpip[i]).size
+            local[i] = np.arange(at, at + size, dtype=np.intp)
+            at += size
+        local_t = tuple(local)
+        marg = {j: self.X[self.ts[j]] for j in indexed}
+        kcol = {j: index[:, self.ks[self.ts[j], 0]] for j in indexed}
+        nr = {j: marg[j].shape[0] for j in indexed}
+
+        xx_dd = np.zeros((p_d, p_d), dtype=np.float64)
+        xy_d = np.zeros(p_d, dtype=np.float64)
+        s_j = {j: np.zeros((nr[j], p_d), dtype=np.float64) for j in indexed}
+        if p_d:
+            rows = block_rows if block_rows is not None else max(1, CHUNK_BYTES // (8 * p_d))
+            rows = min(rows, max(n, 1))
+            XT = self._transposed_marginals()
+            buffer = np.empty((p_d, rows), dtype=np.float64)
+            for start in range(0, n, rows):
+                stop = min(n, start + rows)
+                out = buffer if stop - start == rows else np.empty((p_d, stop - start), dtype=np.float64)
+                xt = self._rows_t(start, stop, XT, out, k_all, terms=others, lpip=local_t)
+                wxt = xt * w[start:stop]
+                xx_dd += wxt @ xt.T
+                xy_d += xt @ wz[start:stop]
+                span = np.arange(stop - start)
+                for j in indexed:
+                    scatter = sparse.csr_matrix(
+                        (np.ones(stop - start), (kcol[j][start:stop], span)), shape=(nr[j], stop - start)
+                    )
+                    s_j[j] += scatter @ wxt.T
+
+        p_all = self.n_coef
+        xx = np.zeros((p_all, p_all), dtype=np.float64)
+        xy = np.zeros(p_all, dtype=np.float64)
+        xx[np.ix_(cols_d, cols_d)] = xx_dd
+        xy[cols_d] = xy_d
+        for a, j in enumerate(indexed):
+            cj = np.asarray(self.lpip[j], dtype=np.intp)
+            mj = marg[j]
+            wb = np.bincount(kcol[j], weights=w, minlength=nr[j])
+            xx[np.ix_(cj, cj)] = mj.T @ (wb[:, None] * mj)
+            xy[cj] = mj.T @ np.bincount(kcol[j], weights=wz, minlength=nr[j])
+            if p_d:
+                block = mj.T @ s_j[j]
+                xx[np.ix_(cj, cols_d)] = block
+                xx[np.ix_(cols_d, cj)] = block.T
+            for o in indexed[a + 1 :]:
+                co = np.asarray(self.lpip[o], dtype=np.intp)
+                pairs = sparse.coo_matrix((w, (kcol[j], kcol[o])), shape=(nr[j], nr[o])).tocsr()
+                block = mj.T @ (pairs @ marg[o])
+                xx[np.ix_(cj, co)] = block
+                xx[np.ix_(co, cj)] = block.T
+        keep = self._keep()
+        if keep is None:
+            return xx, xy
+        return xx[np.ix_(keep, keep)], xy[keep]
 
     def r_factor(self, basis: np.ndarray, block_rows: int | None = None) -> np.ndarray:
         """The triangle ``R`` of ``X N = Q R`` for a ``(width, q)`` basis ``N``, without the ``n x p`` matrix.
@@ -407,6 +523,7 @@ class _Builder:
         self.qc: list[int] = []
         self.lpip: list[np.ndarray] = []
         self.labels: list[str] = []
+        self.indexed: list[int] = []
         self.n_coef = 0
 
     def rows(self, name: str, values: np.ndarray) -> np.ndarray:
@@ -468,6 +585,7 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
         assert term.n_levels is not None  # TermSpec guarantees this for basis='re'
         group = np.asarray(frame[term.variables[0]], dtype=np.int64)
         design = build_python_re_term(group, term.n_levels, term).design
+        builder.indexed.append(len(builder.ts))
         builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
         return
     if term.basis == "cr":
@@ -557,6 +675,7 @@ def compact_design(
         qc=tuple(builder.qc),
         lpip=tuple(builder.lpip),
         labels=tuple(builder.labels),
+        indexed=tuple(builder.indexed),
         rows=_reduction(index.k, np.asarray(builder.ks, dtype=np.intp)),
     )
 

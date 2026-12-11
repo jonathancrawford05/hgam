@@ -63,3 +63,22 @@ mgcv's time is one fit after a warm-up. hgam's is a single fit in a fresh proces
 costs. hgam's 10^6 rung runs on the distinct-row reduction (`DISTINCT_SHARE`); its 10^5 rung does not. Both
 ratios are outside the 2.5x gate. The step that answers this is slice 2's second: indexed accumulation of the
 `re` blocks, by `XWXd`'s diagonal path, not the dense rows.
+
+## Slice 2, second step: indexed X'WX for `re` (2026-12-11)
+
+`CompactDesign.cross_products` now gathers dense rows only for the blocks that are not `re` (p_d = 11 of 1111 on
+this model) and accumulates every product with an `re` block by its index column: the `re` x `re` diagonal block as
+`M' diag(bincount(k, w)) M` (`XWXijs`'s `i == j && si == 1` branch, discrete.c, mgcv 1.9-4), the two `re` blocks'
+cross block through a SciPy COO of the weights over level pairs, and `re` x the other blocks as `M' S`, with
+`S = sum_i w_i e_{k_i} x_i'` summed block by block. Same model as above, one thread, on the session's container
+(not the GitHub runner; mgcv's times above are from the runner, so the ratios are indicative only):
+
+| n | hgam before (s) | hgam after (s) | hgam after peak (MB) | mgcv, runner (s) |
+|---|---|---|---|---|
+| 10^5 | 70.4 | 13.5, 15.4 | 338 | 22.9 |
+| 10^6 | 119.5 | 18.9, 19.2, 22.7 | 577 | 20.0 |
+
+Single fits in a fresh process. eta against the chunked path's fit: 2.5e-14 at 10^5 and 4.5e-14 at 10^6. The
+cross products fell from 58.5 s to 1.5 s of the 10^5 fit (22 calls); what is left is `Sl.fitChol`'s p x p
+algebra (eigh, pivoted Cholesky, triangular solves, about 10 s), which does not grow with n.
+

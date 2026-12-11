@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-11 (ninety-sixth slice): PLAN 0.3 slice 2, second step (indexed X'WX for `re`)
+
+`CompactDesign.cross_products` accumulates every product with an `re` block by its index column (`XWXijs`'s single-marginal diagonal branch, discrete.c 1.9-4; COO for `re` x `re`; `M' S` for `re` x the rest) and gathers dense rows only for the other blocks (`CompactDesign.indexed`). The Numba kernel path is unchanged.
+Tests: 1226 + 7 skipped → 1232 + 7 skipped (+6 `tests/test_discrete_re.py`: indexed vs chunked at 1e-12 with `drop`, blocks and distinct rows; the refusal of a bad `indexed`). `make lint` clean. Section 59's X'WX / X'Wz still at 1e-8 against `XWXd` / `XWyd`.
+Two `re` terms (p = 1111), one thread, container: 70.4 → 13.5 to 15.4 s at 10^5, 119.5 → 18.9 to 22.7 s at 10^6 (mgcv on the runner 22.9 and 20.0 s); eta against the chunked fit 2.5e-14 and 4.5e-14 (finding 0006). Nothing deferred.
+
 ## 2026-12-11 (ninety-fifth slice, same run): PLAN 0.3 slice 2, first step (`re` in the compact design)
 
 `compact_design` ports a one-variable `re` (bam.r's "not a tensor smooth" marginal, the level indicator, `qc` 0); section 59 holds the design, `Xbd`, `XWXd` and `XWyd` to mgcv at 1e-8 (structure exact) and the fit to its gates on the production frame at 10^4.

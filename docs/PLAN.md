@@ -139,7 +139,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    10^6 recorded (tier 1), and hgam's list of refusals on it. In the same slice: `fit_engine_bam` refuses (by name,
    with the estimated size) instead of building a dense n x p design above `CHUNK_BYTES`-scale memory, so a term
    `compact_design` does not port fails fast rather than allocating 77.7 GiB.
-2. **`re` in the compact design** (first step, the design held to mgcv, done 2026-12-11; the indexed X'WX is next). An `re` term as one factor margin (`smooth.construct.re.smooth.spec`'s
+2. **`re` in the compact design** (first step, the design held to mgcv, done 2026-12-11; second step, the indexed X'WX, done 2026-12-11, 10^6 in about 19 s against mgcv's 20.0 s; `predict` on the compact design is next). An `re` term as one factor margin (`smooth.construct.re.smooth.spec`'s
    `tensor.smooth.spec` branch as bam builds it), with its X'WX blocks by indexed accumulation: the `re` x `re`
    block as a sum over levels and `re` x other blocks in one pass over rows. mgcv has no `re`-specific branch: the
    margin's X is the identity on its levels, and the diagonal block comes from `XWXd`'s general `i==j && si==1`

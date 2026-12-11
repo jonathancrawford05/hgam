@@ -40,7 +40,8 @@ private_run <- function(path, repeats = 3) {
     gc()
     times[r] <- system.time(b <- bench_fit(d))[["elapsed"]]
   }
-  c(bench_summary(b, n), list(time_s = median(times), times_s = I(times), peak_rss_mb = peak_rss_mb()))
+  c(bench_summary(b, n), list(time_s = median(times), times_s = I(times), peak_rss_mb = peak_rss_mb(),
+                              frame = "private"))
 }
 
 if (sys.nframe() == 0L) {

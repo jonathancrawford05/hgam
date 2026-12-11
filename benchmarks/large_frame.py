@@ -172,10 +172,17 @@ def peak_rss_mb() -> float:
 
 
 def run(n: int, repeats: int = 3, whole_years: bool = False, kernel_all_rows: bool = False) -> dict[str, Any]:
-    return run_data(frame(n, whole_years), n, repeats, kernel_all_rows)
+    kind = "whole_years" if whole_years else "synthetic"
+    return run_data(frame(n, whole_years), n, repeats, kernel_all_rows, kind)
 
 
-def run_data(data: dict[str, Any], n: int, repeats: int = 3, kernel_all_rows: bool = False) -> dict[str, Any]:
+def run_data(
+    data: dict[str, Any],
+    n: int,
+    repeats: int = 3,
+    kernel_all_rows: bool = False,
+    frame_kind: str = "synthetic",
+) -> dict[str, Any]:
     """Time the exit fit on ``data`` (``n`` rows) and record it, as :func:`run` does for the synthetic frame.
     ``benchmarks/compare_private.py`` calls it on a frame read from a file."""
     b, times = timed(lambda: fit(data, kernel_all_rows), repeats)
@@ -196,6 +203,7 @@ def run_data(data: dict[str, Any], n: int, repeats: int = 3, kernel_all_rows: bo
         "kernel": discrete_ops._KERNEL is not None,
         "distinct_share": discrete_design.DISTINCT_SHARE,
         "kernel_all_rows": kernel_all_rows,
+        "frame": frame_kind,
         "converged": bool(b.converged),
         "labels": list(b.smooth_labels),
         "n_coef": int(b.coef.size),

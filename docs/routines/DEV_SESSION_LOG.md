@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-11 (on PR #105): finding 0005 decided and applied
+
+Jonathan approved the PRIORITIES wording, which is applied. The synthetic frame's default path is held within 2.5x of mgcv, the whole-year frame to no slower (ladder rungs only), and memory to 8 GB under defaults; `[fast]` is held to key results only. A synthetic rung above 2.25x is re-dispatched twice and judged on the median of the three. The one-machine design goes to DEFERRED for 0.3.
+- `compare.py` applies those rules, using the new `frame` field in both sides' records (`synthetic`, `whole_years`, `private`). It reports time and memory, without gating them, for `[fast]` or an override.
+- `bench.yml` has a `whole_years` input that passes `--whole-years` to both sides.
+- Tests: 1206 → 1207 + 7 skipped without Numba. `test_compare_exits_non_zero_on_a_miss` now expects a pass at 2x and a miss at 3x, for the new gate; `test_compare_time_rules_by_frame_and_configuration` is new. `make lint` clean.
+
 ## 2026-12-11 (on PR #105): `kernel_all_rows`, the opt-in trade documented, the 0.2 gate proposal
 
 Jonathan's 0.2 decisions: no slice 6; on one thread the default path within 2.5x of mgcv on the synthetic frame, no slower on whole years; `[fast]` opt-in; 8 GB under defaults.

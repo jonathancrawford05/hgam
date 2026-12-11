@@ -4,11 +4,13 @@ Usage: ``python benchmarks/compare.py HGAM.json MGCV.json``
 
 Checks the key results (structure exact; eta 1e-3 absolute; per-term edf 0.05 absolute or 1%, whichever is
 larger; se 1% relative) and the run-time and memory gates of "Run time and memory on large data" (hgam's
-median time no slower than mgcv's; hgam's peak resident memory 8 GB or less, gated at 30 million rows and
-above, reported below). Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on
-any miss. Per-term edf is gated term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the
-rank of both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The
-smoothing parameters are recorded, not gated (not a key result).
+median time at most 2.5 times mgcv's on the synthetic frame and no slower on the whole-year frame or private
+data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; time
+and memory are reported, not gated, for ``[fast]`` or an override). Prints a Markdown table
+(``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated term by term,
+which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of both fits is checked first (full
+under ``select=TRUE``, as the exit fit is in section 14). The smoothing parameters are recorded, not gated
+(not a key result).
 """
 
 import json
@@ -34,6 +36,12 @@ def key_result_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     """The key-result gates of docs/PRIORITIES.md, hgam's file ``h`` against mgcv's ``m``."""
     rows = [
         Row("n", f"{h['n']} / {m['n']}", "equal", h["n"] == m["n"]),
+        Row(
+            "frame",
+            f"{h.get('frame', 'synthetic')} / {m.get('frame', 'synthetic')}",
+            "equal",
+            h.get("frame", "synthetic") == m.get("frame", "synthetic") or "frame" not in m,
+        ),
         Row("sampled rows", f"{len(h['rows'])}", "equal", h["rows"] == m["rows"]),
         Row(
             "converged",
@@ -72,23 +80,50 @@ def key_result_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     return rows
 
 
+TIME_RATIO = {"synthetic": 2.5, "whole_years": 1.0, "private": 1.0}
+"""The largest hgam / mgcv time ratio each frame may show (docs/PRIORITIES.md, revised 2026-12-11 on PR #105):
+within 2.5x on the synthetic frame, no slower on whole years. Private data (``compare_private.py``) is
+held to "no slower" too, as whole-year experience data are. A record without ``frame`` is the synthetic
+frame, as every record was before the field."""
+DEFAULT_DISTINCT_SHARE = 0.9
+
+
+def default_configuration(h: dict[str, Any]) -> bool:
+    """Whether hgam's record is the default install and configuration, which the time and memory gates cover:
+    no compiled kernel (``[fast]``), no ``kernel_all_rows``, no ``distinct_share`` override."""
+    return (
+        not h.get("kernel", False)
+        and not h.get("kernel_all_rows", False)
+        and h.get("distinct_share", DEFAULT_DISTINCT_SHARE) == DEFAULT_DISTINCT_SHARE
+    )
+
+
 def run_time_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     """The run-time and memory gates of docs/PRIORITIES.md ("Run time and memory on large data")."""
+    frame = h.get("frame", "synthetic")
+    limit = TIME_RATIO[frame]
+    default = default_configuration(h)
     ratio = h["time_s"] / m["time_s"]
     rows = [
         Row(
             "time_s, median (hgam / mgcv)",
             f"{h['time_s']:.2f} / {m['time_s']:.2f} = {ratio:.2f}",
-            "hgam no slower",
-            ratio <= 1.0,
+            (f"at most {limit:g}x ({frame} frame)" if limit != 1.0 else f"hgam no slower ({frame} frame)")
+            if default
+            else "reported ([fast] or an override: not gated)",
+            ratio <= limit or not default,
         )
     ]
-    gated = h["n"] >= MEMORY_GATE_N
+    gated = h["n"] >= MEMORY_GATE_N and default
     rows.append(
         Row(
             "peak_rss_mb (hgam / mgcv)",
             f"{h['peak_rss_mb']:.0f} / {m['peak_rss_mb']:.0f}",
-            "hgam <= 8192 MB" if gated else "reported (gated at 3e7 rows)",
+            "hgam <= 8192 MB"
+            if gated
+            else (
+                "reported (gated at 3e7 rows)" if default else "reported ([fast] or an override: not gated)"
+            ),
             h["peak_rss_mb"] <= MEMORY_GATE_MB or not gated,
         )
     )
@@ -111,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     with open(args[1]) as fh:
         m = json.load(fh)
     rows = key_result_rows(h, m) + run_time_rows(h, m)
-    print(f"## Large-frame benchmark, n = {h['n']}\n")
+    print(f"## Large-frame benchmark, n = {h['n']}, {h.get('frame', 'synthetic')} frame\n")
     print(f"hgam {h.get('version', '?')} against mgcv {m.get('version', '?')}.\n")
     if "kernel" in h:
         print(

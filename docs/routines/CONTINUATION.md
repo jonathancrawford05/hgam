@@ -782,6 +782,11 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 - `compare.py` and `bench.yml` still apply the old one-thread rule. Changing them waits for Jonathan's approval of finding 0005.
 - Next: Jonathan runs the final ladder at the release head with defaults, from 10^5 to 3 x 10^7, then merges and tags if it holds. Tag held until then.
 
+**Finding 0005 decided and applied (2026-12-11).**
+- PRIORITIES now reads: default path within 2.5x on the synthetic frame, no slower on the whole-year frame at the ladder rungs, 8 GB under defaults, `[fast]` held to key results only. A synthetic rung above 2.25x is re-dispatched twice and judged on the median of three.
+- `compare.py` and `bench.yml` (`whole_years` input) implement it. The one-machine pairing is DEFERRED to 0.3.
+- Next: Jonathan's final ladder at the release head (synthetic, defaults, 10^5 to 3 x 10^7; whole years at 10^7). Then the CHANGELOG numbers from it, merge and tag.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

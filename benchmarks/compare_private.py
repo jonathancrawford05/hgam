@@ -108,7 +108,7 @@ def run_hgam(path: str | Path, repeats: int, kernel_all_rows: bool = False) -> d
     """hgam's record of the exit fit on the file at ``path``, as ``large_frame.py`` records the synthetic
     frame."""
     data, n = read_csv(path)
-    return _load("large_frame").run_data(data, n, repeats, kernel_all_rows)
+    return _load("large_frame").run_data(data, n, repeats, kernel_all_rows, "private")
 
 
 def report(h: dict[str, Any], m: dict[str, Any]) -> tuple[str, bool]:

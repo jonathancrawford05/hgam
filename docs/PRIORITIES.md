@@ -30,21 +30,28 @@ These are the quantities that gate a merge. Differences are against mgcv from th
 
 The smooth-term rows record decisions already in force (PR #21, Q2 option (a); PR #23, option (a)).
 
-### Run time and memory on large data (0.2, decided 2026-12-02)
+### Run time and memory on large data (0.2, decided 2026-12-02, revised 2026-12-11 on PR #105)
 
 Measured on the large-frame benchmark (`docs/PLAN.md`, "0.2: speed and large data"): the exit model on the
-synthetic frame that both languages build from integer arithmetic, on one GitHub-hosted `ubuntu-latest` runner
-class (4 vCPU, 16 GB).
+synthetic frame that both languages build from integer arithmetic, and on the same frame with ages and policy years
+floored to whole years (`--whole-years`), on one GitHub-hosted `ubuntu-latest` runner class (4 vCPU, 16 GB). Both
+sides run single-threaded BLAS and OpenMP.
 
 | Quantity | Gate |
 |---|---|
-| Wall time of `hgam.bam(..., discrete=True, nthreads=1)` | no slower than `mgcv::bam(discrete = TRUE, nthreads = 1)` on the same frame, both with single-threaded BLAS and OpenMP, at every rung of the ladder up to 30 million rows |
-| Peak resident memory of the hgam fit at 30 million rows | 8 GB or less |
+| Wall time of `hgam.bam(..., discrete=True, nthreads=1)`, default install (no `[fast]`), synthetic frame | at most 2.5 times `mgcv::bam(discrete = TRUE, nthreads = 1)` on the same frame, at every rung of the ladder both can fit, up to 30 million rows |
+| Wall time, same call, whole-year frame | no slower than mgcv on the same frame, at every rung of the ladder (10^5 and up) both can fit |
+| Peak resident memory of the hgam fit at 30 million rows, default configuration | 8 GB or less |
+| `[fast]` and `kernel_all_rows=True` | not gated on time or memory; every key-result gate holds (CI's `test-fast` job) |
 | Key results at every rung | the gates above, against mgcv's fit of the same frame |
 
 Timing is recorded as the median of three fits after one warm-up and is not a pull-request gate (shared runners
 are noisy); it is a milestone gate, measured by the `bench` workflow. A slice is never held up because one run was
-slower; the milestone is not done until the ladder meets the gate.
+slower; the milestone is not done until the ladder meets the gate. A rung mgcv cannot fit on the runner is measured
+for hgam alone. mgcv and hgam run as separate jobs, so a ratio can mix two machines (mgcv's 10^7 fit took 341 s,
+498 s and 716 s on three runners; finding 0005). A synthetic rung whose ratio lands above 2.25 is therefore
+dispatched twice more, and judged on the median of the three ratios. Frames below the ladder, such as aggregated
+experience data, are outside this gate (`docs/DEFERRED.md`).
 
 The 1e-3 gate reflects mgcv itself: on the same model its own `gam`, `bam` and `bam(discrete = TRUE)` differ by
 1e-3 to 4e-2 on the linear predictor (`docs/findings/0001-mgcv-rust-check.md`). Tighter agreement than mgcv has

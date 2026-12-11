@@ -1,5 +1,13 @@
 # Development session log
 
+## 2026-12-11 (on PR #105): `kernel_all_rows`, the opt-in trade documented, the 0.2 gate proposal
+
+Jonathan's 0.2 decisions: no slice 6; on one thread the default path within 2.5x of mgcv on the synthetic frame, no slower on whole years; `[fast]` opt-in; 8 GB under defaults.
+- New `hgam.bam(..., kernel_all_rows=True)`. It needs `[fast]`, and is refused without it, for a model the compact design does not port, or for a value that is not a bool. It puts the compiled kernel on every row, through a context variable.
+- `large_frame.py` and `compare_private.py` gain `--kernel-all-rows`.
+- README "Speed and memory" and CHANGELOG document the trade. The run-time line in DEFERRED is rewritten. Finding 0005 proposes the PRIORITIES wording and one-job interleaved pairs for the time gate; neither is applied.
+- Tests: 1204 → 1207 run here (+4 in `tests/test_kernel_all_rows.py`, two of them Numba-only). `make lint` clean.
+
 ## 2026-12-11 (on PR #105): bench `extras` and `distinct_share` inputs; slice 6 design note
 
 Jonathan's request after slice 5. `bench.yml` gains `extras` (adds `--extra <name>` to the hgam job's `uv sync`) and `distinct_share` (a measurement-only override of `DISTINCT_SHARE` through the new `large_frame.py --distinct-share`). Both default to empty, so default dispatches are unchanged. The second input is needed because `cross_products` takes the `[fast]` kernel only where the row reduction is on, and on the synthetic frame it is off at 10^6 and 10^7: `extras=fast` alone would time the default path. The JSON records `kernel` and `distinct_share`, and `compare.py` prints them. Checked at 10^5 with `fast` installed: the kernel engaged, eta moved 8.5e-7, and the fit took 5.6 s against 6.7 s.

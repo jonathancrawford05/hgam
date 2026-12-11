@@ -85,10 +85,25 @@ count; set the variable before Python starts:
 OPENBLAS_NUM_THREADS=1 python your_script.py
 ```
 
-With the optional extra `hgam[fast]` (Numba), a discrete `hgam.bam` fit whose rows repeat (whole-year ages and
-policy years, for example) forms X'WX and X'Wz with compiled loops over its distinct rows, like mgcv's C, instead of
-NumPy's chunked products. The result is the same up to rounding. On one million rows with whole-year ages the fit
-was about a tenth faster. Where nearly every row is distinct the fit runs exactly as without the extra.
+### Speed and memory
+
+With the optional extra `hgam[fast]` (`pip install "hgam[fast]"`, which installs Numba), a discrete `hgam.bam` fit
+whose rows repeat (whole-year ages and policy years, for example) forms X'WX and X'Wz with compiled loops over its
+distinct rows, like mgcv's C, instead of NumPy's chunked products. This happens without any option, wherever at
+most 90% of the binned rows are distinct. The result is the same up to rounding.
+
+Where nearly every row is distinct, the extra does nothing unless you ask: `hgam.bam(..., kernel_all_rows=True)`
+runs the compiled loops on every row. Use it for large frames of mostly distinct rows. Skip it for smaller ones:
+
+| synthetic frame, one thread (tier 3) | default | `kernel_all_rows=True` |
+|---|---|---|
+| 10^6 rows | 63 s, 0.4 GB | 61 s, 0.8 GB |
+| 10^7 rows | 659 s, 2.5 GB | 454 s, 4.3 GB |
+
+The option costs about 70% more memory at 10^7 rows. The 8 GB peak that hgam meets at 3 x 10^7 rows applies to
+the default configuration only. With `kernel_all_rows=True` at that size, expect more. Without Numba installed the
+option is refused. The first fit after install spends about 2 s compiling the loops, and Numba caches them on disk
+for later runs. Results differ from the default only in summation order, well inside every key-result gate.
 
 ## What it is for
 

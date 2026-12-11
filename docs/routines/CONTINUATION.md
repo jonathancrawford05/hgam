@@ -776,6 +776,12 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 - The kernel on every row holds 4.3 GB at 10^7, which projects past the 8 GB gate at 3 x 10^7.
 - Jonathan decides next: make the kernel path the default under `fast` (an engine change: drop the `rows` condition or lower the share; memory at 3 x 10^7 first), slice 6, or DEFERRED. Tag held.
 
+**Jonathan's 0.2 decisions (2026-12-11, PR #105), and what was done.**
+- No slice 6. Time gate: on one thread the default path within 2.5x of mgcv on the synthetic frame, and no slower on whole years. `[fast]` is opt-in, held to the key-result gates only. Memory 8 GB under defaults.
+- Done: `bam(..., kernel_all_rows=True)` (`tests/test_kernel_all_rows.py`). README "Speed and memory", CHANGELOG and DEFERRED updated. Finding 0005 proposes the PRIORITIES wording and one-job interleaved pairs for the time gate.
+- `compare.py` and `bench.yml` still apply the old one-thread rule. Changing them waits for Jonathan's approval of finding 0005.
+- Next: Jonathan runs the final ladder at the release head with defaults, from 10^5 to 3 x 10^7, then merges and tags if it holds. Tag held until then.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

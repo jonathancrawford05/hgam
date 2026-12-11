@@ -34,6 +34,8 @@ gather them back. :meth:`CompactDesign.diag_xvx` over every term is chunked dens
 ``diagXVXd``. Exact up to summation order (finding 0003, "Slice 3c, step 2").
 """
 
+import contextlib
+import contextvars
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import cached_property
@@ -547,9 +549,39 @@ def compact_design(
     )
 
 
+_KERNEL_ALL_ROWS: contextvars.ContextVar[bool] = contextvars.ContextVar("hgam_kernel_all_rows", default=False)
+"""Set by :func:`kernel_on_every_row` for the length of one ``bam(..., kernel_all_rows=True)`` fit."""
+
+
+def kernel_all_rows() -> bool:
+    """Whether the fit running in this context takes the compiled kernel on every row."""
+    return _KERNEL_ALL_ROWS.get()
+
+
+@contextlib.contextmanager
+def kernel_on_every_row(on: bool) -> Iterator[None]:
+    """While the block runs, :func:`compact_design` sets ``rows`` whatever the share of distinct rows, so
+    :meth:`CompactDesign.cross_products` takes the compiled ``XWXd`` / ``XWyd`` kernel on every row.
+    ``bam(..., kernel_all_rows=True)`` uses it; it needs the extra ``fast`` (Numba). hgam's option; no
+    mgcv counterpart (mgcv's ``XWXd`` is always its C kernel)."""
+    if on and discrete_ops._KERNEL is None:
+        raise HgamNotImplementedError(
+            "bam(): kernel_all_rows=True needs the optional extra hgam[fast] (Numba), which is not "
+            "installed; install it with `pip install 'hgam[fast]'`, or leave kernel_all_rows=False."
+        )
+    token = _KERNEL_ALL_ROWS.set(on)
+    try:
+        yield
+    finally:
+        _KERNEL_ALL_ROWS.reset(token)
+
+
 def _reduction(k: np.ndarray, ks: np.ndarray) -> DistinctRows | None:
-    """:func:`distinct_rows`, when at most :data:`DISTINCT_SHARE` of the data rows are distinct."""
+    """:func:`distinct_rows`, when at most :data:`DISTINCT_SHARE` of the data rows are distinct, or always
+    under :func:`kernel_on_every_row`."""
     rows = distinct_rows(k, ks)
+    if kernel_all_rows():
+        return rows
     return rows if rows.size <= DISTINCT_SHARE * k.shape[0] else None
 
 

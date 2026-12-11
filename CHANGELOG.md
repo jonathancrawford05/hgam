@@ -8,13 +8,16 @@ release may change the API.
 Speed and large data. The discrete `bam` path now fits the exit model at 30 million rows inside 8 GB, without
 moving any key result: every fixture test of 0.1.0 still passes at its gates.
 
-Run time depends on how many rows share their binned covariates. Times below are on one thread.
+Run time depends on how many rows share their binned covariates. Times below are on one thread with the
+default install (no `[fast]`), unless marked otherwise. The final ladder at the release head replaces the
+synthetic-frame figures.
 
 - **Many shared rows**, as experience data with whole-year ages and durations have: faster than mgcv. On the
   whole-year benchmark frame at 3 x 10^7 rows, 688 s against mgcv 1.9.1's 1849 s (tier 1). On SOA ILEC data
   from 10^6 to 3 x 10^7 rows, 0.17 to 0.58 of mgcv 1.9.4's time.
-- **Almost every row distinct**, as in the synthetic benchmark frame (tier 3, mgcv 1.9.4): slower than mgcv at
-  10^6 and 10^7 rows, 1.10 and 2.53 times its time.
+- **Almost every row distinct**, as in the synthetic benchmark frame (tier 3, mgcv 1.9.4): 0.93 of mgcv's time
+  at 10^5, 0.86 at 10^6 and 1.32 at 10^7. mgcv could not fit 3 x 10^7 on the runner. hgam alone took 1439 s
+  and 7803 MB there, measured before the faster covariate binning.
 
 ### Large data
 
@@ -24,7 +27,15 @@ Run time depends on how many rows share their binned covariates. Times below are
 - Where at most 90% of the rows are distinct, the cross products run on the distinct rows only, with weights
   summed over the repeats.
 - Optional compiled loops for `XWXd` and `XWyd`: install the extra `hgam[fast]` (Numba). Without it, the same
-  products run in NumPy.
+  products run in NumPy. With the extra, the loops run where the rows repeat (the distinct-row reduction is on).
+  `hgam.bam(..., kernel_all_rows=True)` runs them on every row. That pays on large frames whose rows are mostly
+  distinct: on the synthetic frame at 10^7 it took 454 s against 659 s on the default path (tier 3, one
+  thread), at 4.3 GB against 2.5 GB peak. It does not pay at 10^6: 61 s against 63 s, at twice the memory.
+  The 8 GB memory figure applies to the default configuration only. The first fit after install spends
+  about 2 s compiling the loops, which Numba then caches on disk. Results differ from the default path only
+  in summation order, inside every key-result gate.
+- Covariate binning (`discrete.mf`'s `compress.df`) no longer sorts an n x 1 array as rows, and drops a
+  repeated unique-rows pass: 250 s to 20 s at 10^7 rows, with identical output.
 - `predict` on a discrete fit takes `predict.bamd`'s path through the compact design, for eta and its standard
   errors, when every term is one the compact design covers (cr, cr with a numeric `by`, two-margin `ti`, sz,
   factors and two-factor interactions). Other discrete fits predict as in 0.1.0.

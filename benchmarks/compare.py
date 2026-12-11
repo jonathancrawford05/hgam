@@ -116,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     if "kernel" in h:
         print(
             f"hgam's X'WX: compiled kernel {'on' if h['kernel'] else 'off'} (extra 'fast'), "
-            f"DISTINCT_SHARE {h['distinct_share']}.\n"
+            f"DISTINCT_SHARE {h['distinct_share']}, kernel_all_rows {h.get('kernel_all_rows', False)}.\n"
         )
     print(table(rows))
     missed = [r.quantity for r in rows if not r.ok]

@@ -769,6 +769,13 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 - Separately, X beta (145 s against mgcv's 56 s at 10^7) is a single-thread excess worth porting whatever he decides.
 - Tests: 1204 + 5 skipped. Tag held.
 
+**Re-dispatch on `2c3114f` (2026-12-11; finding 0003, "Tier-3 re-dispatch after slice 5").**
+- 10^6: 0.86 on the default path and 0.86 with the kernel. Both pass.
+- 10^7: default path 1.32, a miss. With the kernel on every row (`fast`, `distinct_share` 1.0) 0.63, a pass.
+- mgcv's time at 10^7 varied 498 to 716 s across runners, so a repeat is worth doing before a decision rests on 0.63.
+- The kernel on every row holds 4.3 GB at 10^7, which projects past the 8 GB gate at 3 x 10^7.
+- Jonathan decides next: make the kernel path the default under `fast` (an engine change: drop the `rows` condition or lower the share; memory at 3 x 10^7 first), slice 6, or DEFERRED. Tag held.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

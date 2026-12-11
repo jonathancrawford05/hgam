@@ -588,3 +588,19 @@ The re-dispatch measures it.
 - Deviance, edf, pivot and other: about 55 s.
 
 That is the next decision.
+
+## Tier-3 re-dispatch after slice 5, with and without the kernel (2026-12-11, Jonathan's dispatches on `2c3114f`)
+
+Synthetic frame, `bench` workflow, one thread, mgcv 1.9.4 in the pinned image; medians of 3 fits after a warm-up. "`fast`, `distinct_share` 1.0" is the `[fast]` extra with the row reduction forced on every row, so the compiled `XWXd` kernel runs on every row (finding 0004).
+
+| n | hgam path | run | hgam s | mgcv s | ratio | peak MB hgam / mgcv | eta max abs | key results |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | default (kernel off, share 0.9) | 48692716642 | 63.06 | 73.46 | 0.86 | 402 / 898 | 1.4e-7 | all pass |
+| 10^6 | `fast`, `distinct_share` 1.0 | 48689946697 | 61.28 | 71.62 | 0.86 | 828 / 883 | 5.9e-8 | all pass |
+| 10^7 | default (kernel off, share 0.9) | 48694353349 | 658.87 | 497.75 | **1.32 miss** | 2524 / 5260 | 2.0e-10 | all pass |
+| 10^7 | `fast`, `distinct_share` 1.0 | 48691217826 | 453.65 | 715.97 | 0.63 | 4301 / 5259 | 3.9e-11 | all pass |
+
+- **Slice 5 on the default path:** 10^6 went from 1.10 to 0.86, and passes. 10^7 went from 2.53 to 1.32 (hgam 861.8 s to 658.9 s).
+- **The kernel on one thread closes 10^7:** 0.63 (hgam 453.7 s). Within the hgam job, the kernel run is 1.45x faster than the default run on the same frame. At 10^6 the kernel changes little (61.3 s against 63.1 s).
+- **mgcv's own time is noisy across runners:** at 10^7 it took 497.8 s on one runner and 716.0 s on another, for the same image and frame (it was 341.2 s on 2026-12-10). The ratio is within each dispatch, but the two 10^7 ratios come from different runners. Before a gate decision rests on 0.63, a repeat of each 10^7 case would show how much of the gap is runner variance.
+- **The kernel's memory:** at 10^7 it held 4301 MB against 2524 MB on the default path, through the index-pair cache and `distinct_rows` on every row. At 3 x 10^7 that projects above the 8192 MB gate. Not measured.

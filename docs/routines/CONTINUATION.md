@@ -621,7 +621,7 @@ each slice removes its case and adds its fixture test. hgam has no ordered facto
 `Smoke_o` as a small `OrderedFactor` dataclass, which `_column` refuses by name; slice 5 decides the real API.
 Tests: 1223 + 7 skipped. Slice 1 is done.
 
-**Slice 2, first step done (2026-12-11, ninety-fifth slice, same run, PR on `claude/dazzling-fermi-p0anok`).**
+**Slice 2, first step done (2026-12-11, ninety-fifth slice, same run, PR on `claude/re-compact-design-179702231911314`; the session branch could not be reused: the proxy refused deleting or force-pushing it after #109 merged).**
 `compact_design` accepts a one-variable `re` without `by`. It follows bam.r's "not a tensor smooth" branch: one
 marginal, the level indicator `G$X[1:nr, first.para:last.para]`, `qc` 0. Section 59 (`bam_discrete_two_re`)
 holds it on the production frame at 10^4 with 10 companies and 100 treaties: `Xd`, `kd`, `ks`, `ts`, `dt`, `qc`

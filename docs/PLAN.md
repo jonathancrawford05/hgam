@@ -183,6 +183,73 @@ already held to mgcv.
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 
+## 0.3: threads and a fair benchmark (Jonathan, 2026-12-11)
+
+0.2.0 is released. 0.3 takes the speed items 0.2 deferred: a `bench` that times both sides on one machine,
+`nthreads` that really threads the discrete fit (finding 0004), more memory headroom at 3 x 10^7, and the `X beta`
+excess. The 0.2 gates stay. 0.3 adds a multi-thread gate and tightens the default path's memory at the top rung.
+
+### Where it starts (0.2.0's final ladder at `016fd24`, tier 3 unless stated)
+
+- One thread, defaults: synthetic frame 1.09 / 0.47 / 1.24 of mgcv's time at 10^5 / 10^6 / 10^7. At 3 x 10^7 hgam
+  alone: 1082 s and 7807 MB, about 5% under the 8192 MB gate (mgcv killed on the runner). Whole years at 10^7: 0.17.
+- The `[fast]` kernel on every row at 10^7 (dispatched as `extras=fast distinct_share=1.0`, the path
+  `kernel_all_rows=True` now takes): 454 s against 659 s on the default path, at 4301 against 2524 MB.
+- mgcv's 10^7 fit took 341, 498 and 716 s on three runners, because `bench` runs the two sides as separate jobs
+  (finding 0005).
+- Profile at 10^7, tier 1, one thread (finding 0003): X'WX 605 s, X beta 145 s (mgcv's `Xbd` 56 s), factor
+  encoding 34 s.
+- `nthreads` caps only BLAS today (`hgam.frontend.threads`).
+
+### Definition of done
+
+0.3 is done when all of these hold, and then the work stops:
+
+1. **One-machine benchmark.** `bench` runs mgcv (the pinned image, through `docker run`) and hgam on one runner,
+   alternating three pairs, and judges time on the median of the three per-pair ratios (finding 0005's design). The
+   0.2 time gates are re-measured under it and still hold.
+2. **Threads.** `hgam.bam(..., nthreads=k)` runs the `XWXd` term-pair sub-blocks on a thread pool with the `[fast]`
+   kernel, and predict's `diag_xvx` in row blocks (finding 0004). Results are identical to `nthreads=1`: tested at
+   1e-12, with exact equality reported.
+3. **A four-thread rung.** New `docs/PRIORITIES.md` row: `hgam.bam(nthreads=4)` with `[fast]` and
+   `kernel_all_rows=True`, against `mgcv::bam(nthreads=4)`, with BLAS and OpenMP at 4 threads on both sides, no
+   slower on the synthetic frame at 10^6 and 10^7, measured by the one-machine `bench` with a new `nthreads`
+   input. Every key-result gate holds.
+4. **Memory headroom.** Peak resident memory of the default fit at 3 x 10^7 is 7000 MB or less, about 15% under the
+   8192 MB gate, which stays as it is. Results unchanged.
+5. **X beta.** Port `Xbd`'s structure for X beta only if a tier-1 profile after slice 3 still shows X beta above
+   10% of a one-thread fit at 10^7. Held to the dense `X @ beta` at 1e-8 and to the existing `Xbd` fixture
+   (`make_fixtures.R` section 52).
+6. **No regression.** Every fixture test passes. The 0.2 one-thread gates hold: synthetic within 2.5x, whole years
+   no slower, 8192 MB at 3 x 10^7.
+7. **Released.** `CHANGELOG.md` has a 0.3.0 section, `hgam.__version__` is 0.3.0, and Jonathan pushes tag `v0.3.0`.
+
+**Stop rules.** Do not tune past the gates. A thread count other than 1 never changes a result. If the four-thread
+rung misses after slice 3, record the numbers and ask Jonathan before trying anything else. If mgcv cannot fit a
+rung on the runner, measure that rung for hgam alone. Anything outside these items goes in `docs/DEFERRED.md`.
+
+### Slices
+
+Each slice is one pull request with the usual review. Tier-3 numbers come from `bench` dispatches, which Jonathan
+runs when a slice asks for them under "Questions for Jonathan".
+
+1. **One-machine `bench`.** One job: mgcv through `docker run` on the pinned image, alternated with hgam three times;
+   `compare.py` judges time on the median per-pair ratio. Keep the `n`, `whole_years`, `extras` and
+   `distinct_share` inputs. Re-measure the 0.2 ladder under it, so later slices start from a fair baseline.
+2. **Memory at 3 x 10^7.** Profile the default fit's peak (tier 1, `tracemalloc` and sampled RSS, as in finding
+   0003) and cut it to 7000 MB or less without changing results.
+3. **Threads (finding 0004).** A thread pool over the `XWXd` sub-blocks, ordered by cost as mgcv does; row blocks for
+   `diag_xvx`; `nthreads` wired through `bam()`. Identity tests against `nthreads=1`. Measure 1, 2 and 4 threads at
+   tier 1, and peak memory at 3 x 10^7 with threads on.
+4. **The four-thread rung.** A `bench` input `nthreads` that sets both sides (hgam's `nthreads`, mgcv's `nthreads`,
+   and `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS`), defaulting to 1. Propose the PRIORITIES row from item 3 for
+   Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads.
+5. **X beta**, only under item 5's condition.
+6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
+   threads at 10^6 and 10^7), CHANGELOG, version 0.3.0. Jonathan tags.
+
+Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
+
 ## M0, second slice: move the engine (done 2026-11-15)
 
 The starting point is the engine in `jonathancrawford05/polaris-re`: about 9,700 lines in 27 files

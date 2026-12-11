@@ -665,7 +665,7 @@ replaces the refusal-only cases `test_production_frame`'s "3 by on re" and `test
 `s(f, by=g, bs="re")`. mgcv warns "model has repeated 1-d smooths of same variable" (gam.side, mgcv.r); re has
 `side.constrain = FALSE`, so nothing is constrained, as in hgam. Tests: 1239 + 7 skipped.
 
-**Slice 3, second step done (2026-12-11, ninety-ninth slice, same run, PR on `claude/dazzling-fermi-fpgkd1`).**
+**Slice 3, second step done (2026-12-11, ninety-ninth slice, same run, PR on `claude/re-by-predict-17970315132796`; the session branch could not be reused: the proxy refused force-pushing it after #113 merged).**
 `predict_compact_ported` lets `re` with a numeric by through; `_predict_smooth` lays it out as `compact_design` does
 (the by column, then the unscaled indicator, `dt` 2, not indexed). Section 62 (`re_numeric_by_predict`:
 `predict(b61, nd61, se.fit = TRUE)`, rows 10001 to 12000): eta 2.1e-13, se 1.4e-13 relative (tier 1); compact vs

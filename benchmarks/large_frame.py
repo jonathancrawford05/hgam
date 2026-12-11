@@ -25,6 +25,8 @@ from typing import Any
 import numpy as np
 
 import hgam
+from hgam.engine import discrete_ops
+from hgam.frontend import discrete_design
 from hgam.frontend.api import Factor
 from hgam.frontend.discrete import discretise_frame
 
@@ -190,6 +192,8 @@ def run_data(data: dict[str, Any], n: int, repeats: int = 3) -> dict[str, Any]:
         "time_s": statistics.median(times),
         "times_s": times,
         "peak_rss_mb": peak_rss_mb(),
+        "kernel": discrete_ops._KERNEL is not None,
+        "distinct_share": discrete_design.DISTINCT_SHARE,
         "converged": bool(b.converged),
         "labels": list(b.smooth_labels),
         "n_coef": int(b.coef.size),
@@ -211,7 +215,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--whole-years", action="store_true", help="AttdAge and PolYear floored to whole years"
     )
+    parser.add_argument(
+        "--distinct-share",
+        type=float,
+        default=None,
+        help="override hgam's DISTINCT_SHARE for this run (measurement only; 1.0 puts the row reduction, and "
+        "with the extra 'fast' the compiled XWXd kernel, on every row)",
+    )
     args = parser.parse_args(argv)
+    if args.distinct_share is not None:
+        if not 0.0 < args.distinct_share <= 1.0:
+            parser.error("--distinct-share must be in (0, 1]")
+        discrete_design.DISTINCT_SHARE = args.distinct_share
     result = run(args.n, args.repeats, args.whole_years)
     with open(args.out, "w") as fh:
         json.dump(result, fh, indent=1)

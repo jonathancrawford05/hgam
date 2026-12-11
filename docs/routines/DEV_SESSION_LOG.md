@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-11 (on PR #105): bench `extras` and `distinct_share` inputs; slice 6 design note
+
+Jonathan's request after slice 5. `bench.yml` gains `extras` (adds `--extra <name>` to the hgam job's `uv sync`) and `distinct_share` (a measurement-only override of `DISTINCT_SHARE` through the new `large_frame.py --distinct-share`). Both default to empty, so default dispatches are unchanged. The second input is needed because `cross_products` takes the `[fast]` kernel only where the row reduction is on, and on the synthetic frame it is off at 10^6 and 10^7: `extras=fast` alone would time the default path. The JSON records `kernel` and `distinct_share`, and `compare.py` prints them. Checked at 10^5 with `fast` installed: the kernel engaged, eta moved 8.5e-7, and the fit took 5.6 s against 6.7 s.
+Finding 0004: the slice 6 design note (a thread pool over `XWXd` sub-blocks, as mgcv's OpenMP loop does, identical to one thread) and the draft PRIORITIES wording for a k-thread rung. Neither is applied.
+Tests: 1203 + 5 skipped → 1204 + 5 skipped (+1). `make lint` clean. No engine change.
+
 ## 2026-12-10 (ninety-second slice, on PR #105): PLAN 0.2 slice 5, compression
 
 On Jonathan's decision after the tier-3 misses. `_unique_rows` has a 1-d sort for one column (it was `np.unique(axis=0)` on n x 1, about 10 s a call at 10^7) and text ranks with a mixed-radix key for several columns. `compress_covariates` drops its third call. Measured first, as he asked: the distinct share and hgam's and mgcv's profiles at 10^7 (finding 0003).

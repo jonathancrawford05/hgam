@@ -113,6 +113,11 @@ def main(argv: list[str] | None = None) -> int:
     rows = key_result_rows(h, m) + run_time_rows(h, m)
     print(f"## Large-frame benchmark, n = {h['n']}\n")
     print(f"hgam {h.get('version', '?')} against mgcv {m.get('version', '?')}.\n")
+    if "kernel" in h:
+        print(
+            f"hgam's X'WX: compiled kernel {'on' if h['kernel'] else 'off'} (extra 'fast'), "
+            f"DISTINCT_SHARE {h['distinct_share']}.\n"
+        )
     print(table(rows))
     missed = [r.quantity for r in rows if not r.ok]
     print("\nAll gates met." if not missed else f"\nMissed: {', '.join(missed)}.")

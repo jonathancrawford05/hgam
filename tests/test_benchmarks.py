@@ -238,3 +238,17 @@ def test_maxrss_is_read_in_its_platforms_unit(large_frame):
     # ru_maxrss is in KB on Linux and in bytes on macOS.
     assert large_frame.maxrss_mb(2048, "linux") == 2.0
     assert large_frame.maxrss_mb(2 * 1024 * 1024, "darwin") == 2.0
+
+
+def test_large_frame_records_the_xwx_path_and_takes_a_distinct_share(large_frame, tmp_path, monkeypatch):
+    from hgam.frontend import discrete_design
+
+    monkeypatch.setattr(discrete_design, "DISTINCT_SHARE", discrete_design.DISTINCT_SHARE)  # restored after
+    out = tmp_path / "h.json"
+    assert (
+        large_frame.main(["--n", "4000", "--out", str(out), "--repeats", "1", "--distinct-share", "1.0"]) == 0
+    )
+    h = json.loads(out.read_text())
+    assert h["distinct_share"] == 1.0 and isinstance(h["kernel"], bool)
+    with pytest.raises(SystemExit):
+        large_frame.main(["--n", "4000", "--out", str(out), "--distinct-share", "0"])

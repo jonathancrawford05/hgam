@@ -36,6 +36,7 @@ from hgam.engine.gam_model import (
     _per_term_edf,
     _warn_if_rank_deficient,
     assemble_model_design,
+    design_width,
     owned,
     pivot_design,
     resolve_family,
@@ -45,9 +46,18 @@ from hgam.engine.gam_term_spec import ModelSpec
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.bam_fitd import bam_fitd
 from hgam.frontend.discrete import DiscreteIndex, binned_frame, discrete_index
-from hgam.frontend.discrete_design import CompactDesign, compact_design, kernel_all_rows
+from hgam.frontend.discrete_design import CHUNK_BYTES, CompactDesign, compact_design, kernel_all_rows
 
-__all__ = ["DENSE_REFERENCE", "fit_engine_bam"]
+__all__ = ["DENSE_DESIGN_BYTES", "DENSE_REFERENCE", "fit_engine_bam"]
+
+DENSE_DESIGN_BYTES = 64 * CHUNK_BYTES
+"""The largest n x p design (8 bytes a cell) a discrete fit builds for a model whose compact design is not
+ported: 256 MiB. Above it ``fit_engine_bam`` refuses by name, with the estimated size, before building it
+(PLAN 0.3 slice 1; PRIORITIES, "The production specification"). hgam's, no mgcv counterpart: mgcv never
+forms the dense design in ``bam(discrete = TRUE)``. The largest such design in the test suite is 1.9 MB
+(12 000 x 20, a t2 fit); the production formula's, before ``re`` was in the compact design, was 77.7 GiB
+(8 953 783 x 1164)."""
+
 
 DENSE_REFERENCE = False
 """hgam's reference route for tests, not an mgcv option: when ``True``, a model whose compact design is ported
@@ -99,7 +109,9 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
     # discrete_model_frame is discrete_index(...).mf0; the index is kept for bam's compact design.
     index = discrete_index(model, data, y)
     mf0 = index.mf0
-    compact = _compact_or_none(model, data, y, index)
+    compact, refusal = _compact_or_none(model, data, y, index)
+    if compact is None:
+        _refuse_large_dense_design(model, mf0, int(np.asarray(y).shape[0]), refusal)
     raw = data
     # discretise_frame's binned covariates, read from the index (binned_frame: mf0[name][k[, name]], no second
     # compression). Where the compact design is ported the fit reads no covariate through them, so they are
@@ -205,17 +217,33 @@ def _without_x(design: ModelDesign) -> ModelDesign:
 
 def _compact_or_none(
     model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray, index: DiscreteIndex
-) -> CompactDesign | None:
+) -> tuple[CompactDesign | None, str | None]:
     """bam's compact design (:func:`~hgam.frontend.discrete_design.compact_design`) for ``bgam.fitd``'s
-    products, or ``None`` for a model with a term it does not port yet. Those models keep the dense design's
-    ``X beta`` and cross products, which give the same results up to summation order
-    (``tests/test_discrete_xwxd.py``)."""
+    products, or ``None`` and ``compact_design``'s refusal for a model with a term it does not port yet. Those
+    models keep the dense design's ``X beta`` and cross products, which give the same results up to summation
+    order (``tests/test_discrete_xwxd.py``), up to :data:`DENSE_DESIGN_BYTES`."""
     try:
-        return compact_design(model, data, y, index=index)
+        return compact_design(model, data, y, index=index), None
     except HgamNotImplementedError as exc:
         if kernel_all_rows():
             raise HgamNotImplementedError(
                 "bam(): kernel_all_rows=True needs the compact design, which does not port this model "
                 f"({exc})"
             ) from exc
-        return None
+        return None, str(exc)
+
+
+def _refuse_large_dense_design(
+    model: ModelSpec, mf0: Mapping[str, np.ndarray], n: int, refusal: str | None
+) -> None:
+    """Refuse, before it is built, an n x p dense design above :data:`DENSE_DESIGN_BYTES`. ``p`` is read from
+    the design on ``mf0``'s rows (at most n, usually far fewer), which has the data design's columns."""
+    with constraint_frame(mf0):
+        p = design_width(assemble_model_design(model, mf0))
+    size = 8 * n * p
+    if size > DENSE_DESIGN_BYTES:
+        raise HgamNotImplementedError(
+            f"bam(discrete=True): {refusal} Without the compact design the fit would build the dense "
+            f"{n} x {p} design, {size / 2**30:.3g} GiB, above the {DENSE_DESIGN_BYTES / 2**20:.0f} MiB the "
+            "dense route is allowed; refused before any allocation of that size."
+        )

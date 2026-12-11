@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-11 (ninety-third slice): PLAN 0.3 slice 1, first step (the dense-design guard)
+
+A discrete fit whose compact design is not ported (today `re`, `te`, `t2`, `tp`) keeps the dense route only while the n x p design is at most `DENSE_DESIGN_BYTES` (64 x `CHUNK_BYTES`, 256 MiB; the test suite's largest is 1.9 MB). Above that, `fit_engine_bam` refuses with `compact_design`'s reason and the estimated size before building it: p is read from the design on `mf0`'s rows. A `re` model at 2 x 10^6 rows with 1000 levels (15 GiB dense) is refused in 1.8 s at a 453 MB peak.
+Tests: 1207 + 7 skipped → 1210 + 7 skipped (+3, `tests/test_dense_design_guard.py`). `make lint` clean. No fixture (hgam's guard, no mgcv counterpart). Nothing deferred.
+Next: slice 1's second step, the production-shaped frame and formula with mgcv's fits at 10^5 and 10^6. The formula's exact text is not in the repository (see `CONTINUATION.md`).
+
 ## 2026-12-11 (PR #107): 0.3 planned (the production specification)
 
 Planning session, no code. Jonathan's private validation run of 0.2.0 on his production formula (8.95 million rows)

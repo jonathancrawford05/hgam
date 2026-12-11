@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification). Before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-11, the ninety-third slice: PLAN 0.3 slice 1, first step (the dense-design guard). Before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -599,11 +599,32 @@ design has no `"x"`. Tests: 1113, no xfail.
 ## Next slice
 
 **0.3 (planned 2026-12-11, PR #107).** 0.2.0 is released. The work is **0.3: the production specification**
-(`docs/PLAN.md`): make Jonathan's production formula fit as written at 9 x 10^6 rows. Jonathan decided on PR #107
-that it comes first; "threads and a fair benchmark" (PR #106, planned as 0.3) is now **0.4** and waits for the
-0.3.0 release. Start with 0.3 slice 1 (production-shaped frame in both languages with 100 companies and 1000
-treaties, prior weights and an offset; mgcv reference fits; and a fail-fast refusal instead of the dense n x p
-fallback in `bam_fit`). The 0.2 notes below are history.
+(`docs/PLAN.md`): make Jonathan's production formula fit as written at 9 x 10^6 rows. "Threads and a fair
+benchmark" is **0.4** and waits for the 0.3.0 release.
+
+**Slice 1, first step done (2026-12-11, ninety-third slice, PR on `claude/dazzling-fermi-gi34p3`).** A
+discrete fit whose compact design is not ported keeps the dense n x p route only up to
+`bam_fit.DENSE_DESIGN_BYTES` (256 MiB, 64 x `CHUNK_BYTES`; the suite's largest is 1.9 MB). Above it,
+`fit_engine_bam` raises `HgamNotImplementedError` with `compact_design`'s reason (the term by name) and the
+estimated size, before building it (p from the design on `mf0`). `tests/test_dense_design_guard.py`. Tests: 1210 +
+7 skipped. This meets PRIORITIES' 0.3 row "any term the compact design does not port ... refused by name before
+any allocation that scales as n x p" for designs above the budget; below it the dense route stays as it was.
+
+**Next slice: slice 1, second step.** `benchmarks/production_frame.py` and `production_frame.R` (the columns in
+PLAN 0.3, "The production-shaped benchmark frame"; 100 companies, 1000 treaties, both configurable; integer
+arithmetic, as `large_frame`), `make_fixtures.R` recording mgcv's fit at 10^5 (tier 1; 10^6 measured, recorded
+in a finding, not a fixture), and a test listing hgam's refusals on that formula today (each gap's
+`NotImplementedError`, by name). Record in the same fixture section the gap-table measurements the #107 review
+asked for: `cr` with `m = 1` equal to the default fit (eta 0), the ordered `by` label `s(x):Smoke_oS`.
+
+**Open: the formula's exact text.** It is in Jonathan's gap report, not in this repository. Reconstructed from
+PLAN 0.3's gap table and columns (use it unless Jonathan corrects it; say so in that PR):
+`deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(age, by=Smoke_o,
+bs="cr", m=1) + s(duration, bs="cr") + s(log_Face_C, bs="cr") + ti(AA, Dur, bs="cr") + ti(AA, log_Face_Ct,
+bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) + s(company_treaty, bs="re") +
+offset(log_exposure_adj)`, `family = quasipoisson`, `weights = exposure_adj`, `discrete = TRUE, select = TRUE,
+scale = disp_grain`. Uncertain: which smooths carry `by = Smoke_o`, the `k` values, and which column is the prior
+weight.
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
 are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Jonathan decided Q1
@@ -796,8 +817,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
-results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
-0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for
-the next milestone and write its first slice here before starting it. If PLAN has none after 0.2, ask Jonathan under
-"Questions for Jonathan" and start nothing.
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 1, second step.

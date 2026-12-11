@@ -604,3 +604,21 @@ Synthetic frame, `bench` workflow, one thread, mgcv 1.9.4 in the pinned image; m
 - **The kernel on one thread closes 10^7:** 0.63 (hgam 453.7 s). Within the hgam job, the kernel run is 1.45x faster than the default run on the same frame. At 10^6 the kernel changes little (61.3 s against 63.1 s).
 - **mgcv's own time is noisy across runners:** at 10^7 it took 497.8 s on one runner and 716.0 s on another, for the same image and frame (it was 341.2 s on 2026-12-10). The ratio is within each dispatch, but the two 10^7 ratios come from different runners. Before a gate decision rests on 0.63, a repeat of each 10^7 case would show how much of the gap is runner variance.
 - **The kernel's memory:** at 10^7 it held 4301 MB against 2524 MB on the default path, through the index-pair cache and `distinct_rows` on every row. At 3 x 10^7 that projects above the 8192 MB gate. Not measured.
+
+## The final ladder at the release head (2026-12-11, Jonathan's dispatches on `016fd24`)
+
+`bench`, default install, one thread, mgcv 1.9.4; gates of `docs/PRIORITIES.md` as revised on PR #105.
+
+| frame | n | run | hgam s | mgcv s | ratio | gate | peak MB hgam / mgcv | eta max abs | result |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 48710101799 | 5.62 | 5.16 | 1.09 | 2.5x | 173 / 284 | 1.6e-6 | all gates met |
+| synthetic | 10^6 | 48710112095 | 34.26 | 72.86 | 0.47 | 2.5x | 402 / 894 | 1.3e-7 | all gates met |
+| synthetic | 10^7 | 48710121893 | 835.27 | 673.71 | 1.24 | 2.5x | 2524 / 5275 | 2.0e-10 | all gates met |
+| synthetic | 3 x 10^7 | 48710133086 | 1082.23 | killed (exit 137) after 1 h 27 m | n/a | hgam alone | 7807 / n/a | n/a | memory gate met (7807 <= 8192) |
+| whole years | 10^7 | 48710143344 | 59.74 | 344.38 | 0.17 | no slower | 2529 / 6264 | 2.8e-8 | all gates met |
+
+No synthetic rung is above 2.25x, so none is re-dispatched. Structure is exact at every compared rung: 8 labels,
+132 coefficients, 21 smoothing parameters, full rank. At 3 x 10^7 the time and memory come from the hgam job's
+log. Its `converged` flag is in the run's `bench-hgam` artifact, which this session cannot download (network
+policy). mgcv's time at 10^6 and 10^7 differs from earlier runs again (72.9 s and 673.7 s here). That is the
+runner variance finding 0005 describes.

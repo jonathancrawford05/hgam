@@ -8,16 +8,20 @@ release may change the API.
 Speed and large data. The discrete `bam` path now fits the exit model at 30 million rows inside 8 GB, without
 moving any key result: every fixture test of 0.1.0 still passes at its gates.
 
-Run time depends on how many rows share their binned covariates. Times below are on one thread with the
-default install (no `[fast]`), unless marked otherwise. The final ladder at the release head replaces the
-synthetic-frame figures.
+Run time depends on how many rows share their binned covariates. Times below are from the final ladder at the
+release head: one thread, the default install (no `[fast]`), mgcv 1.9.4 in the pinned image, the `bench`
+workflow (tier 3), medians of three fits after a warm-up.
 
-- **Many shared rows**, as experience data with whole-year ages and durations have: faster than mgcv. On the
-  whole-year benchmark frame at 3 x 10^7 rows, 688 s against mgcv 1.9.1's 1849 s (tier 1). On SOA ILEC data
-  from 10^6 to 3 x 10^7 rows, 0.17 to 0.58 of mgcv 1.9.4's time.
-- **Almost every row distinct**, as in the synthetic benchmark frame (tier 3, mgcv 1.9.4): 0.93 of mgcv's time
-  at 10^5, 0.86 at 10^6 and 1.32 at 10^7. mgcv could not fit 3 x 10^7 on the runner. hgam alone took 1439 s
-  and 7803 MB there, measured before the faster covariate binning.
+| frame | n | hgam | mgcv | hgam / mgcv |
+|---|---|---|---|---|
+| synthetic (almost every row distinct) | 10^5 | 5.6 s | 5.2 s | 1.09 |
+| synthetic | 10^6 | 34.3 s | 72.9 s | 0.47 |
+| synthetic | 10^7 | 835 s | 674 s | 1.24 |
+| synthetic | 3 x 10^7 | 1082 s, 7807 MB peak | could not fit on the runner | |
+| whole years | 10^7 | 59.7 s | 344 s | 0.17 |
+
+Every key result met its gate at every rung both sides fit. On SOA ILEC data with whole-year ages, from 10^6 to
+3 x 10^7 rows, hgam took 0.17 to 0.58 of mgcv's time (tier 1, Jonathan's machine).
 
 ### Large data
 

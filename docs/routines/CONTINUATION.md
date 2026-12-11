@@ -787,6 +787,8 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 - `compare.py` and `bench.yml` (`whole_years` input) implement it. The one-machine pairing is DEFERRED to 0.3.
 - Next: Jonathan's final ladder at the release head (synthetic, defaults, 10^5 to 3 x 10^7; whole years at 10^7). Then the CHANGELOG numbers from it, merge and tag.
 
+**Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
+
 **Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
 results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
 0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for

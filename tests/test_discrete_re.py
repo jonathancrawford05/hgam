@@ -23,11 +23,20 @@ import numpy as np
 import pytest
 
 import hgam
+import hgam.engine.discrete_ops as discrete_ops
+import hgam.engine.gam_model as gam_model
 import hgam.frontend.api as api
 from hgam.engine.discrete_ops import xwxd, xwyd
-from hgam.errors import HgamValidationError
+from hgam.engine.gam_model import EngineGAMFit
+from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend import bam_fit
-from hgam.frontend.discrete_design import compact_design, distinct_rows
+from hgam.frontend.discrete import discretise_frame
+from hgam.frontend.discrete_design import (
+    compact_design,
+    distinct_rows,
+    predict_compact_design,
+    predict_compact_ported,
+)
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
 FIXTURE = "bam_discrete_two_re"
@@ -69,6 +78,7 @@ def two_re(load_fixture_module):
         mp.setattr(api, "fit_engine_bam", capture)
         mp.setattr(bam_fit, "_compact_or_none", capture_compact)
         fit = hgam.bam(FORMULA, data, "quasipoisson", discrete=True)
+    seen["pf"] = pf
     return ref, data, fit, seen
 
 
@@ -111,7 +121,9 @@ def test_compact_design_matches_mgcvs_with_two_re_terms(two_re, margin):
     assert d_xb < GATE
 
 
-def test_cross_products_match_xwxd_and_the_dense_design(two_re, margin):
+def test_cross_products_match_xwxd_and_the_dense_design(two_re, margin, monkeypatch):
+    # Without the Numba kernel (the test-fast job has it), so the indexed path is the one held to XWXd.
+    monkeypatch.setattr(discrete_ops, "_KERNEL", None)
     ref, _, _, seen = two_re
     cd = compact_design(seen["model"], seen["data"], seen["y"])
     w, z = np.asarray(ref["w"]), np.asarray(ref["z"])
@@ -165,10 +177,11 @@ def test_re_blocks_are_indexed(two_re):
 
 @pytest.mark.parametrize("block_rows", [None, 777])
 @pytest.mark.parametrize("reduced", [False, True])
-def test_indexed_products_are_the_dense_rows_products(two_re, block_rows, reduced):
+def test_indexed_products_are_the_dense_rows_products(two_re, block_rows, reduced, monkeypatch):
     """The indexed accumulation (0.3 slice 2, second step) against the same design's chunked dense rows, at
     1e-12 of the largest entry: every block pair, with ``drop`` (a column of each kind removed), over
     several blocks of rows and on the distinct-row reduction."""
+    monkeypatch.setattr(discrete_ops, "_KERNEL", None)  # the Numba kernel would shadow both paths
     ref, _, _, seen = two_re
     cd = compact_design(seen["model"], seen["data"], seen["y"])
     drop = np.array([2, int(cd.lpip[cd.indexed[0]][3]), int(cd.lpip[cd.indexed[1]][0])])
@@ -187,3 +200,65 @@ def test_an_indexed_block_must_be_one_unconstrained_marginal(two_re):
     cd = compact_design(seen["model"], seen["data"], seen["y"])
     with pytest.raises(HgamValidationError, match="indexed block"):
         dataclasses.replace(cd, indexed=(len(cd.ts),))
+
+
+PREDICT = "bam_discrete_two_re_predict"
+
+
+@pytest.fixture(scope="module")
+def two_re_newdata(two_re, load_fixture_module):
+    """Section 60: rows ``first_row`` to ``first_row + n - 1`` of the same production frame, and mgcv's
+    ``predict(b59, newdata, se.fit = TRUE)`` there."""
+    ref = load_fixture_module(PREDICT)
+    pf = two_re[3]["pf"]
+    first, n = int(ref["first_row"]), int(ref["n"])
+    full = pf.frame(first + n, int(ref["companies"]), int(ref["treaties"]))
+    del full["Smoke_o"]
+    rows = np.arange(first, first + n)
+    newdata = {
+        k: (api.Factor(np.asarray(v.values)[rows], levels=v.levels) if isinstance(v, api.Factor) else v[rows])
+        for k, v in full.items()
+    }
+    return ref, newdata
+
+
+def test_predict_on_new_data_takes_the_compact_route_and_meets_the_gates(two_re, two_re_newdata, margin):
+    """``predict.bamd`` with ``re`` (0.3 slice 2, third step): eta and se against mgcv at the gates (1e-3
+    absolute, 1% relative), with no n x p matrix formed."""
+    _, _, fit, _ = two_re
+    ref, newdata = two_re_newdata
+    assert predict_compact_ported(fit.model)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(gam_model, "predict_design", lambda *a, **k: pytest.fail("dense design formed"))
+        eta, se = fit.predict(newdata, se_fit=True)
+    d_eta = float(np.max(np.abs(eta - np.asarray(ref["eta"]))))
+    d_se = float(np.max(np.abs(se / np.asarray(ref["se"]) - 1)))
+    margin("re predict.bamd", "eta, max abs", d_eta, "1e-3 abs", PREDICT)
+    margin("re predict.bamd", "se, max rel", d_se, "1% rel", PREDICT)
+    assert d_eta < 1e-3
+    assert d_se < 0.01
+
+
+def test_predict_compact_route_is_the_dense_route(two_re, two_re_newdata):
+    """The compact route against hgam's dense route at the same binned rows: a check between two hgam
+    routes, not parity evidence."""
+    _, _, fit, _ = two_re
+    _, newdata = two_re_newdata
+    eta, se = fit.predict(newdata, se_fit=True)
+    data = discretise_frame(fit.model, fit.encode(newdata))
+    eta0, se0 = EngineGAMFit.predict(fit, data, "link", se_fit=True)
+    offset = np.asarray(newdata["log_exposure_adj"], dtype=np.float64)
+    assert float(np.max(np.abs(eta - eta0))) < 1e-12 * max(1.0, float(np.max(np.abs(eta0 - offset))))
+    np.testing.assert_allclose(se, se0, rtol=1e-11)
+    design = predict_compact_design(fit.model, fit.term_states, fit.encode(newdata))
+    assert [design.labels[i] for i in design.indexed] == ["s(company)", "s(company_treaty)"]
+
+
+def test_predict_refuses_an_unseen_re_level(two_re, two_re_newdata):
+    _, _, fit, _ = two_re
+    _, newdata = two_re_newdata
+    data = fit.encode(newdata)
+    data["company"] = data["company"].copy()
+    data["company"][0] = 10
+    with pytest.raises(HgamNotImplementedError, match="unseen level"):
+        fit.predict(data, encoded=True)

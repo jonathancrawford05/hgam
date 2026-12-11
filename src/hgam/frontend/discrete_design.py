@@ -729,7 +729,7 @@ def predict_compact_ported(model: ModelSpec) -> bool:
         elif term.basis == "ti":
             if len(term.variables) != 2:
                 return False
-        elif term.basis not in ("cr", "sz"):
+        elif term.basis not in ("cr", "sz", "re"):
             return False
     return True
 
@@ -803,6 +803,15 @@ def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.
         margins = [(term.variables[0], d1), (term.variables[1], d2)]
         builder.block(term.label, margins, d1.shape[1] * d2.shape[1], [], 0)
         return
+    if term.basis == "re":
+        # PredictMat for re: model.matrix(~ g - 1) at newdata's levels, the fit's level set; indexed as in
+        # compact_design.
+        assert term.n_levels is not None
+        group = _codes(frame, term.variables[0], term.n_levels, term)
+        builder.indexed.append(len(builder.ts))
+        design = np.eye(term.n_levels, dtype=np.float64)[group]
+        builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
+        return
     if term.basis == "sz":
         assert term.n_levels is not None
         factor, smoothed = term.variables
@@ -815,8 +824,8 @@ def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.
         )
         return
     raise HgamNotImplementedError(
-        f"predict_compact_design: {term.label!r} is basis={term.basis!r}; only cr, ti, sz and factor terms "
-        "are ported."
+        f"predict_compact_design: {term.label!r} is basis={term.basis!r}; only cr, ti, sz, re and factor "
+        "terms are ported."
     )
 
 
@@ -845,8 +854,8 @@ def predict_compact_design(
         )
     if not predict_compact_ported(model):
         raise HgamNotImplementedError(
-            "predict_compact_design: the model has a term compact_design does not port (only cr, ti, sz and "
-            "factor terms); predict it through the dense design."
+            "predict_compact_design: the model has a term compact_design does not port (only cr, ti, sz, re "
+            "and factor terms); predict it through the dense design."
         )
     index = predict_index(model, data)
     frame = index.mf0
@@ -872,6 +881,7 @@ def predict_compact_design(
         qc=tuple(builder.qc),
         lpip=tuple(builder.lpip),
         labels=tuple(builder.labels),
+        indexed=tuple(builder.indexed),
         drop=drop,
         rows=_reduction(index.k, ks),
     )

@@ -1700,4 +1700,12 @@ put("bam_discrete_two_re", c(xbd_inputs(G59), list(n = 1e4, companies = 10, trea
   beta = unname(coef(b59)), xb = xbd_of(G59, coef(b59)), w = w59, z = z59, xwx = xwxd_of(G59, w59),
   xwy = xwyd_of(G59, w59, z59)),
   list(fit = c(bench_summary(b59, 1e4), list(scale = b59$scale, edf_total = sum(b59$edf))))))
+# 60. predict.bamd on new data from section 59's fit (docs/PLAN.md 0.3, slice 2, third step): rows 10001 to 12000 of
+# the same production frame (10 companies, 100 treaties), so new covariate values over the levels the fit saw. Each re
+# marginal on newdata is PredictMat's model.matrix(~ g - 1) at newdata's own levels (discrete.mf, full = TRUE).
+nd60 <- prod_frame(12000, 10, 100)[10001:12000, ]
+p60 <- predict(b59, newdata = nd60, se.fit = TRUE)
+stopifnot(all(is.finite(p60$fit)), all(p60$se.fit > 0))
+put("bam_discrete_two_re_predict", list(first_row = 10000, n = 2000, companies = 10, treaties = 100,
+  eta = as.numeric(p60$fit), se = as.numeric(p60$se.fit)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

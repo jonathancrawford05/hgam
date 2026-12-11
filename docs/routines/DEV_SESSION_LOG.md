@@ -1,5 +1,17 @@
 # Development session log
 
+## 2026-12-11 (PR #107): 0.3 planned (the production specification)
+
+Planning session, no code. Jonathan's private validation run of 0.2.0 on his production formula (8.95 million rows)
+failed with a 77.7 GiB allocation: `compact_design` does not port `re`, so `bam_fit._compact_or_none` fell back to
+the dense n x p design (p = 1164). Checked the six reported gaps against mgcv 1.9.1 on a 2000-row synthetic frame
+(`cr` ignores `m`; an ordered `by` gives one difference smooth; numeric slopes, `re` with a numeric `by` and a fixed
+`scale` all fit in discrete `bam`). Wrote the 0.3 section of `docs/PLAN.md` (eight slices), proposed gates in
+`docs/PRIORITIES.md` and pointed `CONTINUATION.md` at slice 1.
+On the review: rebased on #106, which had also planned a "0.3"; Jonathan put the production specification
+first, so threads and the fair benchmark became 0.4. Added the offset-with-weights slice, the 2.5x time gate and
+the level counts from his answers.
+
 ## 2026-12-11 (PR #106): the 0.3 plan
 
 `docs/PLAN.md` has the 0.3 milestone, "threads and a fair benchmark": a one-machine `bench`, 7000 MB at 3 x 10^7, threads (finding 0004), a four-thread rung for Jonathan to approve, and X beta only if still above 10% after threads. Review nits on #106: this log line, and slice 1 timing hgam alone at 3 x 10^7, so the job stays inside the 6-hour limit. No code change.
@@ -712,12 +724,3 @@ steps, and recorded in ADR 0001 that the project is the maintainer's own, with n
 Created the repository skeleton: package stub, GPL-2.0 licence text, CI, the fixture generator and
 three tier 1 fixtures, the exit test as a strict xfail, scope, plan and ADR 0001.
 Recorded the mgcv-rust check under `docs/findings/`.
-
-## 2026-12-11: 0.3 planned (the production specification)
-
-Planning session, no code. Jonathan's private validation run of 0.2.0 on his production formula (8.95 million rows)
-failed with a 77.7 GiB allocation: `compact_design` does not port `re`, so `bam_fit._compact_or_none` fell back to
-the dense n x p design (p = 1164). Checked the six reported gaps against mgcv 1.9.1 on a 2000-row synthetic frame
-(`cr` ignores `m`; an ordered `by` gives one difference smooth; numeric slopes, `re` with a numeric `by` and a fixed
-`scale` all fit in discrete `bam`). Wrote the 0.3 section of `docs/PLAN.md` (eight slices), proposed gates in
-`docs/PRIORITIES.md` and pointed `CONTINUATION.md` at slice 1.

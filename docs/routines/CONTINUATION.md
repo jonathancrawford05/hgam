@@ -598,12 +598,12 @@ design has no `"x"`. Tests: 1113, no xfail.
 
 ## Next slice
 
-**0.3 (2026-12-11, planned on `plan/production-formula`; waiting on Jonathan's merge and his answers on that pull
-request).** 0.2.0 is released. The work is **0.3: the production specification** (`docs/PLAN.md`): make
-Jonathan's production formula fit as written at 9 x 10^6 rows. Start with slice 1 (production-shaped frame in both
-languages, mgcv reference fits, and a fail-fast refusal instead of the dense n x p fallback in `bam_fit`). Do not
-start until the plan pull request is merged; the level counts and the formula details it asks for shape the frame.
-The 0.2 notes below are history.
+**0.3 (planned 2026-12-11, PR #107).** 0.2.0 is released. The work is **0.3: the production specification**
+(`docs/PLAN.md`): make Jonathan's production formula fit as written at 9 x 10^6 rows. Jonathan decided on PR #107
+that it comes first; "threads and a fair benchmark" (PR #106, planned as 0.3) is now **0.4** and waits for the
+0.3.0 release. Start with 0.3 slice 1 (production-shaped frame in both languages with 100 companies and 1000
+treaties, prior weights and an offset; mgcv reference fits; and a fail-fast refusal instead of the dense n x p
+fallback in `bam_fit`). The 0.2 notes below are history.
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
 are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Jonathan decided Q1

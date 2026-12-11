@@ -68,6 +68,10 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
 
 ## 0.3: the production specification ("slice 7", Jonathan, 2026-12-11)
 
+Jonathan decided on PR #107 (2026-12-11): this comes before threads and the fair benchmark (now 0.4). His answers
+there: the formula in his gap report is the one to gate, all smooths `cr`; production has prior weights beside
+the offset; about 100 companies and a little over 1000 treaties; 8 GB memory; run time within 2.5 times mgcv.
+
 0.2.0 is released. Jonathan's validation script (`validate_gammi.py`, his own machine, his own data; nothing from it
 is in this repository) tried the production mortality formula on 8,953,783 rows. It listed six gaps and then
 stopped with `MemoryError: Unable to allocate 77.7 GiB for an array with shape (8953783, 1164)`. 0.3 makes that
@@ -82,10 +86,11 @@ effects of about a thousand levels between them, p = 1164 and the dense design i
 The silent fallback is the first thing to fix: a discrete fit must never allocate an n x p design it cannot hold.
 Even with the memory solved, the chunked dense X'WX costs n p^2 per call, about 1.2e13 flops at this size, which is
 minutes per call and hours per fit. Random-effect blocks need mgcv's indexed accumulation (`XWXd` treats an `re`
-term as one factor margin: its own block is a diagonal summed over levels, its block against a smooth is one pass
-over the rows).
+term as an ordinary margin whose X is the identity on its levels: its own block is a diagonal summed over levels,
+its block against a smooth is one pass over the rows).
 
-### The gaps, checked against mgcv 1.9.1 (Jonathan's session, 2026-12-11; a 2000-row synthetic frame)
+### The gaps, checked against mgcv 1.9.1 (2026-12-11, a 2000-row synthetic frame, tier 1; slice 1 and slice 5's ADR
+record these as fixtures, the `cr` / `m` equality above all, since it skips a port)
 
 | # | Production term | hgam today | mgcv | Work |
 |---|---|---|---|---|
@@ -96,6 +101,7 @@ over the rows).
 | 4 | `bam(scale = disp_grain)`, quasipoisson | `scale=` refused | fixed scale: `scale.estimated` FALSE, the fREML criterion at known phi | port `bgam.fitd`'s `scale > 0` branch and `gam`'s known-scale REML; `summary`, `vcov`, `predict` use it |
 | 5 | `select = TRUE` with `s(x)` beside `s(x, by = factor)` | refused (ADR-258: measured on hgam's earlier outer search, 17 of 120 draws missed) | fits | re-measure on today's ported searches (`bgam.fitd` for bam, mgcv's `newton` for gam); lift where none miss |
 | 6 | `Smoke_o` ordered, in `by=` | refused | an ordered `by` drops its first level: one "difference" smooth, `s(x):Smoke_oS` | port `smoothCon`'s ordered-by branch (an ordered factor as a parametric main effect, `contr.poly`, stays refused unless production needs it) |
+| 7 | prior weights beside `offset(log_exposure_adj)`, discrete | refused (`discrete_model_frame`: "an offset together with prior weights is not ported") | fits | port `discrete.mf`'s parametric-frame handling of offset and weights together |
 
 Gaps 3, 4, 5 and the numeric slopes already work in mgcv's discrete `bam` on that frame (checked: `bam(y ~ f + z +
 s(x, bs = "cr"), discrete = TRUE)` and `bam(..., s(g, bs = "re", by = w), family = quasipoisson, discrete = TRUE,
@@ -123,7 +129,7 @@ tune past the gates. A gap that cannot be closed after one honest attempt at mgc
 `benchmarks/production_frame.py` and `production_frame.R` build the same frame from integer arithmetic, as
 `large_frame` does, with the production formula's columns: `Smoke` (factor) and `Smoke_o` (the same, ordered),
 three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`, `duration`, the `ti` margins
-`AA`, `Dur`, `log_Face_Ct`, `company` and `company_treaty` factors with Jonathan's level counts, `prefWO` numeric,
+`AA`, `Dur`, `log_Face_Ct`, `company` and `company_treaty` factors (defaults 100 and 1000 levels, configurable), `prefWO` numeric,
 `exposure_adj` and `log_exposure_adj`, and a quasipoisson death count. Each script fits the production formula with
 `bam(discrete = TRUE, select = TRUE, scale = disp_grain)` and writes the JSON `benchmarks/compare.py` reads.
 
@@ -135,7 +141,9 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    `compact_design` does not port fails fast rather than allocating 77.7 GiB.
 2. **`re` in the compact design.** An `re` term as one factor margin (`smooth.construct.re.smooth.spec`'s
    `tensor.smooth.spec` branch as bam builds it), with its X'WX blocks by indexed accumulation: the `re` x `re`
-   block as a sum over levels and `re` x other blocks in one pass over rows (`XWXd`'s factor branch). Held to
+   block as a sum over levels and `re` x other blocks in one pass over rows. mgcv has no `re`-specific branch: the
+   margin's X is the identity on its levels, and the diagonal block comes from `XWXd`'s general `i==j && si==1`
+   "just accumulate diagonal" path (`src/discrete.c`, mgcv 1.9-1, lines 1008 and 1144). Held to
    `mgcv:::XWXd` on a fixture with two `re` terms, and to the dense path at 1e-12. Measure one fit with p of about
    1200 at 10^6.
 3. **Numeric `by` on `re`** (gap 3), in `gam` and the compact design.
@@ -144,13 +152,15 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    because mgcv's `cr` constructor never reads it (an ADR records that, with the fixture showing equal fits).
 6. **Fixed scale** (gap 4): `bgam.fitd`'s and `gam`'s known-scale branches; `summary`, `vcov` and `predict` use
    the fixed scale. Held to mgcv fits with `scale` fixed, for quasipoisson and gaussian.
-7. **`select = TRUE` beside a factor `by`** (gap 5): re-run ADR-258's draws on today's searches, ordered `by`
+7. **Offset with prior weights** (gap 7): `discrete.mf`'s parametric frame carrying both; held to a discrete `bam`
+   fixture with both.
+8. **`select = TRUE` beside a factor `by`** (gap 5): re-run ADR-258's draws on today's searches, ordered `by`
    included; lift the refusal where no draw misses, keep it (with the numbers) where one does.
-8. **The production formula end to end:** the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
+9. **The production formula end to end:** the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
    mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
    and version.
 
-Expected size: 8 to 12 pull requests. Slices 3 to 6 are independent of each other and of slice 2 for `gam`;
+Expected size: 9 to 13 pull requests. Slices 3 to 7 are independent of each other and of slice 2 for `gam`;
 slice 2 is the one that unblocks the fit at full size.
 
 ## 0.2: speed and large data (Jonathan, 2026-12-02; done 2026-12-11, PR #105)
@@ -162,7 +172,7 @@ slice 2 is the one that unblocks the fit at full size.
 - No regression: every fixture test passes.
 - Real data: Jonathan's ILEC runs on PR #105.
 - Release: changelog and version 0.2.0. Jonathan pushes tag `v0.2.0` when #105 merges.
-- Slice 6 (threads) was not done: finding 0004 is for 0.3, with finding 0005's one-machine time gate.
+- Slice 6 (threads) was not done: finding 0004 is for 0.4 (planned as 0.3, renumbered on PR #107), with finding 0005's one-machine time gate.
 
 0.1.0 is released. 0.2 makes the discrete `bam` path fit at the size Jonathan's real models have, about 30 million
 rows, at least as fast as mgcv and inside a fixed memory budget, without moving any key result.
@@ -270,11 +280,15 @@ already held to mgcv.
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 
-## 0.3: threads and a fair benchmark (Jonathan, 2026-12-11)
+## 0.4: threads and a fair benchmark (Jonathan, 2026-12-11; planned as 0.3 on PR #106, renumbered on PR #107)
 
-0.2.0 is released. 0.3 takes the speed items 0.2 deferred: a `bench` that times both sides on one machine,
+Jonathan decided on PR #107 (2026-12-11) that the production specification comes first, as 0.3; this milestone
+is 0.4 and starts when 0.3 is released. Its memory gate (7000 MB at 3 x 10^7, the synthetic frame) is separate
+from 0.3's (8 GB at 9 x 10^6, the production frame); both hold once 0.4 is done.
+
+0.2.0 is released. 0.4 takes the speed items 0.2 deferred: a `bench` that times both sides on one machine,
 `nthreads` that really threads the discrete fit (finding 0004), more memory headroom at 3 x 10^7, and the `X beta`
-excess. The 0.2 gates stay. 0.3 adds a multi-thread gate and tightens the default path's memory at the top rung.
+excess. The 0.2 gates stay. 0.4 adds a multi-thread gate and tightens the default path's memory at the top rung.
 
 ### Where it starts (0.2.0's final ladder at `016fd24`, tier 3 unless stated)
 
@@ -290,7 +304,7 @@ excess. The 0.2 gates stay. 0.3 adds a multi-thread gate and tightens the defaul
 
 ### Definition of done
 
-0.3 is done when all of these hold, and then the work stops:
+0.4 is done when all of these hold, and then the work stops:
 
 1. **One-machine benchmark.** `bench` runs mgcv (the pinned image, through `docker run`) and hgam on one runner,
    alternating three pairs, and judges time on the median of the three per-pair ratios (finding 0005's design). The
@@ -309,7 +323,7 @@ excess. The 0.2 gates stay. 0.3 adds a multi-thread gate and tightens the defaul
    (`make_fixtures.R` section 52).
 6. **No regression.** Every fixture test passes. The 0.2 one-thread gates hold: synthetic within 2.5x, whole years
    no slower, 8192 MB at 3 x 10^7.
-7. **Released.** `CHANGELOG.md` has a 0.3.0 section, `hgam.__version__` is 0.3.0, and Jonathan pushes tag `v0.3.0`.
+7. **Released.** `CHANGELOG.md` has a 0.4.0 section, `hgam.__version__` is 0.4.0, and Jonathan pushes tag `v0.4.0`.
 
 **Stop rules.** Do not tune past the gates. A thread count other than 1 never changes a result. If the four-thread
 rung misses after slice 3, record the numbers and ask Jonathan before trying anything else. If mgcv cannot fit a
@@ -335,7 +349,7 @@ runs when a slice asks for them under "Questions for Jonathan".
    Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads.
 5. **X beta**, only under item 5's condition.
 6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
-   threads at 10^6 and 10^7), CHANGELOG, version 0.3.0. Jonathan tags.
+   threads at 10^6 and 10^7), CHANGELOG, version 0.4.0. Jonathan tags.
 
 Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
 

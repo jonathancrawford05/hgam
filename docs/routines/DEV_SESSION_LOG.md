@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-11 (ninety-fourth slice): PLAN 0.3 slice 1, second step (the production-shaped frame)
+
+`benchmarks/production_frame.py` / `.R` build the production-shaped frame (codes equal to R's up to row 9 x 10^6) and fit the reconstructed formula; `make_fixtures.R` section 58 records the frame, mgcv's fit at 10^5 (1273 coefficients, full rank, scale fixed) and two gaps (`cr` ignores `m`: eta difference 0; ordered by gives `s(age):Smoke_oS`). mgcv: 31.7 s / 847 MB at 10^5, 59.0 s / 1743 MB at 10^6 (finding 0006, tier 1).
+Tests: 1210 + 7 skipped → 1223 + 7 skipped (+13, `tests/test_production_frame.py`, which lists hgam's refusal of each gap by name). `make lint` clean. Nothing deferred.
+Next: slice 2, `re` in the compact design. The formula's exact text is still a reconstruction (question on the PR).
+
 ## 2026-12-11 (ninety-third slice): PLAN 0.3 slice 1, first step (the dense-design guard)
 
 A discrete fit whose compact design is not ported (today `re`, `te`, `t2`, `tp`) keeps the dense route only while the n x p design is at most `DENSE_DESIGN_BYTES` (64 x `CHUNK_BYTES`, 256 MiB; the test suite's largest is 1.9 MB). Above that, `fit_engine_bam` refuses with `compact_design`'s reason and the estimated size before building it: p is read from the design on `mf0`'s rows. A `re` model at 2 x 10^6 rows with 1000 levels (15 GiB dense) is refused in 1.8 s at a 453 MB peak.

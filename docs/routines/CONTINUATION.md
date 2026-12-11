@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-11, the ninety-third slice: PLAN 0.3 slice 1, first step (the dense-design guard). Before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-11, the ninety-fourth slice: PLAN 0.3 slice 1, second step (the production-shaped frame). Before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -610,15 +610,24 @@ estimated size, before building it (p from the design on `mf0`). `tests/test_den
 7 skipped. This meets PRIORITIES' 0.3 row "any term the compact design does not port ... refused by name before
 any allocation that scales as n x p" for designs above the budget; below it the dense route stays as it was.
 
-**Next slice: slice 1, second step.** `benchmarks/production_frame.py` and `production_frame.R` (the columns in
-PLAN 0.3, "The production-shaped benchmark frame"; 100 companies, 1000 treaties, both configurable; integer
-arithmetic, as `large_frame`), `make_fixtures.R` recording mgcv's fit at 10^5 (tier 1; 10^6 measured, recorded
-in a finding, not a fixture), and a test listing hgam's refusals on that formula today (each gap's
-`NotImplementedError`, by name). Record in the same fixture section the gap-table measurements the #107 review
-asked for: `cr` with `m = 1` equal to the default fit (eta 0), the ordered `by` label `s(x):Smoke_oS`.
+**Slice 1, second step done (2026-12-11, ninety-fourth slice, PR on `claude/dazzling-fermi-p0anok`).**
+`benchmarks/production_frame.py` / `production_frame.R` build the production-shaped frame (integer codes equal to
+R's up to row 9 x 10^6; 100 companies and 1000 treaties by default, both options) and fit the reconstructed
+formula below (`DISP_GRAIN = 1.25`). `make_fixtures.R` section 58: 58a the frame, 58b mgcv's fit at 10^5
+(`production_frame_1e5`: 1273 coefficients, full rank, 17 sp, scale fixed), 58c the gap measurements (`cr` ignores
+`m`: X, S and eta differences 0; the ordered by gives `s(age):Smoke_oS`, 9 coefficients). mgcv at 10^5: 31.7 s,
+847 MB; at 10^6: 59.0 s, 1743 MB (finding 0006). `tests/test_production_frame.py` lists hgam's refusals, one per gap;
+each slice removes its case and adds its fixture test. hgam has no ordered factor type: the benchmark passes
+`Smoke_o` as a small `OrderedFactor` dataclass, which `_column` refuses by name; slice 5 decides the real API.
+Tests: 1223 + 7 skipped. Slice 1 is done.
 
-**Open: the formula's exact text.** It is in Jonathan's gap report, not in this repository. Reconstructed from
-PLAN 0.3's gap table and columns (use it unless Jonathan corrects it; say so in that PR):
+**Next slice: slice 2, `re` in the compact design** (PLAN 0.3). First step: `compact_design` accepts `s(g, bs="re")`
+as one factor margin (X the identity on the levels, no constraint, qc 0), held to `mgcv:::XWXd` / `Xbd` on a new
+section with two `re` terms (the production frame at 10^4 with 10 companies and 100 treaties is enough), and to
+the dense path at 1e-12. Then measure one fit at 10^6 against finding 0006's 59 s.
+
+**Open: the formula's exact text.** It is in Jonathan's gap report, not in this repository. The benchmark uses
+this reconstruction (the PR asks Jonathan to correct it):
 `deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(age, by=Smoke_o,
 bs="cr", m=1) + s(duration, bs="cr") + s(log_Face_C, bs="cr") + ti(AA, Dur, bs="cr") + ti(AA, log_Face_Ct,
 bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) + s(company_treaty, bs="re") +
@@ -817,4 +826,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 1, second step.
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 2 (`re` in the compact design).

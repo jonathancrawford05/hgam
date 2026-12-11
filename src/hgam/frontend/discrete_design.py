@@ -16,9 +16,10 @@ interactions beside both main effects (``terms2tensor``'s contrasted margins, in
 ``cr`` alone (one constrained marginal) or with a numeric ``by`` (the ``by`` column, then the unconstrained
 basis); two-margin ``ti`` of cr margins (each margin constrained, ``qc = 0``); ``sz`` (a factor indicator
 margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast, ``qc = -1``);
-``re`` of one factor without ``by`` (``smooth.construct.re.smooth.spec``'s ``model.matrix(~ g - 1)``, one
+``re`` of one factor (``smooth.construct.re.smooth.spec``'s ``model.matrix(~ g - 1)``, one
 marginal: a one-variable ``re`` has ``dim`` 1, so bam's ``tensor.possible`` marking leaves it a plain smooth
-and its marginal is ``G$X[1:nr, first.para:last.para]``, the level indicator, ``qc = 0``).
+and its marginal is ``G$X[1:nr, first.para:last.para]``, the level indicator, ``qc = 0``), alone or with a
+numeric ``by`` (the ``by`` column first, then the indicator, ``dt = 2``).
 Everything else is refused by name. ``drop`` (``gam.side`` on te terms) is never set, since no ported term
 reaches it; the fit sets it to the columns hgam's rank pivot removes.
 
@@ -28,8 +29,8 @@ it gathers the dense rows of one block of data rows at a time from this design a
 passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10^5 to 10^7 rows (finding 0003,
 "Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
 
-Blocks listed in :attr:`CompactDesign.indexed` (every ``re``) are the exception: their products are
-accumulated by their index column, as ``XWXd`` does, and only the other blocks' dense rows are gathered
+Blocks listed in :attr:`CompactDesign.indexed` (every ``re`` without ``by``) are the exception: their products
+are accumulated by their index column, as ``XWXd`` does, and only the other blocks' dense rows are gathered
 (:meth:`CompactDesign._indexed_cross_products`). At p = 1111, about 1100 of them ``re``, one fit took 13.5 to
 15.4 s at 10^5 rows instead of 70.4 s (finding 0006, "Slice 2, second step").
 
@@ -55,10 +56,10 @@ import hgam.engine.discrete_ops as discrete_ops
 from hgam.engine.discrete_ops import diagxvxd, xbd, xwxd, xwyd, ztb
 from hgam.engine.gam_basis_cr import constraint_frame, cr_basis, ti_margins
 from hgam.engine.gam_basis_parametric import parametric_design
+from hgam.engine.gam_basis_re import re_basis
 from hgam.engine.gam_predict import TermState, _codes
 from hgam.engine.gam_term_build import (
     build_python_cr_term,
-    build_python_re_term,
     build_python_sz_term,
     ti_constraint_rows,
     ti_term_knots,
@@ -574,19 +575,25 @@ def _parametric(builder: _Builder, term: TermSpec, model: ModelSpec, frame: Mapp
 def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) -> None:
     """One smooth's block: a ``by`` column first, then the margins (``inherits(.., "tensor.smooth")``) or the
     smooth's own constrained columns ``G$X[, first.para:last.para]``."""
-    if term.by_factor is not None or (term.by is not None and term.basis != "cr"):
+    if term.by_factor is not None or (term.by is not None and term.basis not in ("cr", "re")):
         raise HgamNotImplementedError(
             f"compact_design: {term.label!r} has a by variable on a {term.basis!r} term; only a numeric by "
-            "on cr is ported."
+            "on cr or re is ported."
         )
     if term.basis == "re":
         # bam.r's "not a tensor smooth" branch: G$X[1:nr, first.para:last.para], the indicator of each of the
         # factor's first nr rows of mf0 (its levels, in discrete.mf's order), no constraint.
         assert term.n_levels is not None  # TermSpec guarantees this for basis='re'
         group = np.asarray(frame[term.variables[0]], dtype=np.int64)
-        design = build_python_re_term(group, term.n_levels, term).design
-        builder.indexed.append(len(builder.ts))
-        builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
+        design = re_basis(group, term.n_levels)[0]
+        if term.by is None:
+            builder.indexed.append(len(builder.ts))
+            builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
+            return
+        # A numeric by (apply.by = FALSE): the by values are the block's first marginal, the unscaled
+        # indicator its second (dt 2), so the block is not indexed.
+        margins = [(term.by, np.asarray(frame[term.by], dtype=np.float64)), (term.variables[0], design)]
+        builder.block(term.label, margins, term.n_levels, [], 0)
         return
     if term.basis == "cr":
         x = np.asarray(frame[term.variables[0]], dtype=np.float64)
@@ -725,6 +732,8 @@ def predict_compact_ported(model: ModelSpec) -> bool:
             if len(term.variables) > 2 or (len(term.variables) == 2 and not set(term.variables) <= mains):
                 return False
         elif term.by_factor is not None or (term.by is not None and term.basis != "cr"):
+            # a numeric by on re keeps the dense prediction route until predict.bamd's by marginal is held
+            # to a fixture
             return False
         elif term.basis == "ti":
             if len(term.variables) != 2:

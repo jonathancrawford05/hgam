@@ -81,7 +81,6 @@ def test_a_thin_plate_smooth_takes_a_by() -> None:
         ('y ~ s(x, bs="cr", fx=TRUE)', "argument 'fx'"),
         ('y ~ s(x, bs="cr", m=1)', "argument 'm'"),
         ('y ~ s(f, bs="re", k=3)', "takes no k"),
-        ('y ~ s(f, by=g, bs="re")', "by= on a random-effect"),
         ("y ~ te(x, z, w)", "3 margin"),
         ("y ~ t2(x, z, w)", "3 margin"),
         ("y ~ t2(x, z, full=TRUE)", "argument 'full'"),

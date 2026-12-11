@@ -1,10 +1,10 @@
 """A discrete fit refuses the dense n x p design above ``DENSE_DESIGN_BYTES`` (PLAN 0.3 slice 1).
 
-``bam(discrete = TRUE)`` never forms the dense design in mgcv. hgam builds it only for a model whose
-compact design is not ported yet (here an ``re`` term), and only up to 256 MiB; above that it refuses by
-name, with the estimated size, before any allocation that scales as n x p (PRIORITIES, "The production
-specification"). Jonathan's production run allocated 77.7 GiB on this route before it failed. hgam's
-guard, no mgcv counterpart, so no fixture: the refusal is the result.
+``bam(discrete = TRUE)`` never forms the dense design in mgcv. hgam builds it only for a model whose compact
+design is not ported yet (here a ``tp`` term; it was ``re`` until PLAN 0.3 slice 2 ported that), and only up
+to 256 MiB; above that it refuses by name, with the estimated size, before any allocation that scales as n x p
+(PRIORITIES, "The production specification"). Jonathan's production run allocated 77.7 GiB on this route
+before it failed. hgam's guard, no mgcv counterpart, so no fixture: the refusal is the result.
 """
 
 import numpy as np
@@ -14,7 +14,7 @@ import hgam
 import hgam.frontend.bam_fit as bam_fit
 from hgam.frontend.api import Factor
 
-FORMULA = 'y ~ s(x, bs="cr", k=6) + s(g, bs="re")'
+FORMULA = 'y ~ s(x, bs="tp", k=6) + s(g, bs="re")'
 
 
 def _frame(n: int, levels: int) -> dict[str, object]:
@@ -52,7 +52,7 @@ def test_a_dense_design_above_the_budget_is_refused_before_it_is_built():
     rows, out = _spied_fit(_frame(n, 1000))
     assert isinstance(out, hgam.errors.HgamNotImplementedError)
     message = str(out)
-    assert "s(g)" in message and "'re'" in message
+    assert "s(x)" in message and "'tp'" in message
     assert f"dense {n} x 1006 design, 0.3 GiB" in message and "256 MiB" in message
     assert rows and max(rows) < n
 

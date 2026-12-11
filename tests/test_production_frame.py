@@ -146,20 +146,6 @@ def test_hgam_refuses_a_fixed_scale(small_frame):
         )
 
 
-def test_re_terms_are_refused_before_the_dense_design_at_1e5(production_frame):
-    """Gap 0: ``compact_design`` does not port ``re`` (slice 2), and at 10^5 rows the dense design of the two
-    random effects (100000 x 1110, 0.83 GiB) is over ``DENSE_DESIGN_BYTES``, so the fit stops by name."""
-    data = production_frame.frame(100_000)
-    with pytest.raises(HgamNotImplementedError, match=r"'s\(company\)' is basis='re'.*100000 x 1110"):
-        hgam.bam(
-            "deaths ~ s(age, bs='cr') + s(company, bs='re') + s(company_treaty, bs='re')",
-            data,
-            "quasipoisson",
-            discrete=True,
-            select=True,
-        )
-
-
 def test_the_production_fit_is_refused_today(production_frame, small_frame):
     with pytest.raises(TypeError, match="scale"):
         production_frame.fit(small_frame)

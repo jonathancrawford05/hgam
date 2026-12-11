@@ -53,6 +53,20 @@ for hgam alone. mgcv and hgam run as separate jobs, so a ratio can mix two machi
 dispatched twice more, and judged on the median of the three ratios. Frames below the ladder, such as aggregated
 experience data, are outside this gate (`docs/DEFERRED.md`).
 
+### The production specification (0.3, decided 2026-12-11 on PR #107)
+
+Measured on the production-shaped synthetic frame (`docs/PLAN.md`, "0.3"), with the production formula as written:
+`bam(discrete = TRUE, select = TRUE, scale = <fixed>)`, quasipoisson log link, an offset, prior weights, two random effects
+(about 100 and 1000 levels). Same runner class and threading as above.
+
+| Quantity | Gate |
+|---|---|
+| Key results at 10^5 rows (fixture) | every gate in this file, per-term edf and the smooth-term rows included, against mgcv with the same fixed scale |
+| Key results at 10^6 and 9 x 10^6 rows | the same gates, against mgcv's fit of the same frame |
+| Wall time at 10^6 and 9 x 10^6 rows, default install | at most 2.5 times mgcv on the same frame |
+| Peak resident memory at 9 x 10^6 rows | 8 GB or less |
+| Any term the compact design does not port, discrete fit | refused by name before any allocation that scales as n x p |
+
 The 1e-3 gate reflects mgcv itself: on the same model its own `gam`, `bam` and `bam(discrete = TRUE)` differ by
 1e-3 to 4e-2 on the linear predictor (`docs/findings/0001-mgcv-rust-check.md`). Tighter agreement than mgcv has
 with itself is not a goal. Changing a gate is an "Always ask" item.

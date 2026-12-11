@@ -633,8 +633,9 @@ every cr smooth and ti margin). The benchmark's formula:
 bs="cr", m=1) + s(duration, bs="cr") + s(duration, by=Smoke_o, bs="cr", m=1) + s(log_Face_C, bs="cr") + ti(AA, Dur, bs="cr") + ti(AA, log_Face_Ct,
 bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) + s(company_treaty, bs="re") +
 offset(log_exposure_adj)`, `family = quasipoisson`, `weights = exposure_adj`, `discrete = TRUE, select = TRUE,
-scale = disp_grain`. Still unconfirmed: that `exposure_adj` is the prior weight, and `m = 1` on the duration
-by-smooth (`cr` ignores `m`, so it does not change the fit).
+scale = disp_grain`. Jonathan (PR #109): exposure can be taken from the prior weight for fitting; production uses
+exposure adjusted for the MI trend, a detail the synthetic frame leaves out. `m = 1` on the duration by-smooth is
+kept for symmetry (`cr` ignores `m`).
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
 are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Jonathan decided Q1

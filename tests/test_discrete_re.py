@@ -14,6 +14,7 @@ to its dense rows multiplied out at 1e-12; the fit at ``docs/PRIORITIES.md``'s g
 1%, per-term edf 0.05 or 1%).
 """
 
+import dataclasses
 import importlib.util
 import sys
 from pathlib import Path
@@ -24,8 +25,9 @@ import pytest
 import hgam
 import hgam.frontend.api as api
 from hgam.engine.discrete_ops import xwxd, xwyd
+from hgam.errors import HgamValidationError
 from hgam.frontend import bam_fit
-from hgam.frontend.discrete_design import compact_design
+from hgam.frontend.discrete_design import compact_design, distinct_rows
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
 FIXTURE = "bam_discrete_two_re"
@@ -153,3 +155,35 @@ def test_the_fit_meets_the_gates_against_mgcv(two_re, margin):
     margin("re discrete fit", "edf, fraction of gate", d_edf, "0.05 abs or 1%", FIXTURE)
     assert d_eta < 1e-3
     assert d_edf <= 1.0
+
+
+def test_re_blocks_are_indexed(two_re):
+    _, _, _, seen = two_re
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    assert [cd.labels[i] for i in cd.indexed] == ["s(company)", "s(company_treaty)"]
+
+
+@pytest.mark.parametrize("block_rows", [None, 777])
+@pytest.mark.parametrize("reduced", [False, True])
+def test_indexed_products_are_the_dense_rows_products(two_re, block_rows, reduced):
+    """The indexed accumulation (0.3 slice 2, second step) against the same design's chunked dense rows, at
+    1e-12 of the largest entry: every block pair, with ``drop`` (a column of each kind removed), over
+    several blocks of rows and on the distinct-row reduction."""
+    ref, _, _, seen = two_re
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    drop = np.array([2, int(cd.lpip[cd.indexed[0]][3]), int(cd.lpip[cd.indexed[1]][0])])
+    cd = dataclasses.replace(cd, drop=drop, rows=distinct_rows(cd.k, cd.ks) if reduced else None)
+    w, z = np.asarray(ref["w"]), np.asarray(ref["z"])
+    xwx, xwy = cd.cross_products(w, w * z, block_rows=block_rows)
+    chunked = dataclasses.replace(cd, indexed=())
+    xwx_c, xwy_c = chunked.cross_products(w, w * z, block_rows=block_rows)
+    assert xwx.shape == (cd.width, cd.width)
+    np.testing.assert_allclose(xwx, xwx_c, rtol=0, atol=1e-12 * np.abs(xwx_c).max())
+    np.testing.assert_allclose(xwy, xwy_c, rtol=0, atol=1e-12 * np.abs(xwy_c).max())
+
+
+def test_an_indexed_block_must_be_one_unconstrained_marginal(two_re):
+    _, _, _, seen = two_re
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    with pytest.raises(HgamValidationError, match="indexed block"):
+        dataclasses.replace(cd, indexed=(len(cd.ts),))

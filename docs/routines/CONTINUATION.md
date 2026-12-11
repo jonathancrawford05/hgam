@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design). Before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`). Before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -635,16 +635,24 @@ dense-design guard's tests use `tp` instead of `re` as their unported term. Timi
 Both are outside the 2.5x gate, as expected: the cross products are still the chunked dense rows. Tests: 1226 + 7
 skipped.
 
-**Next slice: slice 2, second step, indexed accumulation for `re` blocks.** `CompactDesign.cross_products` takes
-the dense rows for every block. For `re` blocks, use `xwxd`'s indexed path instead (already ported,
-`hgam.engine.discrete_ops`, held to section 53), or a per-block choice:
-- the `re` x `re` diagonal by `bincount` of w over levels (`XWXd`'s `i == j`, single-marginal "just accumulate
-  diagonal" path);
-- `re` x other blocks in one pass over rows (`XWXijs`, sparse via COO when `n > m_i m_j` is false).
+**Slice 2, second step done (2026-12-11, ninety-sixth slice, PR on `claude/dazzling-fermi-siblxd`).**
+`CompactDesign.indexed` lists the `re` blocks (set by `compact_design`; a block there must have dt 1 and qc 0).
+`cross_products` (chunked branch; the Numba kernel branch is unchanged) gathers dense rows for the other blocks only
+and accumulates each `re` block's products by its index column (`_indexed_cross_products`): diagonal by `bincount`,
+`re` x `re` by a SciPy COO over level pairs, `re` x the rest as `M' S`. Held to section 59's `XWXd` / `XWyd` at 1e-8
+(the existing test) and to the chunked path at 1e-12 with `drop`, several blocks and the distinct-row reduction
+(`tests/test_discrete_re.py`). Two `re` terms, one thread, on the session container: 13.5 to 15.4 s at 10^5 (was
+70.4), 18.9 to 22.7 s at 10^6 (was 119.5); mgcv on the runner 22.9 and 20.0 s (finding 0006). What is left of the fit
+is `Sl.fitChol`'s p x p algebra (about 10 s at p = 1111), not n-dependent. Tests: 1232 + 7 skipped.
 
-Measure on finding 0006's two-`re` model at 10^5 and 10^6 against mgcv's 22.9 s and 20.0 s. Hold the products to
-section 59 at 1e-8 and to the chunked path at 1e-12. Also still open in slice 2: `predict_compact_ported` refuses
-`re`, so `predict` on such a fit takes the dense route (`discretise_frame` + `predict_design`), which forms n x p.
+**Next slice: slice 2, third step, `predict` on the compact design with `re`.** `predict_compact_ported` returns
+False for an `re` term, so `GamFit.predict` on such a fit takes the dense route (`discretise_frame` +
+`predict_design`, n x p). Add `re` to `predict_compact_ported` and `_predict_smooth` (the level indicator at the new
+data's levels, as `compact_design`'s `_smooth` builds it; mark the block in `indexed` too). `diag_xvx` over every
+term is chunked dense rows at full p (p^2 per row); for `re` blocks the se needs only `V`'s `re` diagonal and cross
+blocks, so consider the same split there if it is slow at p = 1111. Hold eta and se against mgcv's
+`predict(b, newdata, se.fit = TRUE)` (section 59 has no predict record yet: add one to `make_fixtures.R`, R is
+installable with apt in this container) and against the dense route at 1e-12. Then slice 3 (numeric `by` on `re`).
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -848,4 +856,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 2, second step (indexed X'WX for `re`).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 2, third step (`predict` on the compact design with `re`).

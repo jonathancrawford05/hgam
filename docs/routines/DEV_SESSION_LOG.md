@@ -1,5 +1,10 @@
 # Development session log
 
+## 2026-12-11 (on PR #105): 0.2 done
+
+As Jonathan asked (comment 7620048062): his own-data re-run at `016fd24` is recorded in finding 0003. The CHANGELOG gets the ILEC numbers (0.58 / 0.22 / 0.17 on defaults; 0.47 / 0.20 / 0.16 with `[fast]`) and the 5% memory headroom at 3 x 10^7, and PLAN 0.2 is marked done. His "about 70% more memory" with `[fast]` is the synthetic frame's figure; on ILEC at 10^7 it is +8.5% (4975 / 4585 MB), recorded as such.
+No code change. Next: Jonathan merges #105 and tags `v0.2.0`.
+
 ## 2026-12-11 (on PR #105): the final ladder recorded
 
 Jonathan's final ladder at `016fd24` (default install, one thread) met every gate. Synthetic frame: 1.09, 0.47 and 1.24 at 10^5, 10^6 and 10^7. At 3 x 10^7 mgcv was killed, and hgam alone took 1082 s at 7807 MB, inside 8192 MB. Whole years at 10^7: 0.17. CHANGELOG and finding 0003 have the table. hgam's `converged` flag at 3 x 10^7 is in the run's artifact, which this session cannot download.

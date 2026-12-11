@@ -622,3 +622,18 @@ No synthetic rung is above 2.25x, so none is re-dispatched. Structure is exact a
 log. Its `converged` flag is in the run's `bench-hgam` artifact, which this session cannot download (network
 policy). mgcv's time at 10^6 and 10^7 differs from earlier runs again (72.9 s and 673.7 s here). That is the
 runner variance finding 0005 describes.
+
+**Own data re-run at the release head** (Jonathan, PR #105 comment 7620048062): ILEC 2012-19 mapped to the exit
+formula's columns, his machine, one thread, mgcv 1.9.4, `016fd24`.
+
+| frame | n | defaults: hgam / mgcv | `[fast]`: hgam / mgcv |
+|---|---|---|---|
+| rows | 10^5 | 0.58 | 0.47 |
+| rows | 10^6 | 0.22 | 0.20 |
+| rows | 10^7 | 0.17 | 0.16 |
+| aggregated cells | 57,104 | 1.27 (below the ladder; DEFERRED) | |
+
+Every key result passes at each size. Memory with `[fast]` at 10^7 was 4975 MB against 4585 MB on defaults
+(+8.5%). The "about 70% more" figure is the synthetic frame's (4.3 GB against 2.5 GB at 10^7, with
+`kernel_all_rows=True`). On whole-year data the reduction already runs, so `[fast]` adds little memory. The
+3 x 10^7 synthetic rung's 7807 MB peak leaves about 5% headroom under the 8192 MB gate.

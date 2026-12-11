@@ -66,7 +66,16 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    The release: Jonathan chose GitHub tag plus PyPI (PR #82, option (b), 2026-12-01); version, changelog and the
    release workflow are in the release PR (2026-12-01), and Jonathan pushes the tag `v0.1.0`.
 
-## 0.2: speed and large data (Jonathan, 2026-12-02)
+## 0.2: speed and large data (Jonathan, 2026-12-02; done 2026-12-11, PR #105)
+
+**Done.** Every item of the definition of done below holds under the gates as revised on PR #105
+(`docs/PRIORITIES.md`; finding 0005):
+- Ladder at `016fd24`: synthetic frame 1.09, 0.47 and 1.24 at 10^5, 10^6 and 10^7 (limit 2.5); hgam alone at
+  3 x 10^7, 7807 MB (limit 8192); whole years 0.17 at 10^7.
+- No regression: every fixture test passes.
+- Real data: Jonathan's ILEC runs on PR #105.
+- Release: changelog and version 0.2.0. Jonathan pushes tag `v0.2.0` when #105 merges.
+- Slice 6 (threads) was not done: finding 0004 is for 0.3, with finding 0005's one-machine time gate.
 
 0.1.0 is released. 0.2 makes the discrete `bam` path fit at the size Jonathan's real models have, about 30 million
 rows, at least as fast as mgcv and inside a fixed memory budget, without moving any key result.
@@ -169,7 +178,8 @@ already held to mgcv.
    Jonathan. He runs the script locally, answers on the pull request, merges and tags. (First step done 2026-12-06:
    `compare_private.py` and `compare_private.R` read a CSV, held to `make_fixtures.R` section 57. Parquet waits:
    it needs a reader that is not a dependency. Second step 2026-12-06: the 0.2.0 changelog and version, and the
-   question to Jonathan on its pull request.)
+   question to Jonathan on its pull request. Done 2026-12-11: the ladder and own-data reruns recorded in
+   finding 0003.)
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 

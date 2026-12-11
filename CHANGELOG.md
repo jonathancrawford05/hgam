@@ -20,8 +20,13 @@ workflow (tier 3), medians of three fits after a warm-up.
 | synthetic | 3 x 10^7 | 1082 s, 7807 MB peak | could not fit on the runner | |
 | whole years | 10^7 | 59.7 s | 344 s | 0.17 |
 
-Every key result met its gate at every rung both sides fit. On SOA ILEC data with whole-year ages, from 10^6 to
-3 x 10^7 rows, hgam took 0.17 to 0.58 of mgcv's time (tier 1, Jonathan's machine).
+Every key result met its gate at every rung both sides fit. At 3 x 10^7 rows the 7807 MB peak leaves about 5%
+headroom under the 8 GB gate.
+
+On SOA ILEC data (2012-19) with whole-year ages, re-run at the release head on Jonathan's machine (one thread,
+mgcv 1.9.4), hgam took 0.58 of mgcv's time at 10^5 rows, 0.22 at 10^6 and 0.17 at 10^7, with every key result
+passing. With `[fast]` it took 0.47, 0.20 and 0.16. A frame of 57,104 aggregated cells, below the benchmark's
+sizes, took 1.27 times mgcv's time.
 
 ### Large data
 

@@ -89,3 +89,21 @@ algebra (eigh, pivoted Cholesky, triangular solves, about 10 s), which does not 
 10^5-row training frame, one thread, session container: `predict(se_fit=True)` 2.8 s on the compact route against
 157.1 s on the dense route it used before (n x p with p = 1111). Section 60 holds it to mgcv's `predict.bamd`.
 
+
+## Slice 3, second step: a numeric `by` on `re`, fit and predict (2026-12-11)
+
+`s(company, bs="re", by=prefWO)` is one block of two marginals (the by column, then the indicator, `dt` 2), so it
+is not `indexed`; its rows are gathered with the other non-indexed blocks. Production frame, 100 companies, 1000
+treaties, one thread (BLAS and OpenMP), session container, one fit each in one process (tier 1):
+
+| n | two `re`: fit / predict(se) s | two `re` + `s(company, bs="re", by=prefWO)`: fit / predict(se) s |
+|---|---|---|
+| 10^5 | 12.6 / 3.1 (p = 1111) | 23.5 / 4.8 (p = 1211) |
+| 10^6 | 19.3 / 6.8 | 27.6 / 13.9 |
+
+The by term adds 8 to 11 s at both sizes. A profile of the 10^6 fit (32.3 s under cProfile): 18 calls of
+`cross_products` 7.7 s in all (gathering every non-indexed block's rows included), `_fit_chol` 9.0 s,
+`directions_through` (the rank pivot's search for unidentified directions) 7.1 s, factor encoding about 6 s. The
+pivot search and `_fit_chol` do not grow with n, and the by block's rows are a minority of the products, so the by
+is not folded into the indexed accumulation. mgcv was not timed on this formula; slice 9's ladder compares the
+production formula against mgcv.

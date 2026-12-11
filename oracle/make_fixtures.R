@@ -1734,4 +1734,11 @@ put("re_numeric_by", c(xbd_inputs(G61), list(n = 1e4, companies = 10, treaties =
   beta = unname(coef(b61)), xb = xbd_of(G61, coef(b61)), w = w61, xwx = xwxd_of(G61, w61),
   xwy = xwyd_of(G61, w61, z61),
   bam = c(bench_summary(b61, 1e4), list(scale = b61$scale)))))
+# 62. predict.bamd on new data from section 61's discrete fit (docs/PLAN.md 0.3, slice 3, second step): rows 10001 to
+# 12000 of the same frame (nd61). The by block's marginals on newdata are the by column (discrete.mf, full = TRUE)
+# and PredictMat's unscaled indicator (apply.by = FALSE), as in the fit.
+p62 <- predict(b61, newdata = nd61, se.fit = TRUE)
+stopifnot(all(is.finite(p62$fit)), all(p62$se.fit > 0))
+put("re_numeric_by_predict", list(first_row = 10000, n = 2000, companies = 10, treaties = 100,
+  eta = as.numeric(p62$fit), se = as.numeric(p62$se.fit)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

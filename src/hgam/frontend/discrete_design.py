@@ -731,9 +731,7 @@ def predict_compact_ported(model: ModelSpec) -> bool:
         if term.basis == "parametric":
             if len(term.variables) > 2 or (len(term.variables) == 2 and not set(term.variables) <= mains):
                 return False
-        elif term.by_factor is not None or (term.by is not None and term.basis != "cr"):
-            # a numeric by on re keeps the dense prediction route until predict.bamd's by marginal is held
-            # to a fixture
+        elif term.by_factor is not None or (term.by is not None and term.basis not in ("cr", "re")):
             return False
         elif term.basis == "ti":
             if len(term.variables) != 2:
@@ -817,9 +815,14 @@ def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.
         # compact_design.
         assert term.n_levels is not None
         group = _codes(frame, term.variables[0], term.n_levels, term)
-        builder.indexed.append(len(builder.ts))
         design = np.eye(term.n_levels, dtype=np.float64)[group]
-        builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
+        if term.by is None:
+            builder.indexed.append(len(builder.ts))
+            builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
+            return
+        # a numeric by: the by column, then the unscaled indicator (apply.by = FALSE), as compact_design
+        margins = [(term.by, np.asarray(frame[term.by], dtype=np.float64)), (term.variables[0], design)]
+        builder.block(term.label, margins, term.n_levels, [], 0)
         return
     if term.basis == "sz":
         assert term.n_levels is not None

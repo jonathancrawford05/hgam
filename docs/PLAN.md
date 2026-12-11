@@ -146,7 +146,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    "just accumulate diagonal" path (`src/discrete.c`, mgcv 1.9-1, lines 1008 and 1144). Held to
    `mgcv:::XWXd` on a fixture with two `re` terms, and to the dense path at 1e-12. Measure one fit with p of about
    1200 at 10^6.
-3. **Numeric `by` on `re`** (gap 3), in `gam` and the compact design (first step, `gam`, the dense predict and the compact design held to section 61, done 2026-12-11; next: `predict.bamd` on the compact design with the by marginal, and a measurement at 10^5 / 10^6).
+3. **Numeric `by` on `re`** (gap 3), in `gam` and the compact design (first step, `gam`, the dense predict and the compact design held to section 61, done 2026-12-11; second step, `predict.bamd` on the compact design held to section 62 and measured at 10^5 / 10^6 (finding 0006), done 2026-12-11. Slice 3 is done).
 4. **Numeric parametric terms** (gap 1), in `gam` and the compact design (`terms2tensor`'s numeric margins).
 5. **Ordered factor `by`** (gap 6) and **`m` on `cr`** (gap 2): `smoothCon`'s ordered branch; `m` accepted on `cr`
    because mgcv's `cr` constructor never reads it (an ADR records that, with the fixture showing equal fits).

@@ -10,9 +10,10 @@ unscaled indicator its second (``dt = 2``).
 companies, 100 treaties): 61a ``smoothCon``'s ``X``, ``S`` and ``C``; 61b a REML ``gam`` of ``deaths ~ Smoke +
 s(age, bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) + offset(log_exposure_adj)`` and its
 predict on rows 10001 to 12000; 61c the same formula's ``bam(discrete = TRUE)`` compact design, ``Xbd``,
-``XWXd`` / ``XWyd`` at the fit's weights, and the fit. Gates (docs/PRIORITIES.md): structure exact, basis,
-penalty and the compact design's products 1e-8 relative, eta 1e-3 absolute, se 1% relative, per-term edf 0.05
-or 1%.
+``XWXd`` / ``XWyd`` at the fit's weights, and the fit. Section 62 (``re_numeric_by_predict``) records
+``predict.bamd`` of the 61c fit on rows 10001 to 12000 (0.3 slice 3, second step). Gates (docs/PRIORITIES.md):
+structure exact, basis, penalty and the compact design's products 1e-8 relative, eta 1e-3 absolute, se 1%
+relative, per-term edf 0.05 or 1%.
 """
 
 import importlib.util
@@ -25,12 +26,15 @@ import pytest
 
 import hgam
 import hgam.engine.discrete_ops as discrete_ops
+import hgam.engine.gam_model as gam_model
 import hgam.frontend.api as api
+from hgam.engine.gam_model import EngineGAMFit
 from hgam.engine.gam_term_build import build_python_re_term
 from hgam.engine.gam_term_spec import TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend import bam_fit
-from hgam.frontend.discrete_design import compact_design
+from hgam.frontend.discrete import discretise_frame
+from hgam.frontend.discrete_design import compact_design, predict_compact_design, predict_compact_ported
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
 FIXTURE = "re_numeric_by"
@@ -90,6 +94,18 @@ def bam_fit_seen(setup):
     return fit, seen
 
 
+def _newdata(pf, ref, p) -> dict:
+    """Rows ``first_row`` to ``first_row + n - 1`` of the same production frame."""
+    first, n = int(p["first_row"]), int(p["n"])
+    full = pf.frame(first + n, int(ref["companies"]), int(ref["treaties"]))
+    del full["Smoke_o"]
+    rows = np.arange(first, first + n)
+    return {
+        k: (api.Factor(np.asarray(v.values)[rows], levels=v.levels) if isinstance(v, api.Factor) else v[rows])
+        for k, v in full.items()
+    }
+
+
 def _key_results(fit, data, r, rows):
     eta, se = fit.predict(data, se_fit=True)
     d_eta = float(np.max(np.abs(np.asarray(fit.eta)[rows] - np.asarray(r["eta"]))))
@@ -139,14 +155,7 @@ def test_gam_predict_on_new_data(setup, gam_fit, margin):
     """61b: predict on rows 10001 to 12000 (``PredictMat`` scales the indicator rows by newdata's by)."""
     ref, pf, _ = setup
     p = ref["predict"]
-    first, n = int(p["first_row"]), int(p["n"])
-    full = pf.frame(first + n, int(ref["companies"]), int(ref["treaties"]))
-    del full["Smoke_o"]
-    rows = np.arange(first, first + n)
-    newdata = {
-        k: (api.Factor(np.asarray(v.values)[rows], levels=v.levels) if isinstance(v, api.Factor) else v[rows])
-        for k, v in full.items()
-    }
+    newdata = _newdata(pf, ref, p)
     eta, se = gam_fit.predict(newdata, se_fit=True)
     d_eta = float(np.max(np.abs(eta - np.asarray(p["eta"]))))
     d_se = float(np.max(np.abs(se / np.asarray(p["se"]) - 1)))
@@ -211,3 +220,37 @@ def test_a_factor_by_on_re_is_refused(setup):
         hgam.gam(
             "deaths ~ s(age, bs='cr') + s(company, bs='re', by=Smoke)", data, "quasipoisson", method="REML"
         )
+
+
+PREDICT = "re_numeric_by_predict"
+
+
+def test_discrete_predict_takes_the_compact_route_and_meets_the_gates(setup, bam_fit_seen, margin):
+    """Section 62: ``predict.bamd`` of the 61c fit on 2000 new rows (0.3 slice 3, second step), with no n x p
+    design formed."""
+    from conftest import FIXTURES
+
+    ref, pf, _ = setup
+    with (FIXTURES / f"{PREDICT}.json").open() as fh:
+        p = json.load(fh)
+    fit, _ = bam_fit_seen
+    assert predict_compact_ported(fit.model)
+    newdata = _newdata(pf, ref, p)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(gam_model, "predict_design", lambda *a, **k: pytest.fail("dense design formed"))
+        eta, se = fit.predict(newdata, se_fit=True)
+    d_eta = float(np.max(np.abs(eta - np.asarray(p["eta"]))))
+    d_se = float(np.max(np.abs(se / np.asarray(p["se"]) - 1)))
+    margin("re with numeric by, predict.bamd", "eta, max abs", d_eta, "1e-3 abs", PREDICT)
+    margin("re with numeric by, predict.bamd", "se, max rel", d_se, "1% rel", PREDICT)
+    assert d_eta < 1e-3 and d_se < 0.01
+
+    # the compact route against hgam's dense route at the same binned rows: a check between two hgam routes
+    data = discretise_frame(fit.model, fit.encode(newdata))
+    eta0, se0 = EngineGAMFit.predict(fit, data, "link", se_fit=True)
+    offset = np.asarray(newdata["log_exposure_adj"], dtype=np.float64)
+    assert float(np.max(np.abs(eta - eta0))) < 1e-12 * max(1.0, float(np.max(np.abs(eta0 - offset))))
+    np.testing.assert_allclose(se, se0, rtol=1e-11)
+    design = predict_compact_design(fit.model, fit.term_states, fit.encode(newdata))
+    assert [design.labels[i] for i in design.indexed] == ["s(company)"]
+    assert list(design.dt)[-1] == 2  # the by block: the by column, then the indicator

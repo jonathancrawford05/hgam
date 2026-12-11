@@ -1652,4 +1652,33 @@ refused57 <- function(rows) {
 stopifnot(refused57("1,2,0.5,100,NaN,Low,NS"), refused57("1,2,0.5,Inf,0,Low,NS"), refused57("1,2,0.5,100,0,Low"),
   refused57(c(",,,,,,", "1,2,0.5,100,0,Low,NS")), refused57(c("  ", "1,2,0.5,100,0,Low,NS")),
   !refused57(c("", "1,2,0.5,100,0,Low,NS", "", "")))
+# 58. The production-shaped benchmark (benchmarks/production_frame.R, docs/PLAN.md "0.3", slice 1). 58a: the frame's
+# integer codes at the first 2000 rows and the last 1000 of 9e6 (the full-size rung), and at 500 rows with 7
+# companies and 30 treaties, so tests/test_production_frame.py holds production_frame.py's frame to R's exactly;
+# with the first 20 rows of every column. 58b: mgcv's record of the production fit at 10^5 (no times), scale fixed.
+# 58c: two gaps of PLAN 0.3's table, measured: cr ignores m (smoothCon's X and S, and a fit's eta, equal with and
+# without m = 1), and an ordered by gives one difference smooth labelled s(age):Smoke_oS.
+source("benchmarks/production_frame.R")
+i58 <- c(0:1999, 8999000:8999999)
+put("production_frame_integers", list(i = i58, codes = prod_frame_integers(as.numeric(i58)),
+  small = list(companies = 7, treaties = 30, codes = prod_frame_integers(as.numeric(0:499), 7, 30)),
+  head = lapply(prod_frame(20), function(col) if (is.factor(col)) as.character(col) else col)))
+b58 <- prod_fit(prod_frame(1e5))
+stopifnot(isTRUE(b58$converged), !b58$scale.estimated)
+put("production_frame_1e5", c(bench_summary(b58, 1e5),
+  list(scale = b58$scale, scale_estimated = b58$scale.estimated, formula = paste(deparse(prod_formula), collapse = ""),
+       disp_grain = disp_grain, companies = 100, treaties = 1000)))
+d58 <- prod_frame(1e4, 10, 100)
+sm58 <- function(...) smoothCon(s(age, bs = "cr", ...), d58, absorb.cons = TRUE)[[1]]
+cr_m <- sm58(m = 1); cr_0 <- sm58()
+f58 <- deaths ~ Smoke + s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr", m = 1) + s(duration, bs = "cr") +
+  offset(log_exposure_adj)
+g_m <- prod_fit(d58, f58)
+g_0 <- prod_fit(d58, deaths ~ Smoke + s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr") + s(duration, bs = "cr") +
+  offset(log_exposure_adj))
+put("production_gaps", list(
+  cr_m = list(X_diff = max(abs(cr_m$X - cr_0$X)), S_diff = max(abs(cr_m$S[[1]] - cr_0$S[[1]])),
+              eta_diff = max(abs(g_m$linear.predictors - g_0$linear.predictors))),
+  ordered_by = list(labels = sapply(g_m$smooth, function(s) s$label),
+                    term_coef = sapply(g_m$smooth, function(s) s$last.para - s$first.para + 1))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

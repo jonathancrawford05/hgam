@@ -1,0 +1,1 @@
+{"meta":{"mgcv":"1.9.1","r":"R version 4.3.3 (2024-02-29)","tier":1,"oracle_digest":""},"cr_m":{"X_diff":0,"S_diff":0,"eta_diff":0},"ordered_by":{"labels":["s(age)","s(age):Smoke_oS","s(duration)"],"term_coef":[9,9,9]}}

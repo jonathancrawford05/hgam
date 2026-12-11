@@ -135,7 +135,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
 
 ### Slices
 
-1. **Measure and guard** (done 2026-12-11: guard PR #108; frame, fixture section 58 and finding 0006 on the next PR). The production-shaped frame and formula in both languages, with mgcv's fit at 10^5 and
+1. **Measure and guard** (done 2026-12-11: guard PR #108; frame, fixture section 58 and finding 0006 PR #109). The production-shaped frame and formula in both languages, with mgcv's fit at 10^5 and
    10^6 recorded (tier 1), and hgam's list of refusals on it. In the same slice: `fit_engine_bam` refuses (by name,
    with the estimated size) instead of building a dense n x p design above `CHUNK_BYTES`-scale memory, so a term
    `compact_design` does not port fails fast rather than allocating 77.7 GiB.

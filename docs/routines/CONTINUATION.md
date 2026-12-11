@@ -614,9 +614,9 @@ any allocation that scales as n x p" for designs above the budget; below it the 
 `benchmarks/production_frame.py` / `production_frame.R` build the production-shaped frame (integer codes equal to
 R's up to row 9 x 10^6; 100 companies and 1000 treaties by default, both options) and fit the reconstructed
 formula below (`DISP_GRAIN = 1.25`). `make_fixtures.R` section 58: 58a the frame, 58b mgcv's fit at 10^5
-(`production_frame_1e5`: 1273 coefficients, full rank, 17 sp, scale fixed), 58c the gap measurements (`cr` ignores
-`m`: X, S and eta differences 0; the ordered by gives `s(age):Smoke_oS`, 9 coefficients). mgcv at 10^5: 31.7 s,
-847 MB; at 10^6: 59.0 s, 1743 MB (finding 0006). `tests/test_production_frame.py` lists hgam's refusals, one per gap;
+(`production_frame_1e5`: 1282 coefficients, full rank, 19 sp, scale fixed), 58c the gap measurements (`cr` ignores
+`m`: X, S and eta differences 0; the ordered by gives `s(age):Smoke_oS`, 9 coefficients). mgcv at 10^5: 38.7 s,
+838 MB; at 10^6: 59.9 s, 1787 MB (finding 0006). `tests/test_production_frame.py` lists hgam's refusals, one per gap;
 each slice removes its case and adds its fixture test. hgam has no ordered factor type: the benchmark passes
 `Smoke_o` as a small `OrderedFactor` dataclass, which `_column` refuses by name; slice 5 decides the real API.
 Tests: 1223 + 7 skipped. Slice 1 is done.
@@ -624,16 +624,17 @@ Tests: 1223 + 7 skipped. Slice 1 is done.
 **Next slice: slice 2, `re` in the compact design** (PLAN 0.3). First step: `compact_design` accepts `s(g, bs="re")`
 as one factor margin (X the identity on the levels, no constraint, qc 0), held to `mgcv:::XWXd` / `Xbd` on a new
 section with two `re` terms (the production frame at 10^4 with 10 companies and 100 treaties is enough), and to
-the dense path at 1e-12. Then measure one fit at 10^6 against finding 0006's 59 s.
+the dense path at 1e-12. Then measure one fit at 10^6 against finding 0006's 60 s.
 
-**Open: the formula's exact text.** It is in Jonathan's gap report, not in this repository. The benchmark uses
-this reconstruction (the PR asks Jonathan to correct it):
+**The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
+suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
+every cr smooth and ti margin). The benchmark's formula:
 `deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(age, by=Smoke_o,
-bs="cr", m=1) + s(duration, bs="cr") + s(log_Face_C, bs="cr") + ti(AA, Dur, bs="cr") + ti(AA, log_Face_Ct,
+bs="cr", m=1) + s(duration, bs="cr") + s(duration, by=Smoke_o, bs="cr", m=1) + s(log_Face_C, bs="cr") + ti(AA, Dur, bs="cr") + ti(AA, log_Face_Ct,
 bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) + s(company_treaty, bs="re") +
 offset(log_exposure_adj)`, `family = quasipoisson`, `weights = exposure_adj`, `discrete = TRUE, select = TRUE,
-scale = disp_grain`. Uncertain: which smooths carry `by = Smoke_o`, the `k` values, and which column is the prior
-weight.
+scale = disp_grain`. Still unconfirmed: that `exposure_adj` is the prior weight, and `m = 1` on the duration
+by-smooth (`cr` ignores `m`, so it does not change the fit).
 
 0.1.0 is released. The work is **0.2: speed and large data** (`docs/PLAN.md`). Slices 1 (Measure) and 2 (`Xbd`)
 are done; slice 3's 3a (`compact_design`) and 3b (`xwxd` / `xwyd`, held to section 53) are done. Jonathan decided Q1

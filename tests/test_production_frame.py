@@ -72,10 +72,20 @@ def test_mgcv_record_at_1e5_has_the_production_structure(production_frame, load_
     ref = load_fixture("production_frame_1e5")
     assert ref["converged"] and not ref["scale_estimated"]
     assert ref["scale"] == production_frame.DISP_GRAIN == ref["disp_grain"]
-    assert ref["rank"] == ref["n_coef"] == 1273
-    labels = [*re.findall(r"(?:s|ti)\(([^)]*)\)", production_frame.FORMULA)]
-    assert len(ref["labels"]) == len(labels) == 9
-    assert ref["labels"][1] == "s(age):Smoke_oS" and ref["labels"][7] == "s(company):prefWO"
+    assert ref["rank"] == ref["n_coef"] == 1282
+    assert len(re.findall(r"\b(?:s|ti)\(", production_frame.FORMULA)) == len(ref["labels"])
+    assert ref["labels"] == [
+        "s(age)",
+        "s(age):Smoke_oS",
+        "s(duration)",
+        "s(duration):Smoke_oS",
+        "s(log_Face_C)",
+        "ti(AA,Dur)",
+        "ti(AA,log_Face_Ct)",
+        "s(company)",
+        "s(company):prefWO",
+        "s(company_treaty)",
+    ]
     assert len(ref["rows"]) == len(ref["eta"]) == len(ref["se"]) == 1000
 
 

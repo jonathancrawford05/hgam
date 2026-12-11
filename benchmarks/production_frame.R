@@ -66,13 +66,15 @@ prod_frame <- function(n, companies = 100, treaties = 1000) {
 }
 
 prod_formula <- deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff +
-  s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr", m = 1) + s(duration, bs = "cr") +
+  s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr", m = 1) +
+  s(duration, bs = "cr") + s(duration, by = Smoke_o, bs = "cr", m = 1) +
   s(log_Face_C, bs = "cr") + ti(AA, Dur, bs = "cr") + ti(AA, log_Face_Ct, bs = "cr") +
   s(company, bs = "re") + s(company, bs = "re", by = prefWO) + s(company_treaty, bs = "re") +
   offset(log_exposure_adj)
-prod_fit <- function(d, formula = prod_formula) {
-  bam(formula, family = quasipoisson, weights = exposure_adj, data = d, method = "fREML", discrete = TRUE,
-      select = TRUE, scale = disp_grain, nthreads = 1)
+# knots: bam's knots argument (a list, one vector per covariate); NULL is mgcv's default placement.
+prod_fit <- function(d, formula = prod_formula, knots = NULL) {
+  bam(formula, family = quasipoisson, weights = exposure_adj, data = d, knots = knots, method = "fREML",
+      discrete = TRUE, select = TRUE, scale = disp_grain, nthreads = 1)
 }
 
 prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {

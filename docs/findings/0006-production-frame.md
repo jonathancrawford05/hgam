@@ -11,24 +11,26 @@ for code up to row 9 x 10^6 by `make_fixtures.R` section 58a and `tests/test_pro
 and `log_Face_Ct` its clip to [-1, 1.5], `Smoke` and the ordered `Smoke_o`, three `Pfd_*_Eff` slopes (16 values
 each, wearing off to 0 by year 16), `prefWO` (0/1), `company_treaty` (1000 levels, nested in `company`, 100
 levels), `exposure_adj` 0.5 to 10 with its log, and a death count from stochastic rounding of the expected
-count. The formula is the reconstruction in `CONTINUATION.md` (Jonathan's exact text is not in the repository),
+count. The formula is the reconstruction in `CONTINUATION.md`, with Jonathan's answers on PR #109: `by = Smoke_o`
+on both `age` and `duration`, default `k` (custom knots are passed through `knots=` in both scripts). It is
 fitted with `bam(family = quasipoisson, weights = exposure_adj, discrete = TRUE, select = TRUE, scale = 1.25)`.
 
 ## mgcv's fits
 
 | n | time (s) | peak RSS (MB) | coefficients | rank | sp | converged |
 |---|---|---|---|---|---|---|
-| 10^5 | 31.7 | 847 | 1273 | 1273 | 17 | yes |
-| 10^6 | 59.0 | 1743 | 1273 | 1273 | 17 | yes |
+| 10^5 | 38.7 | 838 | 1282 | 1282 | 19 | yes |
+| 10^6 | 59.9 | 1787 | 1282 | 1282 | 19 | yes |
 
-`scale.estimated` is FALSE at both sizes. Per-term edf at 10^6: the four parametric terms 1.0 each, `s(age)` 7.85,
-`s(age):Smoke_oS` 5.60, `s(duration)` 7.84, `s(log_Face_C)` 3.94, `ti(AA,Dur)` 14.1, `ti(AA,log_Face_Ct)` 10.7,
-`s(company)` 91.4, `s(company):prefWO` 92.1, `s(company_treaty)` 750.4. The records are
+`scale.estimated` is FALSE at both sizes. Per-term edf at 10^6: the four parametric terms 1.0 each, `s(age)` 7.76,
+`s(age):Smoke_oS` 5.54, `s(duration)` 7.42, `s(duration):Smoke_oS` 4.96, `s(log_Face_C)` 3.83, `ti(AA,Dur)` 12.3,
+`ti(AA,log_Face_Ct)` 10.7, `s(company)` 91.4, `s(company):prefWO` 92.1, `s(company_treaty)` 750.7. The records are
 `production_frame/mgcv_100000.json` and `mgcv_1000000.json`. The 10^5 fit (without times) is fixture
 `production_frame_1e5`, which slice 9 holds hgam to.
 
-Time grows far less than linearly from 10^5 to 10^6 (not profiled; with p = 1273 the p-cubed work per iteration
-is a plausible floor). At 2.5 times mgcv, hgam's budget at 10^6 is about 150 s.
+Time grows far less than linearly from 10^5 to 10^6 (not profiled; with p = 1282 the p-cubed work per iteration
+is a plausible floor). At 2.5 times mgcv, hgam's budget at 10^6 is about 150 s. (The first formula, without the duration difference
+smooth, took 31.7 s and 59.0 s.)
 
 ## The two gaps measured (section 58c, 10^4 rows, 10 companies, 100 treaties)
 

@@ -50,7 +50,8 @@ DISP_GRAIN = 1.25
 
 FORMULA = (
     "deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff"
-    " + s(age, bs='cr') + s(age, by=Smoke_o, bs='cr', m=1) + s(duration, bs='cr')"
+    " + s(age, bs='cr') + s(age, by=Smoke_o, bs='cr', m=1)"
+    " + s(duration, bs='cr') + s(duration, by=Smoke_o, bs='cr', m=1)"
     " + s(log_Face_C, bs='cr') + ti(AA, Dur, bs='cr') + ti(AA, log_Face_Ct, bs='cr')"
     " + s(company, bs='re') + s(company, bs='re', by=prefWO) + s(company_treaty, bs='re')"
     " + offset(log_exposure_adj)"
@@ -150,13 +151,15 @@ def frame(n: int, companies: int = 100, treaties: int = 1000) -> dict[str, Any]:
     }
 
 
-def fit(data: dict[str, Any]) -> Any:
-    """The production fit. ``hgam.bam`` has no ``scale=`` yet (PLAN 0.3 slice 6), so this raises today."""
+def fit(data: dict[str, Any], knots: dict[str, list[float]] | None = None) -> Any:
+    """The production fit, with mgcv's default knots unless ``knots`` (``bam``'s ``knots=``, one list per
+    covariate) is given. ``hgam.bam`` has no ``scale=`` yet (PLAN 0.3 slice 6), so this raises today."""
     return hgam.bam(  # type: ignore[call-arg]
         FORMULA,
         data=data,
         family="quasipoisson",
         weights="exposure_adj",
+        knots=knots,
         method="fREML",
         discrete=True,
         select=True,

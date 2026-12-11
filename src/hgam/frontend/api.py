@@ -945,10 +945,23 @@ def _build_model(
         elif call.basis == "re":
             refuse_knots(call.variable, call.text)
             levels = need_factor(call.variable).levels
+            re_label = call.text
+            if call.by is not None:
+                # smoothCon (smooth.r), numeric by: the indicator's rows times the by values, labelled
+                # "<label>:<by>". A factor by on re (one re per level) is not ported.
+                if _is_factor(_column(df, call.by)):
+                    raise HgamNotImplementedError(
+                        f"gam(): a factor by= on a random-effect smooth {call.text} is not ported; only a "
+                        "numeric by is."
+                    )
+                need_numeric(call.by, call.text)
+                re_label = f"{call.text}:{call.by}"
             smooth.append(
-                TermSpec(label=call.text, variables=(call.variable,), basis="re", n_levels=len(levels))
+                TermSpec(
+                    label=re_label, variables=(call.variable,), basis="re", n_levels=len(levels), by=call.by
+                )
             )
-            smooth_meta.append((call.text, len(levels)))
+            smooth_meta.append((re_label, len(levels)))
         else:
             assert call.k is not None
             need_numeric(call.variable, call.text)

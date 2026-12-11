@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`). Before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`). Before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -652,16 +652,27 @@ eta 1.7e-13, se 6.2e-13 relative against mgcv's `predict.bamd`; compact vs dense
 level is refused. `predict(se_fit=True)` at 10^5 rows: 2.8 s against the dense route's 157.1 s. `diag_xvx` stays
 chunked dense rows at full p; fast enough here. Slice 2 is done. Tests: 1235 + 7 skipped.
 
-**Next slice: slice 3, numeric `by` on `re` (gap 3), first step.** `s(company, bs="re", by=prefWO)`: mgcv's
-`smoothCon` numeric-by branch multiplies the indicator rows by the `by` value and keeps no constraint (re has none).
-In `gam` (REML) and the compact design: bam.r treats it as a "not a tensor smooth" block with the `by` column as
-its own marginal (check `bam`'s `if (discretize)` block in mgcv 1.9-4 for how a by on a non-tensor smooth is laid
-out: dt 2, the by values then `G$X` without by?). Its X'WX block then has two marginals, so it is not `indexed`
-(dt must be 1) unless the by is folded into the weights; measure before choosing. `test_production_frame.py`'s gap-3
-refusal case is removed when this lands (replace it with the fixture test). Fixture: add to `make_fixtures.R` a
-section with `deaths ~ Smoke + s(age, bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) +
-offset(log_exposure_adj)` on section 59's frame, as a REML gam and a discrete bam (R with mgcv installs by apt in the
-container; `make fixtures` regenerated every existing file byte-identical this run).
+**Slice 3, first step done (2026-12-11, ninety-eighth slice, PR on `claude/dazzling-fermi-fpgkd1`).**
+`s(f, bs="re", by=z)` with a numeric `z` is accepted (a factor by on re is refused by name). `build_python_re_term`
+takes `by` (`smoothCon`'s numeric-by branch: the indicator's rows times `by`, no constraint to drop, penalty
+unchanged, label `s(f):z`); the dense `predict_term_design` scales the same rows. `compact_design` lays it out as
+bam.r does with `apply.by = FALSE`: the by column first, the unscaled indicator second (`dt` 2), so the block is
+not `indexed`. `predict_compact_ported` returns False for it, so a discrete predict takes the dense route.
+Section 61 (`re_numeric_by`, section 59's frame): smoothCon X 0 difference; gam eta 3.0e-7, se 5.3e-7 rel, edf
+1.7e-4 of gate; gam predict on 2000 new rows eta 3.0e-7, se 5.3e-7; compact Xd / Xbd / XWXd 1.4e-15 / 1.4e-15 /
+5.2e-15; bam eta 2.0e-13, se 1.4e-13, edf 1.8e-6 of gate (tier 1, mgcv 1.9.1). `tests/test_re_numeric_by.py`
+replaces the refusal-only cases `test_production_frame`'s "3 by on re" and `test_formula`'s
+`s(f, by=g, bs="re")`. mgcv warns "model has repeated 1-d smooths of same variable" (gam.side, mgcv.r); re has
+`side.constrain = FALSE`, so nothing is constrained, as in hgam. Tests: 1239 + 7 skipped.
+
+**Next slice: slice 3, second step.** (a) `predict.bamd` on the compact design for `re` with a numeric by:
+`_predict_smooth`'s re branch takes the by marginal as the cr branch does (`[(term.by, by values), (f,
+indicator)]`), `predict_compact_ported` lets it through; hold it to a new fixture section (bam predict of section
+61's `b61` on rows 10001 to 12000, `se.fit = TRUE`; add it to `make_fixtures.R` as section 62) and to the dense
+route at 1e-12. Without it a discrete predict of the production formula at 9 x 10^6 would form the n x p design.
+(b) Measure one fit of section 61's formula at 10^5 and 10^6 (100 companies) against section 59's two-re fit: if
+the by block's chunked dense rows dominate, fold the by into the indexed accumulation (row `i` of the block is
+`by_i e_{k_i}`: the diagonal is `bincount(k, w by^2)`, the cross terms `M' S` with `w by`); otherwise leave it.
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on

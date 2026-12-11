@@ -9,7 +9,7 @@ later by :mod:`hgam.frontend.api`, which holds the DataFrame.
 **The grammar is the verified subset, nothing wider** (``MGCV_FEATURE_COVERAGE.md``)::
 
     response ~ term (+ term)*          response := column | column / column
-    term     := s(x [, bs="tp"] [, k=K])  |  s(x, bs="cr", k=K [, by=z])  |  s(f, bs="re")
+    term     := s(x [, bs="tp"] [, k=K])  |  s(x, bs="cr", k=K [, by=z])  |  s(f, bs="re" [, by=z])
               | s(f, x, bs="sz", k=K, xt=list(bs="cr"))
               | s(x, f, bs="fs", k=K, xt="cr")
               | ti(x, z, bs="cr" [, k=K | c(K1, K2)])
@@ -375,9 +375,8 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
             raise HgamNotImplementedError(
                 f"gam(): {text} with bs='re' takes no k (its width is the factor's level count)."
             )
-        if by is not None:
-            raise _refuse(f"by= on a random-effect smooth {text}", f"not verified ({_COVERAGE} §2.1)")
-        return SmoothCall(variable=variable, basis="re", k=None)
+        # smoothCon (smooth.r) scales a re's rows by a numeric by; gam() refuses a factor by on re by name.
+        return SmoothCall(variable=variable, basis="re", k=None, by=by)
     # smooth.construct.cs.smooth.spec calls the cr constructor, so cs takes cr's default k.
     k = _int_k(keyword["k"], text) if "k" in keyword else _CR_DEFAULT_K
     return SmoothCall(variable=variable, basis="cs" if basis == "cs" else "cr", k=k, by=by)

@@ -303,7 +303,11 @@ def predict_term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.
     if term.basis == "re":
         assert term.n_levels is not None
         group = _codes(data, term.variables[0], term.n_levels, term)
-        return re_basis(group, term.n_levels)[0]
+        design = re_basis(group, term.n_levels)[0]
+        if term.by is not None:
+            # PredictMat (smooth.r): a numeric by multiplies the rows, as smoothCon does in the fit.
+            design = design * np.asarray(_column(data, term.by, term), dtype=np.float64)[:, None]
+        return design
     if term.basis == "parametric":
         assert term.levels is not None
         groups = tuple(_codes(data, v, n, term) for v, n in zip(term.variables, term.levels, strict=True))

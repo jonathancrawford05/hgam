@@ -338,7 +338,8 @@ def _build_term_extract(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermE
                 "(Anchor 4), not derived from a sample's own observed group "
                 "codes. Set TermSpec.n_levels explicitly."
             )
-        return build_python_re_term(group, term.n_levels, term)
+        by = None if term.by is None else np.asarray(data[term.by], dtype=np.float64)
+        return build_python_re_term(group, term.n_levels, term, by=by)
     if term.basis == "parametric":
         groups = tuple(np.asarray(data[variable], dtype=np.int64) for variable in term.variables)
         return build_python_parametric_term(groups, term)

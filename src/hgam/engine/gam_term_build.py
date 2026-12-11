@@ -695,7 +695,9 @@ def build_python_sz_term(x: np.ndarray, group: np.ndarray, n_levels: int, term: 
     )
 
 
-def build_python_re_term(group: np.ndarray, n_levels: int, term: TermSpec) -> TermExtract:
+def build_python_re_term(
+    group: np.ndarray, n_levels: int, term: TermSpec, by: np.ndarray | None = None
+) -> TermExtract:
     """The independent Python producer for a ``bs="re"`` term (capability ladder
     rung L2, ``docs/PLAN_mgcv_capability_ladder.md`` slice 2).
 
@@ -713,12 +715,22 @@ def build_python_re_term(group: np.ndarray, n_levels: int, term: TermSpec) -> Te
         term: Must have ``basis="re"``. ``TermSpec.__post_init__`` already
             guarantees exactly one variable, no ``k``, and ``n_levels`` set
             and ``>= 2`` — no redundant re-check here.
+        by: The numeric ``by`` values (``term.by``), given exactly when ``term.by`` is set. mgcv
+            counterpart: ``smoothCon``'s numeric-by branch (smooth.r, mgcv 1.9-4), ``as.numeric(by) * sm$X``;
+            a re carries no constraint (``nrow(sm$C) == 0``), so there is none to drop, and a constant by is
+            not refused as it is on cr. The penalty is unchanged.
     """
     if term.basis != "re":
         raise HgamValidationError(
             f"build_python_re_term only handles basis='re'; {term.label!r} is basis={term.basis!r}."
         )
+    if (term.by is not None) != (by is not None):
+        raise HgamValidationError(
+            f"build_python_re_term: {term.label!r} needs the by values exactly when term.by is set."
+        )
     design, s = re_basis(group, n_levels)
+    if by is not None:
+        design = by_scale_design(design, np.asarray(by, dtype=np.float64))
     rank = int(np.linalg.matrix_rank(s))
 
     return TermExtract(

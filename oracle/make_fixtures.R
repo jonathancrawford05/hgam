@@ -1708,4 +1708,30 @@ p60 <- predict(b59, newdata = nd60, se.fit = TRUE)
 stopifnot(all(is.finite(p60$fit)), all(p60$se.fit > 0))
 put("bam_discrete_two_re_predict", list(first_row = 10000, n = 2000, companies = 10, treaties = 100,
   eta = as.numeric(p60$fit), se = as.numeric(p60$se.fit)))
+# 61. A numeric by on re (docs/PLAN.md 0.3, slice 3, first step): smoothCon's numeric-by branch (smooth.r) multiplies
+# the level indicator's rows by the by values and labels the term s(company):prefWO; re has no constraint to drop
+# and its penalty is untouched. Section 59's frame (10^4 rows, 10 companies, 100 treaties). 61a: smoothCon's X, S and
+# C. 61b: a REML gam and its predict on rows 10001 to 12000. 61c: bam(discrete = TRUE)'s compact design (the by
+# column is the block's first marginal, the indicator its second: dt 2), X'WX at the fit's weights, and the fit.
+f61 <- deaths ~ Smoke + s(age, bs = "cr") + s(company, bs = "re") + s(company, bs = "re", by = prefWO) +
+  offset(log_exposure_adj)
+d61 <- prod_frame(1e4, 10, 100)
+sm61 <- smoothCon(s(company, bs = "re", by = prefWO), d61, absorb.cons = TRUE)[[1]]
+stopifnot(sm61$label == "s(company):prefWO", nrow(sm61$C) == 0)
+g61 <- gam(f61, family = quasipoisson, data = d61, method = "REML")
+stopifnot(isTRUE(g61$converged))
+nd61 <- prod_frame(12000, 10, 100)[10001:12000, ]
+p61 <- predict(g61, newdata = nd61, se.fit = TRUE)
+b61 <- bam(f61, family = quasipoisson, data = d61, method = "fREML", discrete = TRUE)
+G61 <- bam(f61, family = quasipoisson, data = d61, method = "fREML", discrete = TRUE, fit = FALSE)
+stopifnot(isTRUE(b61$converged), is.null(G61$drop), all(G61$qc == 0))
+w61 <- unname(b61$weights)
+z61 <- unname(b61$linear.predictors - b61$offset + (b61$y - b61$fitted.values) / b61$family$mu.eta(b61$linear.predictors))
+put("re_numeric_by", c(xbd_inputs(G61), list(n = 1e4, companies = 10, treaties = 100,
+  X = unname(sm61$X), S = unname(sm61$S[[1]]), label = sm61$label, C_rows = nrow(sm61$C),
+  gam = c(bench_summary(g61, 1e4), list(scale = g61$scale)),
+  predict = list(first_row = 10000, n = 2000, eta = as.numeric(p61$fit), se = as.numeric(p61$se.fit)),
+  beta = unname(coef(b61)), xb = xbd_of(G61, coef(b61)), w = w61, xwx = xwxd_of(G61, w61),
+  xwy = xwyd_of(G61, w61, z61),
+  bam = c(bench_summary(b61, 1e4), list(scale = b61$scale)))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

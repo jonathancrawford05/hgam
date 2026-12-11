@@ -45,7 +45,7 @@ from hgam.engine.gam_term_spec import ModelSpec
 from hgam.errors import HgamNotImplementedError
 from hgam.frontend.bam_fitd import bam_fitd
 from hgam.frontend.discrete import DiscreteIndex, binned_frame, discrete_index
-from hgam.frontend.discrete_design import CompactDesign, compact_design
+from hgam.frontend.discrete_design import CompactDesign, compact_design, kernel_all_rows
 
 __all__ = ["DENSE_REFERENCE", "fit_engine_bam"]
 
@@ -212,5 +212,10 @@ def _compact_or_none(
     (``tests/test_discrete_xwxd.py``)."""
     try:
         return compact_design(model, data, y, index=index)
-    except HgamNotImplementedError:
+    except HgamNotImplementedError as exc:
+        if kernel_all_rows():
+            raise HgamNotImplementedError(
+                "bam(): kernel_all_rows=True needs the compact design, which does not port this model "
+                f"({exc})"
+            ) from exc
         return None

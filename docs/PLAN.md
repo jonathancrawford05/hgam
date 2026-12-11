@@ -66,7 +66,16 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
    The release: Jonathan chose GitHub tag plus PyPI (PR #82, option (b), 2026-12-01); version, changelog and the
    release workflow are in the release PR (2026-12-01), and Jonathan pushes the tag `v0.1.0`.
 
-## 0.2: speed and large data (Jonathan, 2026-12-02)
+## 0.2: speed and large data (Jonathan, 2026-12-02; done 2026-12-11, PR #105)
+
+**Done.** Every item of the definition of done below holds under the gates as revised on PR #105
+(`docs/PRIORITIES.md`; finding 0005):
+- Ladder at `016fd24`: synthetic frame 1.09, 0.47 and 1.24 at 10^5, 10^6 and 10^7 (limit 2.5); hgam alone at
+  3 x 10^7, 7807 MB (limit 8192); whole years 0.17 at 10^7.
+- No regression: every fixture test passes.
+- Real data: Jonathan's ILEC runs on PR #105.
+- Release: changelog and version 0.2.0. Jonathan pushes tag `v0.2.0` when #105 merges.
+- Slice 6 (threads) was not done: finding 0004 is for 0.3, with finding 0005's one-machine time gate.
 
 0.1.0 is released. 0.2 makes the discrete `bam` path fit at the size Jonathan's real models have, about 30 million
 rows, at least as fast as mgcv and inside a fixed memory budget, without moving any key result.
@@ -157,7 +166,9 @@ already held to mgcv.
    memory to 10^7 at tier 1 if the machine allows. (Step 1 done 2026-12-05: `diagxvxd` in `hgam.engine.discrete_ops`
    and `CompactDesign.diag_xvx`, held to section 56, `tests/test_discrete_diagxvxd.py`. Step 2 done 2026-12-05: discrete `predict` through `newdata`'s compact design (`predict.bamd`), `tests/test_predict_bamd.py`; at 10^6 new rows 10.7 s and 177 MB against 35.7 s and 2052 MB. Measured 2026-12-05 at 10^7 (finding 0003, "Slice 4"): `diag_xvx` now by chunked dense rows (54x faster than NumPy `diagxvxd`); predict 92 / 176 s, peak 2.7 / 2.9 GB; fit peak 6.0 / 5.9 GB (whole years / synthetic), which puts the 8 GB gate at 3 x 10^7 at risk. mgcv's discrete predict does not chunk rows. Fit memory, first step done 2026-12-05: term states on `mf0`'s rows, fit peak at 10^7 3.2 GB on both frames (was 6.0 / 5.9); projected 9.7 GB at 3 x 10^7, still above the gate. Second step done 2026-12-06: the same values from fewer n-vectors (binned covariates from `mf0` and `k`, P-IRLS vectors and binomial deviance in place); fit peak at 10^7 2.8 / 2.7 GB, projected 8.5 / 8.2 GB at 3 x 10^7, still above the gate. Third step done 2026-12-06: `k` as int32 without per-call copies; fit peak at 10^7 2.6 GB on both frames, measured 7720 MB at 3 x 10^7 on the whole-year frame (tier 1), inside the 8192 MB gate. Fourth step done 2026-12-06: the gate's own number, `large_frame.py`'s `peak_rss_mb` at 3 x 10^7 (whole years, tier 1), was 8422 MB on main; float64 columns borrowed instead of copied, 7278 MB, inside the gate, results unchanged.)
 5. **Compression.** `compress_covariates` on large n: replace the full sort where mgcv's `compress.df` does not need
-   one, held to the existing compression fixtures exactly. Only if slice 4's profile shows it above 20% of the time.
+   one, held to the existing compression fixtures exactly. Only if slice 4's profile shows it above 20% of the time. (Done
+   2026-12-10 on Jonathan's decision on PR #105: `_unique_rows` without the n x 1 `axis=0` sort or per-row text, and no
+   third call. Compression at 10^7 went from 250 s to 20 s, and results are identical; finding 0003, "Slice 5".)
 6. **Threads.** Only if the ladder misses the time gate on one thread: split the row loops of slices 2 to 4 across
    `nthreads` (mgcv parallelises `XWXd` with OpenMP the same way). Results identical to one thread at 1e-12.
 7. **Tier-3 ladder.** Jonathan dispatches `bench` at 10^5, 10^6, 10^7 and 3 x 10^7; the findings file records the
@@ -166,7 +177,9 @@ already held to mgcv.
    the command line, prints margins only), the 0.2.0 changelog and version, and the confirmation question for
    Jonathan. He runs the script locally, answers on the pull request, merges and tags. (First step done 2026-12-06:
    `compare_private.py` and `compare_private.R` read a CSV, held to `make_fixtures.R` section 57. Parquet waits:
-   it needs a reader that is not a dependency.)
+   it needs a reader that is not a dependency. Second step 2026-12-06: the 0.2.0 changelog and version, and the
+   question to Jonathan on its pull request. Done 2026-12-11: the ladder and own-data reruns recorded in
+   finding 0003.)
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 

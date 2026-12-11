@@ -13,14 +13,19 @@ script prints ``compare.py``'s table: counts, the largest differences, times and
 a covariate, a response, a fitted value or a factor level.
 
 Both readers code the factors the same way: levels in C-locale order (R's ``sort(unique(x), method =
-"radix")``), so the result does not depend on the machine's locale. A missing or non-numeric value in a
-column the model reads is refused. Parquet is not read: that would need a reader that is not a dependency.
-Run with ``OPENBLAS_NUM_THREADS=1`` and ``OMP_NUM_THREADS=1`` to time one thread against one thread.
+"radix")``), so the result does not depend on the machine's locale. A missing, non-numeric or non-finite
+value in a column the model reads is refused, and blank lines are skipped, as ``read.csv`` skips them. Parquet
+is not read: that would need a reader that is not a dependency. Run with ``OPENBLAS_NUM_THREADS=1`` and
+``OMP_NUM_THREADS=1`` to time one thread against one thread; on Apple silicon, where NumPy and SciPy use
+Accelerate, also ``VECLIB_MAXIMUM_THREADS=1``. Peak memory is ``ru_maxrss`` for hgam (KB on Linux, bytes on
+macOS). For mgcv it is ``VmHWM`` on Linux; on macOS it is the RSS at the end of the run (from ``ps``), a lower
+bound on the peak. mgcv's memory is reported, not gated.
 """
 
 import argparse
 import csv
 import importlib.util
+import itertools
 import json
 import subprocess
 import sys
@@ -53,7 +58,8 @@ def _load(name: str) -> ModuleType:
 def read_csv(path: str | Path) -> tuple[dict[str, Any], int]:
     """The exit formula's columns of the CSV at ``path`` and its row count. Numeric columns are float64;
     factors are :class:`~hgam.frontend.api.Factor` with levels in C-locale order. Refuses a missing column,
-    an empty or ``NA`` cell, and a numeric cell that does not parse."""
+    an empty or ``NA`` cell (a row shorter than the header has empty cells, as ``read.csv`` pads it), and a
+    numeric cell that is not a finite number. Blank lines are skipped, as ``read.csv`` skips them."""
     numeric: dict[str, list[np.ndarray]] = {name: [] for name in NUMERIC}
     factors: dict[str, list[np.ndarray]] = {name: [] for name in FACTORS}
     with open(path, newline="") as fh:
@@ -65,20 +71,26 @@ def read_csv(path: str | Path) -> tuple[dict[str, Any], int]:
         if missing:
             raise SystemExit(f"{path}: missing column(s) {', '.join(missing)}.")
         at = {name: header.index(name) for name in NUMERIC + FACTORS}
+        # An empty line (csv gives []) is skipped, as read.csv skips it. A line of spaces or of empty cells
+        # such as ",,,,,," is kept, and refused as missing values, as private_read refuses it.
+        rows = (row for row in reader if row)
         n = 0
         while True:
-            chunk = [row for _, row in zip(range(CHUNK_ROWS), reader, strict=False)]
+            chunk = list(itertools.islice(rows, CHUNK_ROWS))
             if not chunk:
                 break
             for name, j in at.items():
-                cells = [row[j] for row in chunk]
+                cells = [row[j] if j < len(row) else "" for row in chunk]
                 if any(c in ("", "NA") for c in cells):
                     raise SystemExit(f"{path}: column {name} has a missing value; it is refused.")
                 if name in NUMERIC:
                     try:
-                        numeric[name].append(np.array(cells, dtype=np.float64))
+                        values = np.array(cells, dtype=np.float64)
                     except ValueError:
-                        raise SystemExit(f"{path}: column {name} has a value that is not a number.") from None
+                        values = np.array([np.nan])
+                    if not np.isfinite(values).all():
+                        raise SystemExit(f"{path}: column {name} has a value that is not a finite number.")
+                    numeric[name].append(values)
                 else:
                     factors[name].append(np.array(cells, dtype=np.str_))
             n += len(chunk)
@@ -92,11 +104,11 @@ def read_csv(path: str | Path) -> tuple[dict[str, Any], int]:
     return data, n
 
 
-def run_hgam(path: str | Path, repeats: int) -> dict[str, Any]:
+def run_hgam(path: str | Path, repeats: int, kernel_all_rows: bool = False) -> dict[str, Any]:
     """hgam's record of the exit fit on the file at ``path``, as ``large_frame.py`` records the synthetic
     frame."""
     data, n = read_csv(path)
-    return _load("large_frame").run_data(data, n, repeats)
+    return _load("large_frame").run_data(data, n, repeats, kernel_all_rows, "private")
 
 
 def report(h: dict[str, Any], m: dict[str, Any]) -> tuple[str, bool]:
@@ -123,16 +135,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("file", help="CSV with the exit formula's columns")
     parser.add_argument("--repeats", type=int, default=3, help="timed fits after the warm-up (default 3)")
     parser.add_argument("--rscript", default="Rscript", help="the Rscript that runs mgcv's side")
+    parser.add_argument(
+        "--kernel-all-rows",
+        action="store_true",
+        help="hgam with bam(..., kernel_all_rows=True), the compiled kernel on every row (needs hgam[fast])",
+    )
     parser.add_argument("--side", choices=["hgam"], help=argparse.SUPPRESS)
     parser.add_argument("--out", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.side == "hgam":
         with open(args.out, "w") as fh:
-            json.dump(run_hgam(args.file, args.repeats), fh)
+            json.dump(run_hgam(args.file, args.repeats, args.kernel_all_rows), fh)
         return 0
     with tempfile.TemporaryDirectory() as tmp:
         h_path, m_path = Path(tmp) / "hgam.json", Path(tmp) / "mgcv.json"
         side = [sys.executable, str(Path(__file__).resolve()), args.file, "--repeats", str(args.repeats)]
+        if args.kernel_all_rows:
+            side.append("--kernel-all-rows")
         subprocess.run([*side, "--side", "hgam", "--out", str(h_path)], check=True)
         subprocess.run(
             [args.rscript, str(HERE / "compare_private.R"), args.file, str(m_path), str(args.repeats)],

@@ -1,5 +1,55 @@
 # Development session log
 
+## 2026-12-11 (on PR #105): 0.2 done
+
+As Jonathan asked (comment 7620048062): his own-data re-run at `016fd24` is recorded in finding 0003. The CHANGELOG gets the ILEC numbers (0.58 / 0.22 / 0.17 on defaults; 0.47 / 0.20 / 0.16 with `[fast]`) and the 5% memory headroom at 3 x 10^7, and PLAN 0.2 is marked done. His "about 70% more memory" with `[fast]` is the synthetic frame's figure; on ILEC at 10^7 it is +8.5% (4975 / 4585 MB), recorded as such.
+No code change. Next: Jonathan merges #105 and tags `v0.2.0`.
+
+## 2026-12-11 (on PR #105): the final ladder recorded
+
+Jonathan's final ladder at `016fd24` (default install, one thread) met every gate. Synthetic frame: 1.09, 0.47 and 1.24 at 10^5, 10^6 and 10^7. At 3 x 10^7 mgcv was killed, and hgam alone took 1082 s at 7807 MB, inside 8192 MB. Whole years at 10^7: 0.17. CHANGELOG and finding 0003 have the table. hgam's `converged` flag at 3 x 10^7 is in the run's artifact, which this session cannot download.
+No code change. Next: Jonathan merges and tags `v0.2.0`.
+
+## 2026-12-11 (on PR #105): finding 0005 decided and applied
+
+Jonathan approved the PRIORITIES wording, which is applied. The synthetic frame's default path is held within 2.5x of mgcv, the whole-year frame to no slower (ladder rungs only), and memory to 8 GB under defaults; `[fast]` is held to key results only. A synthetic rung above 2.25x is re-dispatched twice and judged on the median of the three. The one-machine design goes to DEFERRED for 0.3.
+- `compare.py` applies those rules, using the new `frame` field in both sides' records (`synthetic`, `whole_years`, `private`). It reports time and memory, without gating them, for `[fast]` or an override.
+- `bench.yml` has a `whole_years` input that passes `--whole-years` to both sides.
+- Tests: 1206 → 1207 + 7 skipped without Numba. `test_compare_exits_non_zero_on_a_miss` now expects a pass at 2x and a miss at 3x, for the new gate; `test_compare_time_rules_by_frame_and_configuration` is new. `make lint` clean.
+
+## 2026-12-11 (on PR #105): `kernel_all_rows`, the opt-in trade documented, the 0.2 gate proposal
+
+Jonathan's 0.2 decisions: no slice 6; on one thread the default path within 2.5x of mgcv on the synthetic frame, no slower on whole years; `[fast]` opt-in; 8 GB under defaults.
+- New `hgam.bam(..., kernel_all_rows=True)`. It needs `[fast]`, and is refused without it, for a model the compact design does not port, or for a value that is not a bool. It puts the compiled kernel on every row, through a context variable.
+- `large_frame.py` and `compare_private.py` gain `--kernel-all-rows`.
+- README "Speed and memory" and CHANGELOG document the trade. The run-time line in DEFERRED is rewritten. Finding 0005 proposes the PRIORITIES wording and one-job interleaved pairs for the time gate; neither is applied.
+- Tests (+4, `tests/test_kernel_all_rows.py`): without Numba 1204 + 5 skipped → 1206 + 7 skipped (the two Numba tests skip); with `[fast]` 1212 passed + 1 skipped. `make lint` clean.
+
+## 2026-12-11 (on PR #105): bench `extras` and `distinct_share` inputs; slice 6 design note
+
+Jonathan's request after slice 5. `bench.yml` gains `extras` (adds `--extra <name>` to the hgam job's `uv sync`) and `distinct_share` (a measurement-only override of `DISTINCT_SHARE` through the new `large_frame.py --distinct-share`). Both default to empty, so default dispatches are unchanged. The second input is needed because `cross_products` takes the `[fast]` kernel only where the row reduction is on, and on the synthetic frame it is off at 10^6 and 10^7: `extras=fast` alone would time the default path. The JSON records `kernel` and `distinct_share`, and `compare.py` prints them. Checked at 10^5 with `fast` installed: the kernel engaged, eta moved 8.5e-7, and the fit took 5.6 s against 6.7 s.
+Finding 0004: the slice 6 design note (a thread pool over `XWXd` sub-blocks, as mgcv's OpenMP loop does, identical to one thread) and the draft PRIORITIES wording for a k-thread rung. Neither is applied.
+Tests: 1203 + 5 skipped → 1204 + 5 skipped (+1). `make lint` clean. No engine change.
+
+## 2026-12-10 (ninety-second slice, on PR #105): PLAN 0.2 slice 5, compression
+
+On Jonathan's decision after the tier-3 misses. `_unique_rows` has a 1-d sort for one column (it was `np.unique(axis=0)` on n x 1, about 10 s a call at 10^7) and text ranks with a mixed-radix key for several columns. `compress_covariates` drops its third call. Measured first, as he asked: the distinct share and hgam's and mgcv's profiles at 10^7 (finding 0003).
+Tests: 1188 + 5 skipped → 1203 + 5 skipped (+15, `tests/test_unique_rows.py`, the new function against the old one exactly). `make lint` clean. Every fixture test unchanged.
+Compression at 10^6: 14.7 → 1.0 s; at 10^7: 249.9 → 20.4 s (tier 1, synthetic). Fit 120 → 106 s and 1418 → 1136 s. Results identical.
+Next: Jonathan re-dispatches `bench` at 10^6 and 10^7, then decides on the rest of the 10^7 fit (X'WX, X beta). Tag held.
+
+## 2026-12-09 (ninety-first slice, follow-up on PR #105): macOS memory readings in the benchmarks
+
+Jonathan's comment 7550942713: the benchmarks read peak RSS only the Linux way. `large_frame.maxrss_mb` now reads `ru_maxrss` as bytes on macOS and KB on Linux. `large_frame.R`'s `peak_rss_mb` keeps `VmHWM` where `/proc` exists, and elsewhere reads the current RSS from `ps`, a lower bound on the peak. The docstring now names `VECLIB_MAXIMUM_THREADS=1`. The review nit is fixed as well: a row of empty cells, or a line of spaces, is refused, not skipped, as `read.csv` does. Jonathan's small-frame timings are recorded in `DEFERRED.md`.
+Tests: 1185 + 5 skipped → 1188 + 5 skipped (+3, `tests/test_benchmarks.py`). `make lint` clean. Fixtures regenerate unchanged. Linux output is unchanged.
+
+## 2026-12-06 (ninety-first slice): PLAN 0.2 slice 8, second step (0.2.0 release prep)
+
+PR #104 merged under `auto_merge` (conditions in a PR comment). Its review's two nits are fixed here: both readers refuse non-finite cells (R's too: `is.finite`, not `anyNA`), and the Python reader skips blank lines and pads short rows as `read.csv` does (section 57 checks R's reader the same way). `CHANGELOG.md` has a 0.2.0 section; `hgam.__version__` and the README say 0.2.0.
+Tests: 1181 + 5 skipped → 1185 + 5 skipped (+4, `tests/test_benchmarks.py`). `make lint` clean. Fixtures regenerate unchanged.
+No key result moved (no engine change).
+Waiting on Jonathan: the tier-3 `bench` ladder (slice 7), his `compare_private.py` run on his own data, then merge and tag `v0.2.0`.
+
 ## 2026-12-06 (ninetieth slice): PLAN 0.2 slice 8, first step (`benchmarks/compare_private.py`)
 
 PR #103 merged under `auto_merge` (conditions in a PR comment; the proxy refused deleting its branch). New `benchmarks/compare_private.py` and `compare_private.R`: both read a CSV, code factors in C-locale order, refuse missing values, fit the exit formula, and print only `compare.py`'s gate table. `make_fixtures.R` section 57 records mgcv's reader and fit of the 4000-row frame (tier 1, mgcv 1.9.1).

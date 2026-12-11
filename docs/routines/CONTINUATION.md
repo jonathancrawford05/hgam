@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-06, the ninetieth slice: PLAN 0.2 slice 8, first step (`benchmarks/compare_private.py`).
-Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3` and `dev/2026-12-06-gate-rss` could not be deleted (the
+Last updated: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -740,9 +740,57 @@ Jonathan dispatches; this routine does not). His own tier-1 measurement on #103'
 `compare.py` "All gates met" at both. Slice 6 (threads) is not triggered. When the tier-3 runs finish, record the
 table in finding 0003.
 
-**Next slice: PLAN 0.2 slice 8, second step: 0.2.0.** Add the 0.2.0 changelog entry (what 0.2 added: the discrete
-fit without the n x p design, the row reduction, the optional Numba kernel (`fast` extra), discrete predict through
-the compact design, the memory steps, `compare_private.py`), set the version to 0.2.0, and ask Jonathan, under
-"Questions for Jonathan", to run `benchmarks/compare_private.py` on his own data and to confirm the release. That
-question stops `auto_merge` by design: Jonathan answers, merges and tags. Do not tag or publish (Always ask:
-releases). If the tier-3 `bench` results are in by then, record them in finding 0003 in the same pull request.
+**PLAN 0.2 slice 8, second step done (2026-12-06, ninety-first slice, PR on `dev/2026-12-06-release-0-2-0`).**
+PR #104's two review nits are fixed: both readers refuse non-finite numeric cells, and the Python reader skips blank
+lines and treats a short row's absent cells as empty, as `read.csv` does. `CHANGELOG.md` has a 0.2.0 section, and
+`hgam.__version__` and the README say 0.2.0. The PR asks Jonathan (under "Questions for Jonathan", so it waits for
+him) to (1) dispatch the tier-3 `bench` ladder (PLAN 0.2 definition of done, item 1) and (2) run
+`compare_private.py` on his own data (item 3), and then to merge and push tag `v0.2.0` (item 4). Tests: 1185 + 5
+skipped.
+
+**Follow-up on that PR, 2026-12-09.** Jonathan found that `compare_private` could not run on macOS: `ru_maxrss` is in bytes there, and R had no `/proc/self/status`. Both are fixed (`large_frame.maxrss_mb`; R falls back to `ps`, a lower bound on mgcv's peak). He posted preliminary own-data results (ILEC 2012-19 mapped to the exit columns, Linux VM, tier 1): every key result met its gate from 57,104 to 999,312 rows. Time missed below about 10^5 rows (fixed overhead; `DEFERRED.md`). His final native-Mac tables will follow on the PR. Tests: 1188 + 5 skipped.
+
+**PLAN 0.2 item 3 done (2026-12-10, Jonathan on PR #105).** He ran `compare_private.py` on his own data (ILEC 2012-19 mapped to the exit columns, native macOS, one thread, mgcv 1.9.4). Every gate was met at every rung from 99,711 to 30,001,355 rows: at 3 x 10^7, time 214 s against 1295 s and hgam's peak 5,371 MB. The one miss is the aggregated frame's time at 57,104 rows (1.33x, in DEFERRED). The table is in finding 0003, "Own data". Only item 1 (the tier-3 `bench` ladder) remains before the tag.
+
+**Tier-3 ladder (2026-12-10, Jonathan on PR #105): misses at 10^6 (1.10) and 10^7 (2.53).** mgcv was killed at 3 x 10^7. Tag held. The measurement Jonathan asked for is in finding 0003, "Tier-3 ladder misses":
+- The synthetic frame's distinct share is 0.991, 0.911 and 0.766 at 10^6, 10^7 and 3 x 10^7, so the reduction switches on only at 3 x 10^7.
+- At 10^7, tier 1, hgam's X'WX costs about what mgcv 1.9.1's `XWXd` does (605 s against 726 s).
+- hgam's excess is binning (191 s against 11 s) and X beta (145 s against 56 s).
+- mgcv runs 2.6x faster on the tier-3 runner than here, with the same `XWXd` source.
+The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's decision: slice 5 (binning), slice 6, the kernel on all rows, or a PRIORITIES change. Start no engine work before he decides.
+
+**Slice 5 done on PR #105 (2026-12-10, Jonathan's decision).** See finding 0003, "Slice 5". Compression at 10^7 went from 250 s to 20 s with identical results. The fit at 10^7 is now 1136 s here, against 1418 s before. Projected tier-3 ratios are about 0.95 at 10^6 and about 2.1 at 10^7. Jonathan re-dispatches `bench` at 10^6 and 10^7. The remaining 10^7 time is the full-row path: X'WX 605 s, X beta 145 s, factor encoding 34 s (profiled scale). What to do about it is his next decision. Tests: 1203 + 5 skipped. Tag held.
+
+**2026-12-11, on PR #105.**
+- `bench.yml` has the inputs `extras` and `distinct_share` (`large_frame.py --distinct-share`). Use `extras=fast distinct_share=1.0` to time the `[fast]` kernel on every row; `extras=fast` alone leaves the synthetic 10^6 and 10^7 rungs on the default path.
+- Jonathan dispatches at 10^6 and 10^7, with and without them.
+- Finding 0004 is the slice 6 design note and the draft k-thread gate, both for his decision.
+- If `[fast]` closes 10^7 on one thread, slice 6 becomes optional. If not, Jonathan chooses between slice 6 with a k-thread gate and DEFERRED.
+- Separately, X beta (145 s against mgcv's 56 s at 10^7) is a single-thread excess worth porting whatever he decides.
+- Tests: 1204 + 5 skipped. Tag held.
+
+**Re-dispatch on `2c3114f` (2026-12-11; finding 0003, "Tier-3 re-dispatch after slice 5").**
+- 10^6: 0.86 on the default path and 0.86 with the kernel. Both pass.
+- 10^7: default path 1.32, a miss. With the kernel on every row (`fast`, `distinct_share` 1.0) 0.63, a pass.
+- mgcv's time at 10^7 varied 498 to 716 s across runners, so a repeat is worth doing before a decision rests on 0.63.
+- The kernel on every row holds 4.3 GB at 10^7, which projects past the 8 GB gate at 3 x 10^7.
+- Jonathan decides next: make the kernel path the default under `fast` (an engine change: drop the `rows` condition or lower the share; memory at 3 x 10^7 first), slice 6, or DEFERRED. Tag held.
+
+**Jonathan's 0.2 decisions (2026-12-11, PR #105), and what was done.**
+- No slice 6. Time gate: on one thread the default path within 2.5x of mgcv on the synthetic frame, and no slower on whole years. `[fast]` is opt-in, held to the key-result gates only. Memory 8 GB under defaults.
+- Done: `bam(..., kernel_all_rows=True)` (`tests/test_kernel_all_rows.py`). README "Speed and memory", CHANGELOG and DEFERRED updated. Finding 0005 proposes the PRIORITIES wording and one-job interleaved pairs for the time gate.
+- `compare.py` and `bench.yml` still apply the old one-thread rule. Changing them waits for Jonathan's approval of finding 0005.
+- Next: Jonathan runs the final ladder at the release head with defaults, from 10^5 to 3 x 10^7, then merges and tags if it holds. Tag held until then.
+
+**Finding 0005 decided and applied (2026-12-11).**
+- PRIORITIES now reads: default path within 2.5x on the synthetic frame, no slower on the whole-year frame at the ladder rungs, 8 GB under defaults, `[fast]` held to key results only. A synthetic rung above 2.25x is re-dispatched twice and judged on the median of three.
+- `compare.py` and `bench.yml` (`whole_years` input) implement it. The one-machine pairing is DEFERRED to 0.3.
+- Next: Jonathan's final ladder at the release head (synthetic, defaults, 10^5 to 3 x 10^7; whole years at 10^7). Then the CHANGELOG numbers from it, merge and tag.
+
+**Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
+
+**Next slice.** While that PR is open, a run only addresses its findings (DAILY_DEV rule 1) or waits. When the tier-3
+results are posted, record their table in finding 0003 on that PR's branch. If a rung misses a gate, follow PLAN
+0.2's stop rules (slice 5 or 6, or `DEFERRED.md`). Once 0.2.0 is tagged, 0.2 is done: read `docs/PLAN.md` for
+the next milestone and write its first slice here before starting it. If PLAN has none after 0.2, ask Jonathan under
+"Questions for Jonathan" and start nothing.

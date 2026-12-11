@@ -101,17 +101,51 @@ def test_large_frame_meets_key_results_against_mgcv(run_4000, compare, load_fixt
 
 
 def test_compare_exits_non_zero_on_a_miss(run_4000, compare, load_fixture, tmp_path):
+    # The default configuration (no kernel), so the time gate applies in CI's test-fast job too.
+    h = dict(run_4000, kernel=False, kernel_all_rows=False, distinct_share=0.9, frame="synthetic")
     ref = dict(load_fixture("bench_large_frame_4000"), time_s=1e9, times_s=[1e9], peak_rss_mb=1.0)
     h_path, m_path = tmp_path / "h.json", tmp_path / "m.json"
-    h_path.write_text(json.dumps(run_4000))
+    h_path.write_text(json.dumps(h))
     m_path.write_text(json.dumps(ref))
     assert compare.main([str(h_path), str(m_path)]) == 0
-    slow = dict(ref, time_s=run_4000["time_s"] / 2)
-    m_path.write_text(json.dumps(slow))
+    # Synthetic frame: within 2.5x of mgcv passes, beyond it misses (PRIORITIES, revised on PR #105).
+    m_path.write_text(json.dumps(dict(ref, time_s=h["time_s"] / 2)))
+    assert compare.main([str(h_path), str(m_path)]) == 0
+    m_path.write_text(json.dumps(dict(ref, time_s=h["time_s"] / 3)))
     assert compare.main([str(h_path), str(m_path)]) == 1
     shifted = dict(ref, eta=[v + 2e-3 for v in ref["eta"]])
     m_path.write_text(json.dumps(shifted))
     assert compare.main([str(h_path), str(m_path)]) == 1
+
+
+def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_fixture):
+    ref = dict(load_fixture("bench_large_frame_4000"), peak_rss_mb=1.0)
+    default = dict(run_4000, kernel=False, kernel_all_rows=False, distinct_share=0.9)
+
+    def time_ok(h, ratio, m_frame=None):
+        m = dict(ref, time_s=h["time_s"] / ratio)
+        if m_frame is not None:
+            m["frame"] = m_frame
+        return compare.run_time_rows(h, m)[0].ok
+
+    # Whole years and private data: no slower than mgcv.
+    for frame in ("whole_years", "private"):
+        h = dict(default, frame=frame)
+        assert time_ok(h, 1.0) and not time_ok(h, 1.2), frame
+    # A record from before the field is the synthetic frame.
+    legacy = {k: v for k, v in default.items() if k != "frame"}
+    assert time_ok(legacy, 2.4) and not time_ok(legacy, 2.6)
+    # [fast], kernel_all_rows or a distinct_share override: time and memory reported, not gated.
+    for override in ({"kernel": True}, {"kernel_all_rows": True}, {"distinct_share": 1.0}):
+        h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0, **override)
+        rows = compare.run_time_rows(h, dict(ref, time_s=h["time_s"] / 10))
+        assert all(r.ok for r in rows) and "not gated" in rows[0].gate, override
+    # Default configuration at 3e7: the memory gate holds.
+    h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0)
+    assert not compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok
+    # The two records must describe the same frame when both say which.
+    rows = compare.key_result_rows(dict(default, frame="whole_years"), dict(ref, frame="synthetic"))
+    assert not next(r for r in rows if r.quantity == "frame").ok
 
 
 # benchmarks/compare_private.py (docs/PLAN.md 0.2, slice 8): its reader and fit of a CSV against mgcv's reader
@@ -196,9 +230,26 @@ def test_private_fit_meets_key_results_against_mgcv(
         ),
         (
             "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,x,0.5,100,0,Low,NS\n",
-            "not a number",
+            "not a finite",
         ),
         ("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n", "no rows"),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,NaN,Low,NS\n",
+            "not a finite",
+        ),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,inf,0,Low,NS\n",
+            "not a finite",
+        ),
+        ("AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n1,2,0.5,100,0,Low\n", "missing value"),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n,,,,,,\n1,2,0.5,100,0,Low,NS\n",
+            "missing value",
+        ),
+        (
+            "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n  \n1,2,0.5,100,0,Low,NS\n",
+            "not a finite",  # AttdAge's cell is "  "; the padded cells after it are empty
+        ),
     ],
 )
 def test_private_reader_refuses_incomplete_files(compare_private, tmp_path, text, message):
@@ -206,3 +257,32 @@ def test_private_reader_refuses_incomplete_files(compare_private, tmp_path, text
     path.write_text(text)
     with pytest.raises(SystemExit, match=message):
         compare_private.read_csv(path)
+
+
+def test_private_reader_skips_blank_lines(compare_private, tmp_path):
+    path = tmp_path / "blank.csv"
+    path.write_text(
+        "AttdAge,PolYear,StudyYear_C,ExposCnt,DthCnt,FaceSize,Smoke\n\n1,2,0.5,100,0,Low,NS\n\n\n"
+    )
+    data, n = compare_private.read_csv(path)
+    assert n == 1 and data["DthCnt"].tolist() == [0.0]
+
+
+def test_maxrss_is_read_in_its_platforms_unit(large_frame):
+    # ru_maxrss is in KB on Linux and in bytes on macOS.
+    assert large_frame.maxrss_mb(2048, "linux") == 2.0
+    assert large_frame.maxrss_mb(2 * 1024 * 1024, "darwin") == 2.0
+
+
+def test_large_frame_records_the_xwx_path_and_takes_a_distinct_share(large_frame, tmp_path, monkeypatch):
+    from hgam.frontend import discrete_design
+
+    monkeypatch.setattr(discrete_design, "DISTINCT_SHARE", discrete_design.DISTINCT_SHARE)  # restored after
+    out = tmp_path / "h.json"
+    assert (
+        large_frame.main(["--n", "4000", "--out", str(out), "--repeats", "1", "--distinct-share", "1.0"]) == 0
+    )
+    h = json.loads(out.read_text())
+    assert h["distinct_share"] == 1.0 and isinstance(h["kernel"], bool)
+    with pytest.raises(SystemExit):
+        large_frame.main(["--n", "4000", "--out", str(out), "--distinct-share", "0"])

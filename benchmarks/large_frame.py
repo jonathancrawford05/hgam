@@ -25,6 +25,8 @@ from typing import Any
 import numpy as np
 
 import hgam
+from hgam.engine import discrete_ops
+from hgam.frontend import discrete_design
 from hgam.frontend.api import Factor
 from hgam.frontend.discrete import discretise_frame
 
@@ -130,7 +132,7 @@ def sample_rows(n: int) -> np.ndarray:
     return np.round(np.append(x, float(n))).astype(np.int64)
 
 
-def fit(data: dict[str, Any]) -> Any:
+def fit(data: dict[str, Any], kernel_all_rows: bool = False) -> Any:
     return hgam.bam(
         FORMULA,
         data=data,
@@ -142,6 +144,7 @@ def fit(data: dict[str, Any]) -> Any:
         discrete=True,
         select=True,
         nthreads=1,
+        kernel_all_rows=kernel_all_rows,
     )
 
 
@@ -158,19 +161,31 @@ def timed(f: Callable[[], Any], repeats: int = 3) -> tuple[Any, list[float]]:
     return out, times
 
 
+def maxrss_mb(maxrss: float, platform: str) -> float:
+    """``ru_maxrss`` in MB: it is in KB on Linux and in bytes on macOS (``platform`` ``"darwin"``)."""
+    return maxrss / (1024.0 * 1024.0) if platform == "darwin" else maxrss / 1024.0
+
+
 def peak_rss_mb() -> float:
-    """Peak resident set size of this process (``ru_maxrss`` is in KB on Linux)."""
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    """Peak resident set size of this process."""
+    return maxrss_mb(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)
 
 
-def run(n: int, repeats: int = 3, whole_years: bool = False) -> dict[str, Any]:
-    return run_data(frame(n, whole_years), n, repeats)
+def run(n: int, repeats: int = 3, whole_years: bool = False, kernel_all_rows: bool = False) -> dict[str, Any]:
+    kind = "whole_years" if whole_years else "synthetic"
+    return run_data(frame(n, whole_years), n, repeats, kernel_all_rows, kind)
 
 
-def run_data(data: dict[str, Any], n: int, repeats: int = 3) -> dict[str, Any]:
+def run_data(
+    data: dict[str, Any],
+    n: int,
+    repeats: int = 3,
+    kernel_all_rows: bool = False,
+    frame_kind: str = "synthetic",
+) -> dict[str, Any]:
     """Time the exit fit on ``data`` (``n`` rows) and record it, as :func:`run` does for the synthetic frame.
     ``benchmarks/compare_private.py`` calls it on a frame read from a file."""
-    b, times = timed(lambda: fit(data), repeats)
+    b, times = timed(lambda: fit(data, kernel_all_rows), repeats)
     rows = sample_rows(n)
     binned = discretise_frame(b.model, b.encode(data))
     at = {k: np.asarray(v)[rows - 1] for k, v in binned.items()}
@@ -185,6 +200,10 @@ def run_data(data: dict[str, Any], n: int, repeats: int = 3) -> dict[str, Any]:
         "time_s": statistics.median(times),
         "times_s": times,
         "peak_rss_mb": peak_rss_mb(),
+        "kernel": discrete_ops._KERNEL is not None,
+        "distinct_share": discrete_design.DISTINCT_SHARE,
+        "kernel_all_rows": kernel_all_rows,
+        "frame": frame_kind,
         "converged": bool(b.converged),
         "labels": list(b.smooth_labels),
         "n_coef": int(b.coef.size),
@@ -206,8 +225,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--whole-years", action="store_true", help="AttdAge and PolYear floored to whole years"
     )
+    parser.add_argument(
+        "--distinct-share",
+        type=float,
+        default=None,
+        help="override hgam's DISTINCT_SHARE for this run (measurement only; 1.0 puts the row reduction, and "
+        "with the extra 'fast' the compiled XWXd kernel, on every row)",
+    )
+    parser.add_argument(
+        "--kernel-all-rows",
+        action="store_true",
+        help="fit with bam(..., kernel_all_rows=True): the compiled kernel on every row (needs hgam[fast])",
+    )
     args = parser.parse_args(argv)
-    result = run(args.n, args.repeats, args.whole_years)
+    if args.distinct_share is not None:
+        if not 0.0 < args.distinct_share <= 1.0:
+            parser.error("--distinct-share must be in (0, 1]")
+        discrete_design.DISTINCT_SHARE = args.distinct_share
+    result = run(args.n, args.repeats, args.whole_years, args.kernel_all_rows)
     with open(args.out, "w") as fh:
         json.dump(result, fh, indent=1)
     print(

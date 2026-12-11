@@ -9,6 +9,19 @@ on:
         description: "Rows in the synthetic frame (for example 100000, 1000000, 10000000, 30000000)"
         required: true
         default: "100000"
+      whole_years:
+        description: "Floor AttdAge and PolYear to whole years on both sides (the whole-year frame)"
+        type: boolean
+        required: false
+        default: false
+      extras:
+        description: "hgam extras besides dev, comma-separated (for example fast); empty for the default run"
+        required: false
+        default: ""
+      distinct_share:
+        description: "Measurement only: override hgam's DISTINCT_SHARE (1.0 puts the row reduction, and with fast the kernel, on every row); empty for the default"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -27,7 +40,13 @@ jobs:
       image: ghcr.io/jonathancrawford05/r-gam-base@sha256:2c27ebf1893e1f3214bd89bbbfc2a88a92b6423795732f0e57d7d88f54c4ccab
     steps:
       - uses: actions/checkout@v4
-      - run: Rscript benchmarks/large_frame.R "${{ inputs.n }}" mgcv.json
+      - shell: bash
+        env:
+          N: ${{ inputs.n }}
+          WHOLE: ${{ inputs.whole_years }}
+        run: |
+          if [ "$WHOLE" = "true" ]; then frame=(3 whole-years); else frame=(); fi
+          Rscript benchmarks/large_frame.R "$N" mgcv.json "${frame[@]}"
       - uses: actions/upload-artifact@v4
         with: { name: bench-mgcv, path: mgcv.json, if-no-files-found: error }
 
@@ -37,8 +56,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync --extra dev
-      - run: uv run python benchmarks/large_frame.py --n "${{ inputs.n }}" --out hgam.json
+      # Inputs reach the shell through env, never by expression expansion, and are checked before use.
+      - shell: bash
+        env:
+          EXTRAS: ${{ inputs.extras }}
+        run: |
+          args=(--extra dev)
+          if [ -n "$EXTRAS" ]; then
+            [[ "$EXTRAS" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || { echo "extras: not a comma-separated list: $EXTRAS"; exit 1; }
+            IFS=, read -ra names <<< "$EXTRAS"
+            for x in "${names[@]}"; do args+=(--extra "$x"); done
+          fi
+          uv sync "${args[@]}"
+      - shell: bash
+        env:
+          N: ${{ inputs.n }}
+          SHARE: ${{ inputs.distinct_share }}
+          WHOLE: ${{ inputs.whole_years }}
+        run: |
+          extra=()
+          if [ "$WHOLE" = "true" ]; then extra+=(--whole-years); fi
+          if [ -n "$SHARE" ]; then
+            [[ "$SHARE" =~ ^(0?\.[0-9]+|1(\.0*)?)$ ]] || { echo "distinct_share: not a number in (0, 1]: $SHARE"; exit 1; }
+            extra+=(--distinct-share "$SHARE")
+          fi
+          uv run --no-sync python benchmarks/large_frame.py --n "$N" --out hgam.json "${extra[@]}"
       - uses: actions/upload-artifact@v4
         with: { name: bench-hgam, path: hgam.json, if-no-files-found: error }
 

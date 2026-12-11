@@ -23,7 +23,7 @@ private_read <- function(path) {
   out <- list()
   for (name in private_numeric) {
     x <- suppressWarnings(as.numeric(d[[name]]))
-    if (anyNA(x)) stop(path, ": column ", name, " has a value that is not a number.")
+    if (!all(is.finite(x))) stop(path, ": column ", name, " has a value that is not a finite number.")
     out[[name]] <- x
   }
   for (name in private_factors)
@@ -40,7 +40,8 @@ private_run <- function(path, repeats = 3) {
     gc()
     times[r] <- system.time(b <- bench_fit(d))[["elapsed"]]
   }
-  c(bench_summary(b, n), list(time_s = median(times), times_s = I(times), peak_rss_mb = peak_rss_mb()))
+  c(bench_summary(b, n), list(time_s = median(times), times_s = I(times), peak_rss_mb = peak_rss_mb(),
+                              frame = "private"))
 }
 
 if (sys.nframe() == 0L) {

@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.api import GamFit
 from hgam.frontend.api import gam as _frontend_gam
+from hgam.frontend.discrete_design import kernel_on_every_row
 from hgam.frontend.threads import blas_thread_limit, resolve_nthreads
 
 __all__ = ["bam", "gam"]
@@ -83,6 +84,7 @@ def bam(
     method: str = "fREML",
     discrete: bool = False,
     nthreads: int = 1,
+    kernel_all_rows: bool = False,
 ) -> GamFit:
     """Fit a large GAM by fREML. mgcv counterpart: ``bam`` (bam.r), mgcv 1.9-4.
 
@@ -95,14 +97,25 @@ def bam(
     BLAS: mgcv's ``nthreads`` drives mgcv's own OpenMP code, which hgam does not have. The cap is
     process-wide while the fit runs and is restored afterwards. Without the extra, ``nthreads=1`` leaves
     BLAS as the process set it and other values are refused; the two-element form is refused.
+
+    ``kernel_all_rows`` (default ``False``; hgam's option, not mgcv's) takes X'WX and X'Wz through the
+    compiled ``XWXd`` / ``XWyd`` kernel on every data row. It needs the optional extra ``hgam[fast]``
+    (Numba) and is refused without it. By default the kernel runs only where at most 90% of the rows are
+    distinct after binning, as in experience data with whole-year ages. On mostly distinct data at 10^7
+    rows it roughly halved the fit, at about 70% more memory (README, "Speed and memory"). The results
+    differ from the default path only in summation order, inside every key-result gate.
     """
     if (method, discrete) != ("fREML", True):
         raise HgamNotImplementedError(
             f"hgam.bam(): method={method!r}, discrete={discrete!r} is not ported; only method='fREML' with "
             "discrete=True is (bgam.fitd). bam's discrete=FALSE path (bgam.fit) is not ported."
         )
+    if not isinstance(kernel_all_rows, bool):
+        raise HgamValidationError(
+            f"hgam.bam(): kernel_all_rows must be True or False; got {kernel_all_rows!r}."
+        )
     n_threads = resolve_nthreads(nthreads)
-    with blas_thread_limit(n_threads):
+    with blas_thread_limit(n_threads), kernel_on_every_row(kernel_all_rows):
         return _frontend_gam(
             formula,
             data,

@@ -507,3 +507,133 @@ coefficients, fitted eta, lambda, per-term edf, Vp and predict's eta and se are 
 `predict_large.py` at 10^6, one thread, main and this change side by side (fit peak / predict peak, MB): whole
 years 370 / 362 to 332 / 324; synthetic 362 / 331 to 325 / 309. The synthetic frame was not run at 3 x 10^7.
 
+
+## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
+
+Jonathan ran `benchmarks/compare_private.py` at `9ba0124` on ILEC 2012-19 (SOA), mapped to the exit formula's columns, on his own machine: MacBook Air, macOS arm64, 24 GB. Sides: hgam 0.2.0 without `[fast]`, against mgcv 1.9.4 on R 4.6.1. One thread on each side (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` all 1); medians of 3 fits after one warm-up. The row frames are nested samples of 40.07M mapped rows, and the aggregated frame sums the same rows to the formula's keys. No data left his machine.
+
+| frame | n | eta, max abs | se, max rel | edf, worst share of gate | time hgam / mgcv (s) | ratio | peak MB hgam / mgcv* |
+|---|---|---|---|---|---|---|---|
+| aggregated | 57,104 | 6.5e-7 | 1.3e-7 | 1.2e-5 | 0.81 / 0.61 | 1.33 (miss) | 142 / 302 |
+| rows | 99,711 | 9.6e-10 | 2.8e-9 | 3.7e-5 | 1.10 / 1.33 | 0.83 | 154 / 336 |
+| rows | 999,312 | 2.4e-10 | 3.5e-10 | 1.3e-4 | 6.80 / 13.40 | 0.51 | 694 / 1,015 |
+| rows | 9,999,939 | 6.7e-8 | 3.6e-8 | 9.0e-4 | 67.52 / 116.22 | 0.58 | 4,165 / 4,299 |
+| rows | 30,001,355 | 2.2e-7 | 1.5e-7 | 1.4e-2 | 214.03 / 1,295.05 | 0.17 | 5,371 / 3,215 |
+
+The structure is exact at every rung: 8 labels, 132 coefficients, 21 smoothing parameters, full rank, and both sides converged. "All gates met" from 10^5 to 3 x 10^7, including hgam's memory gate (5,371 MB against 8,192 MB at 3 x 10^7). *On macOS, mgcv's figure is its RSS at the end of the run, from `ps`: a lower bound on its peak, and not comparable with hgam's. The aggregated frame's time miss is below the ladder and is in `DEFERRED.md`.
+
+## Tier-3 ladder misses: the measurement before a decision (2026-12-10, Jonathan's request on PR #105)
+
+Jonathan dispatched `bench` on `main` (`c5c1fa0`, synthetic frame, one thread, hgam without `[fast]`, mgcv 1.9.4). Time ratio hgam / mgcv: 0.93 at 10^5, **1.10 at 10^6**, **2.53 at 10^7** (861.8 s against 341.2 s). At 3 x 10^7 mgcv was killed (exit 137), so that rung is hgam alone: 1438.8 s and 7803 MB, inside the memory gate. Key results passed at every compared rung. Measurement only below; no engine change.
+
+**Distinct-row share of the synthetic frame** (the rows `compact_design` sees, tier 1). After binning there are 1000 x 1000 x 2 x 2 x 18 = 7.2e7 possible keys, so the share falls as n grows:
+
+| n | distinct rows | share | reduction on (`DISTINCT_SHARE` 0.9) |
+|---|---|---|---|
+| 10^6 | 990,523 | 0.991 | no |
+| 10^7 | 9,110,192 | 0.911 | no |
+| 3 x 10^7 | 22,982,090 | 0.766 | yes |
+
+On the whole-year frame the share is 0.132 at 10^6 and 0.014 at 10^7. So the tier-3 rungs at 10^6 and 10^7 ran hgam's full-row path. The reduction switches on at 3 x 10^7, which is why hgam's time grew only 1.67x from 10^7.
+
+**One fit at 10^7, synthetic, tier 1** (4 vCPU / 15 GB, one thread, same frame on both sides; hgam under cProfile, mgcv 1.9.1 with reference BLAS under `Rprof`):
+
+| part | hgam | mgcv 1.9.1 |
+|---|---|---|
+| whole fit | 1030 s (44 P-IRLS iterations, peak 2255 MB) | 895 s (44 iterations) |
+| X'WX and X'Wz | 605 s: `cross_products`, 45 calls (dense rows 186 s, BLAS products about 420 s) | 726 s: `XWXd` 675 s, `XWyd` 51 s |
+| X beta | 145 s (`xbd`; `tensor_xb` 120 s) | 56 s (`Xbd`) |
+| covariate binning | 191 s (`compress_covariates`, `np.unique` sorts 183 s) | 11 s (`discrete.mf`, `compress.df`) |
+| factor encoding | 34 s (`_strings` / `encode`) | (inside `model.frame`, 6 s) |
+| other | about 55 s | about 57 s |
+
+Reading:
+- **X'WX costs about the same on both sides here.** At 13.4 s a call, hgam's chunked products match mgcv 1.9.1's `XWXd` at 15.3 s a call. `XWXd` avoids forming dense rows: it does O(n) work per pair of terms into small tables, where hgam does n·p² multiply-adds. On this machine that saves nothing.
+- **mgcv is 2.6x faster on the tier-3 runner than here** (341 s against 895 s), while hgam takes about the same on both (862 s against 1030 s profiled). `XWXd` is the same algorithm in mgcv 1.9-1 and 1.9-4: the `discrete.c` diff changes only `int` to `ptrdiff_t`, for long vectors. So the runner's gain comes from its build or hardware (compiler flags, cache), and it falls on mgcv's scatter-heavy loops. That cannot be settled from here. It is why the tier-1 ratio (#103: 0.37 at 10^7 on whole years) and the tier-3 ratio differ.
+- **Binning is hgam's clearest excess:** 191 s against mgcv's 11 s at 10^7. At 3 x 10^7 it took 662 s on this machine just to reach the design (half of tier 3's 1439 s fit). That is slice 5's work (PLAN: "only if above 20% of the time"); here it is 19% at 10^7, and more at 3 x 10^7.
+- **X beta:** 145 s against 56 s, about 90 s of excess.
+
+Without the binning and X beta excess (about 270 s), hgam's 10^7 fit would be about 760 s at tier 1. At tier 3 that would still not reach mgcv's 341 s unless X'WX also gets faster on the runner. The candidates to close that gap are the compiled kernel on all rows (`[fast]`, slice 6's threads, or both). Which one to take is Jonathan's decision.
+
+## Slice 5: compression (2026-12-10, Jonathan's decision on PR #105)
+
+The cause differed from what was expected. On the synthetic frame every `_unique_rows` call at 10^7 (18 of them) takes the **one-column** branch, because each ti margin is compressed alone. That branch called `np.unique(stacked, axis=0)` on an n x 1 array, which sorts a structured view: about 10 s a call at 10^7, against about 1 s for a 1-d sort. `compress_covariates` also called `_unique_rows` a third time on a binned term, where `compress.df` takes its index from the second `uniquecombs`.
+
+The fix has three parts:
+- The one-column branch is a 1-d `np.unique`.
+- The several-column branch ranks each column's text once per distinct value and packs the ranks into a mixed-radix key, with an `axis=0` fallback (Jonathan's construction). It does not run on this frame.
+- The index of the last call is kept.
+
+`tests/test_unique_rows.py` holds the new function to the old one exactly on random frames: factor and numeric columns, 15-digit collisions, -0.0, more than two columns, and the overflow fallback. Every fixture test passes unchanged.
+
+One fit, synthetic frame, tier 1, one thread, no warm-up. The host's speed drifted between runs: the 10^6 "before" fit took 134 s and then 120 s. So the 10^6 pair below was run back to back, and the compression time is the like-for-like number.
+
+| n | fit before | fit after | compression before | compression after | fit without compression, before / after |
+|---|---|---|---|---|---|
+| 10^6 | 120.4 s | 105.7 s | 14.7 s | 1.0 s | 105.7 / 104.7 s |
+| 10^7 | 1417.9 s | 1135.8 s | 249.9 s | 20.4 s | 1168.0 / 1115.4 s |
+
+eta at the first rows and the summed edf are identical before and after, at both sizes. Peak RSS is unchanged (312 / 2254 MB).
+
+**Projected tier-3 ratios.** Taking compression's share of tier-3 time to be what it is here (12 to 15% at 10^6, 18% at 10^7):
+- 10^6: about 76 s becomes about 66 s against mgcv's 69 s, a ratio of about 0.95.
+- 10^7: about 862 s becomes about 710 s against mgcv's 341 s, a ratio of about 2.1.
+
+The re-dispatch measures it.
+
+**The rest of the fit at 10^7** (about 1115 s here) is the full-row path. From the profile above (profiled scale, 1030 s run):
+- X'WX and X'Wz: 605 s (dense rows 186 s, BLAS about 420 s; mgcv 1.9.1's `XWXd` + `XWyd` took 726 s here).
+- X beta: 145 s (mgcv 56 s).
+- Factor encoding: 34 s.
+- Deviance, edf, pivot and other: about 55 s.
+
+That is the next decision.
+
+## Tier-3 re-dispatch after slice 5, with and without the kernel (2026-12-11, Jonathan's dispatches on `2c3114f`)
+
+Synthetic frame, `bench` workflow, one thread, mgcv 1.9.4 in the pinned image; medians of 3 fits after a warm-up. "`fast`, `distinct_share` 1.0" is the `[fast]` extra with the row reduction forced on every row, so the compiled `XWXd` kernel runs on every row (finding 0004).
+
+| n | hgam path | run | hgam s | mgcv s | ratio | peak MB hgam / mgcv | eta max abs | key results |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | default (kernel off, share 0.9) | 48692716642 | 63.06 | 73.46 | 0.86 | 402 / 898 | 1.4e-7 | all pass |
+| 10^6 | `fast`, `distinct_share` 1.0 | 48689946697 | 61.28 | 71.62 | 0.86 | 828 / 883 | 5.9e-8 | all pass |
+| 10^7 | default (kernel off, share 0.9) | 48694353349 | 658.87 | 497.75 | **1.32 miss** | 2524 / 5260 | 2.0e-10 | all pass |
+| 10^7 | `fast`, `distinct_share` 1.0 | 48691217826 | 453.65 | 715.97 | 0.63 | 4301 / 5259 | 3.9e-11 | all pass |
+
+- **Slice 5 on the default path:** 10^6 went from 1.10 to 0.86, and passes. 10^7 went from 2.53 to 1.32 (hgam 861.8 s to 658.9 s).
+- **The kernel on one thread closes 10^7:** 0.63 (hgam 453.7 s). Within the hgam job, the kernel run is 1.45x faster than the default run on the same frame. At 10^6 the kernel changes little (61.3 s against 63.1 s).
+- **mgcv's own time is noisy across runners:** at 10^7 it took 497.8 s on one runner and 716.0 s on another, for the same image and frame (it was 341.2 s on 2026-12-10). The ratio is within each dispatch, but the two 10^7 ratios come from different runners. Before a gate decision rests on 0.63, a repeat of each 10^7 case would show how much of the gap is runner variance.
+- **The kernel's memory:** at 10^7 it held 4301 MB against 2524 MB on the default path, through the index-pair cache and `distinct_rows` on every row. At 3 x 10^7 that projects above the 8192 MB gate. Not measured.
+
+## The final ladder at the release head (2026-12-11, Jonathan's dispatches on `016fd24`)
+
+`bench`, default install, one thread, mgcv 1.9.4; gates of `docs/PRIORITIES.md` as revised on PR #105.
+
+| frame | n | run | hgam s | mgcv s | ratio | gate | peak MB hgam / mgcv | eta max abs | result |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 48710101799 | 5.62 | 5.16 | 1.09 | 2.5x | 173 / 284 | 1.6e-6 | all gates met |
+| synthetic | 10^6 | 48710112095 | 34.26 | 72.86 | 0.47 | 2.5x | 402 / 894 | 1.3e-7 | all gates met |
+| synthetic | 10^7 | 48710121893 | 835.27 | 673.71 | 1.24 | 2.5x | 2524 / 5275 | 2.0e-10 | all gates met |
+| synthetic | 3 x 10^7 | 48710133086 | 1082.23 | killed (exit 137) after 1 h 27 m | n/a | hgam alone | 7807 / n/a | n/a | memory gate met (7807 <= 8192) |
+| whole years | 10^7 | 48710143344 | 59.74 | 344.38 | 0.17 | no slower | 2529 / 6264 | 2.8e-8 | all gates met |
+
+No synthetic rung is above 2.25x, so none is re-dispatched. Structure is exact at every compared rung: 8 labels,
+132 coefficients, 21 smoothing parameters, full rank. At 3 x 10^7 the time and memory come from the hgam job's
+log. Its `converged` flag is in the run's `bench-hgam` artifact, which this session cannot download (network
+policy). mgcv's time at 10^6 and 10^7 differs from earlier runs again (72.9 s and 673.7 s here). That is the
+runner variance finding 0005 describes.
+
+**Own data re-run at the release head** (Jonathan, PR #105 comment 7620048062): ILEC 2012-19 mapped to the exit
+formula's columns, his machine, one thread, mgcv 1.9.4, `016fd24`.
+
+| frame | n | defaults: hgam / mgcv | `[fast]`: hgam / mgcv |
+|---|---|---|---|
+| rows | 10^5 | 0.58 | 0.47 |
+| rows | 10^6 | 0.22 | 0.20 |
+| rows | 10^7 | 0.17 | 0.16 |
+| aggregated cells | 57,104 | 1.27 (below the ladder; DEFERRED) | |
+
+Every key result passes at each size. Memory with `[fast]` at 10^7 was 4975 MB against 4585 MB on defaults
+(+8.5%). The "about 70% more" figure is the synthetic frame's (4.3 GB against 2.5 GB at 10^7, with
+`kernel_all_rows=True`). On whole-year data the reduction already runs, so `[fast]` adds little memory. The
+3 x 10^7 synthetic rung's 7807 MB peak leaves about 5% headroom under the 8192 MB gate.

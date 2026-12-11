@@ -15,7 +15,10 @@ Ported terms, the ones the exit formula reaches: the intercept, factor main effe
 interactions beside both main effects (``terms2tensor``'s contrasted margins, in reverse variable order);
 ``cr`` alone (one constrained marginal) or with a numeric ``by`` (the ``by`` column, then the unconstrained
 basis); two-margin ``ti`` of cr margins (each margin constrained, ``qc = 0``); ``sz`` (a factor indicator
-margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast, ``qc = -1``).
+margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast, ``qc = -1``);
+``re`` of one factor without ``by`` (``smooth.construct.re.smooth.spec``'s ``model.matrix(~ g - 1)``, one
+marginal: a one-variable ``re`` has ``dim`` 1, so bam's ``tensor.possible`` marking leaves it a plain smooth
+and its marginal is ``G$X[1:nr, first.para:last.para]``, the level indicator, ``qc = 0``).
 Everything else is refused by name. ``drop`` (``gam.side`` on te terms) is never set, since no ported term
 reaches it; the fit sets it to the columns hgam's rank pivot removes.
 
@@ -49,6 +52,7 @@ from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_predict import TermState, _codes
 from hgam.engine.gam_term_build import (
     build_python_cr_term,
+    build_python_re_term,
     build_python_sz_term,
     ti_constraint_rows,
     ti_term_knots,
@@ -458,6 +462,14 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
             f"compact_design: {term.label!r} has a by variable on a {term.basis!r} term; only a numeric by "
             "on cr is ported."
         )
+    if term.basis == "re":
+        # bam.r's "not a tensor smooth" branch: G$X[1:nr, first.para:last.para], the indicator of each of the
+        # factor's first nr rows of mf0 (its levels, in discrete.mf's order), no constraint.
+        assert term.n_levels is not None  # TermSpec guarantees this for basis='re'
+        group = np.asarray(frame[term.variables[0]], dtype=np.int64)
+        design = build_python_re_term(group, term.n_levels, term).design
+        builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
+        return
     if term.basis == "cr":
         x = np.asarray(frame[term.variables[0]], dtype=np.float64)
         if term.by is None:
@@ -497,8 +509,8 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
         )
         return
     raise HgamNotImplementedError(
-        f"compact_design: {term.label!r} is basis={term.basis!r}; only cr, ti, sz and factor terms are "
-        "ported."
+        f"compact_design: {term.label!r} is basis={term.basis!r}; only cr, ti, sz, re and factor terms "
+        "are ported."
     )
 
 

@@ -1681,4 +1681,23 @@ put("production_gaps", list(
               eta_diff = max(abs(g_m$linear.predictors - g_0$linear.predictors))),
   ordered_by = list(labels = sapply(g_m$smooth, function(s) s$label),
                     term_coef = sapply(g_m$smooth, function(s) s$last.para - s$first.para + 1))))
+# 59. Two re terms in bam(discrete = TRUE)'s compact design (docs/PLAN.md 0.3, slice 2): a one-variable re has dim 1,
+# so bam's tensor.possible marking leaves it a plain smooth and its marginal is G$X[1:nr, first.para:last.para], the
+# level indicator (bam.r, "not a tensor smooth"), qc = 0. Section 58's production frame at 10^4 rows with 10
+# companies and 100 treaties, a quasipoisson fit with the offset. Records bam(..., fit = FALSE)'s Xd, kd, ks, ts, dt,
+# v, qc and lpip (section 52's xbd_inputs); Xbd at the fit's coefficients; XWXd and XWyd at the fit's final working
+# weights and response; and the fit's key results (section 51's bench_summary at every row).
+f59 <- deaths ~ Smoke + s(age, bs = "cr") + s(company, bs = "re") + s(company_treaty, bs = "re") +
+  offset(log_exposure_adj)
+d59 <- prod_frame(1e4, 10, 100)
+b59 <- bam(f59, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE)
+G59 <- bam(f59, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, fit = FALSE)
+stopifnot(isTRUE(b59$converged), is.null(G59$drop), all(G59$qc == 0))
+w59 <- unname(b59$weights)
+z59 <- unname(b59$linear.predictors - b59$offset + (b59$y - b59$fitted.values) / b59$family$mu.eta(b59$linear.predictors))
+stopifnot(isTRUE(all.equal(xbd_of(G59, coef(b59)) + d59$log_exposure_adj, unname(b59$linear.predictors))))
+put("bam_discrete_two_re", c(xbd_inputs(G59), list(n = 1e4, companies = 10, treaties = 100,
+  beta = unname(coef(b59)), xb = xbd_of(G59, coef(b59)), w = w59, z = z59, xwx = xwxd_of(G59, w59),
+  xwy = xwyd_of(G59, w59, z59)),
+  list(fit = c(bench_summary(b59, 1e4), list(scale = b59$scale, edf_total = sum(b59$edf))))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

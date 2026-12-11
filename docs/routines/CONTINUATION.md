@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-11, the ninety-fourth slice: PLAN 0.3 slice 1, second step (the production-shaped frame). Before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design). Before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -621,10 +621,30 @@ each slice removes its case and adds its fixture test. hgam has no ordered facto
 `Smoke_o` as a small `OrderedFactor` dataclass, which `_column` refuses by name; slice 5 decides the real API.
 Tests: 1223 + 7 skipped. Slice 1 is done.
 
-**Next slice: slice 2, `re` in the compact design** (PLAN 0.3). First step: `compact_design` accepts `s(g, bs="re")`
-as one factor margin (X the identity on the levels, no constraint, qc 0), held to `mgcv:::XWXd` / `Xbd` on a new
-section with two `re` terms (the production frame at 10^4 with 10 companies and 100 treaties is enough), and to
-the dense path at 1e-12. Then measure one fit at 10^6 against finding 0006's 60 s.
+**Slice 2, first step done (2026-12-11, ninety-fifth slice, same run, PR on `claude/re-compact-design-179702231911314`; the session branch could not be reused: the proxy refused deleting or force-pushing it after #109 merged).**
+`compact_design` accepts a one-variable `re` without `by`. It follows bam.r's "not a tensor smooth" branch: one
+marginal, the level indicator `G$X[1:nr, first.para:last.para]`, `qc` 0. Section 59 (`bam_discrete_two_re`)
+holds it on the production frame at 10^4 with 10 companies and 100 treaties: `Xd`, `kd`, `ks`, `ts`, `dt`, `qc`
+and `lpip` equal mgcv's exactly; `Xbd`, `XWXd` and `XWyd` match at 1e-8; the fit meets the eta and edf gates.
+`tests/test_discrete_re.py`. Section 25's discrete `cr + re` fits now take the compact route and still meet
+their gates. `test_production_frame`'s gap-0 refusal case was removed (replacement `test_discrete_re`). The
+dense-design guard's tests use `tp` instead of `re` as their unported term. Timing, one thread (finding 0006):
+- two `re` terms at 10^5: hgam 72.2 s against mgcv 22.9 s;
+- at 10^6: 110.6 s against 20.0 s.
+
+Both are outside the 2.5x gate, as expected: the cross products are still the chunked dense rows. Tests: 1226 + 7
+skipped.
+
+**Next slice: slice 2, second step, indexed accumulation for `re` blocks.** `CompactDesign.cross_products` takes
+the dense rows for every block. For `re` blocks, use `xwxd`'s indexed path instead (already ported,
+`hgam.engine.discrete_ops`, held to section 53), or a per-block choice:
+- the `re` x `re` diagonal by `bincount` of w over levels (`XWXd`'s `i == j`, single-marginal "just accumulate
+  diagonal" path);
+- `re` x other blocks in one pass over rows (`XWXijs`, sparse via COO when `n > m_i m_j` is false).
+
+Measure on finding 0006's two-`re` model at 10^5 and 10^6 against mgcv's 22.9 s and 20.0 s. Hold the products to
+section 59 at 1e-8 and to the chunked path at 1e-12. Also still open in slice 2: `predict_compact_ported` refuses
+`re`, so `predict` on such a fit takes the dense route (`discretise_frame` + `predict_design`), which forms n x p.
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -828,4 +848,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 2 (`re` in the compact design).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 2, second step (indexed X'WX for `re`).

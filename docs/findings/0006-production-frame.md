@@ -45,3 +45,21 @@ smooth, took 31.7 s and 59.0 s.)
 `m=` (2), `by=` on `re` (3), `scale=` (4; `hgam.bam` has no such argument), `select=TRUE` with `s(age)` beside a
 factor-by smooth (5), an ordered factor (6), an offset with prior weights (7). The two random effects alone at
 10^5 are refused by the dense-design guard (0; 100000 x 1110, 0.83 GiB).
+
+## Slice 2, first step: `re` in the compact design (2026-12-11)
+
+With `re` ported to `compact_design`, the two random effects no longer fall back to the dense design, so gap 0's
+refusal is gone. hgam builds the compact design to mgcv's own (section 59, `tests/test_discrete_re.py`), and the
+fit takes the compact route. The cross products are still hgam's chunked dense rows, n p^2 per call. Model
+`deaths ~ Smoke + s(age, bs="cr") + s(company, bs="re") + s(company_treaty, bs="re") + offset(log_exposure_adj)`,
+quasipoisson, estimated scale, p = 1111, on this frame (100 companies, 1000 treaties), one thread:
+
+| n | mgcv (s) | mgcv peak (MB) | hgam (s) | hgam peak (MB) | ratio |
+|---|---|---|---|---|---|
+| 10^5 | 22.9 | 719 | 72.2 | 313 | 3.2 |
+| 10^6 | 20.0 | 1251 | 110.6 | 549 | 5.5 |
+
+mgcv's time is one fit after a warm-up. hgam's is a single fit in a fresh process, so it includes first-call
+costs. hgam's 10^6 rung runs on the distinct-row reduction (`DISTINCT_SHARE`); its 10^5 rung does not. Both
+ratios are outside the 2.5x gate. The step that answers this is slice 2's second: indexed accumulation of the
+`re` blocks, by `XWXd`'s diagonal path, not the dense rows.

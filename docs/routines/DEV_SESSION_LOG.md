@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-11 (ninety-fifth slice, same run): PLAN 0.3 slice 2, first step (`re` in the compact design)
+
+`compact_design` ports a one-variable `re` (bam.r's "not a tensor smooth" marginal, the level indicator, `qc` 0); section 59 holds the design, `Xbd`, `XWXd` and `XWyd` to mgcv at 1e-8 (structure exact) and the fit to its gates on the production frame at 10^4.
+Tests: 1223 + 7 skipped → 1226 + 7 skipped (+4 `tests/test_discrete_re.py`, −1 gap-0 refusal in `test_production_frame.py`; the guard tests now use `tp`). `make lint` clean.
+Two `re` terms, one thread: 72.2 s against mgcv's 22.9 s at 10^5, 110.6 s against 20.0 s at 10^6 (finding 0006). Outside 2.5x until the indexed X'WX (next step).
+
 ## 2026-12-11 (ninety-fourth slice): PLAN 0.3 slice 1, second step (the production-shaped frame)
 
 `benchmarks/production_frame.py` / `.R` build the production-shaped frame (codes equal to R's up to row 9 x 10^6) and fit the reconstructed formula; `make_fixtures.R` section 58 records the frame, mgcv's fit at 10^5 (1282 coefficients, full rank, scale fixed) and two gaps (`cr` ignores `m`: eta difference 0; ordered by gives `s(age):Smoke_oS`). mgcv: 38.7 s / 838 MB at 10^5, 59.9 s / 1787 MB at 10^6 (finding 0006, tier 1). On Jonathan's answer the formula gained `s(duration, by=Smoke_o)` and a `knots` option.

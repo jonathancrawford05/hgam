@@ -1,5 +1,9 @@
 # Development session log
 
+## 2026-12-11 (PR #106): the 0.3 plan
+
+`docs/PLAN.md` has the 0.3 milestone, "threads and a fair benchmark": a one-machine `bench`, 7000 MB at 3 x 10^7, threads (finding 0004), a four-thread rung for Jonathan to approve, and X beta only if still above 10% after threads. Review nits on #106: this log line, and slice 1 timing hgam alone at 3 x 10^7, so the job stays inside the 6-hour limit. No code change.
+
 ## 2026-12-11 (on PR #105): 0.2 done
 
 As Jonathan asked (comment 7620048062): his own-data re-run at `016fd24` is recorded in finding 0003. The CHANGELOG gets the ILEC numbers (0.58 / 0.22 / 0.17 on defaults; 0.47 / 0.20 / 0.16 with `[fast]`) and the 5% memory headroom at 3 x 10^7, and PLAN 0.2 is marked done. His "about 70% more memory" with `[fast]` is the synthetic frame's figure; on ILEC at 10^7 it is +8.5% (4975 / 4585 MB), recorded as such.

@@ -82,3 +82,10 @@ Single fits in a fresh process. eta against the chunked path's fit: 2.5e-14 at 1
 cross products fell from 58.5 s to 1.5 s of the 10^5 fit (22 calls); what is left is `Sl.fitChol`'s p x p
 algebra (eigh, pivoted Cholesky, triangular solves, about 10 s), which does not grow with n.
 
+## Slice 2, third step: `predict` on the compact design with `re` (2026-12-11)
+
+`predict_compact_ported` accepts `re` without `by`; `predict_compact_design` builds its marginal as
+`model.matrix(~ g - 1)` at newdata's levels and marks it `indexed`. On the model above, fit and predict at the
+10^5-row training frame, one thread, session container: `predict(se_fit=True)` 2.8 s on the compact route against
+157.1 s on the dense route it used before (n x p with p = 1111). Section 60 holds it to mgcv's `predict.bamd`.
+

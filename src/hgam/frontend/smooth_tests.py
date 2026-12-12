@@ -56,20 +56,20 @@ def bam_r(xwx: np.ndarray) -> np.ndarray:
     """mgcv counterpart: ``object$R`` in ``bgam.fitd`` (bam.r), mgcv 1.9-4, one thread:
     ``R <- suppressWarnings(chol(qrx$R, pivot = TRUE)); R[, attr(R, "pivot")] <- R``.
 
-    ``chol(pivot = TRUE)`` is LAPACK's ``dpstrf`` with R's default ``tol = -1`` (here through SciPy), and
-    R zeroes only the strict lower triangle (``La_chol``). When ``X'WX`` is rank deficient (``rank < p``),
-    ``dpstrf`` stops at the rank and leaves rows ``rank + 1 .. p`` of its trailing block as they were at
-    that step, not factored; mgcv keeps them. So ``R'R`` is not ``X'WX`` then, and ``recov``, which
-    reads ``b$R``, depends on that block; it is kept here too (``mroot`` zeroes it, this does not). Which
-    columns land in it follows ``dpstrf``'s choice among tied pivots, so where ``X'WX`` has more than one
-    deficient direction the block, and what ``recov``'s ``re`` branch gives, can move with rounding
-    (``make_fixtures.R`` section 72b). For a full-rank ``X'WX``, ``R'R = X'WX``. ``bam(nthreads > 1)``
-    uses mgcv's ``pchol`` instead, which is not ported."""
+    ``chol(pivot = TRUE)`` is LAPACK's ``dpstrf`` with R's default ``tol = -1`` (here through SciPy). When
+    ``X'WX`` is rank deficient (``rank < p``), ``dpstrf`` stops at the rank and leaves rows
+    ``rank + 1 .. p`` unfactored. The pinned oracle's R (4.6.1) returns those rows as zero, and so does this
+    port, so ``R'R = X'WX`` up to the Schur complement at the stop (rounding size), and ``recov``'s results do
+    not depend on which tied pivots ``dpstrf`` chose. Older R (4.3.3, the tier-1 R) left those rows as
+    ``dpstrf`` did; then ``R'R != X'WX`` and mgcv's ``recov`` rows follow that block, which moves with
+    rounding (``make_fixtures.R`` section 72b records both). ``bam(nthreads > 1)`` uses mgcv's ``pchol``
+    instead, which is not ported."""
     a = np.asarray(xwx, dtype=np.float64)
-    u, piv, _, info = lapack.dpstrf(a, tol=-1.0, lower=0)
+    u, piv, rank, info = lapack.dpstrf(a, tol=-1.0, lower=0)
     if info < 0:
         raise HgamComputationError(f"bam_r: dpstrf argument {-info} was illegal.")
     u = np.triu(u)
+    u[rank:, :] = 0.0
     out = np.empty_like(u)
     out[:, piv - 1] = u
     return out
@@ -124,11 +124,11 @@ def recov(
     treated as random effects, and the unpenalised root of term ``m`` with those terms dropped.
 
     ``b$R`` is :func:`bam_r` of ``X'WX``, bam's own factor. ``Ve`` and ``Rm'Rm`` depend on ``R`` only
-    through ``R'R`` (``Ve = Vp (R'R + R'R2 S2^- R2'R) Vp / sig2``). Where ``X'WX`` is full rank that is
-    ``X'WX`` and any factor gives mgcv's values. Where it is rank deficient, ``R'R != X'WX``: the result
-    depends on ``bam_r``'s unfactored trailing block, which follows ``dpstrf``'s tie-breaking and the LAPACK
-    build (``make_fixtures.R`` section 72b). ``S1`` and ``S2`` are the fixed and random blocks of
-    ``sum_j sp_j S_j``: penalties never span two terms, so this equals mgcv's assembly term by term.
+    through ``R'R`` (``Ve = Vp (R'R + R'R2 S2^- R2'R) Vp / sig2``), which is ``X'WX`` with the pinned R's
+    ``chol`` (see :func:`bam_r`); with an older R that kept ``dpstrf``'s unfactored rows, mgcv's values
+    follow those rows instead (``make_fixtures.R`` section 72b). ``S1`` and ``S2`` are the fixed and
+    random blocks of ``sum_j sp_j S_j``: penalties never span two terms, so this equals mgcv's assembly
+    term by term.
     ``chol`` is NumPy's (upper factor as ``L``), and LINPACK's unpivoted QR is NumPy's Householder QR;
     ``Rm``'s rows may differ in sign, which no use of it sees.
 
@@ -185,7 +185,7 @@ def re_test(
     Args:
         coef: all coefficients (``coef(b)``).
         xwx: ``X'WX`` at the fit's final working weights; ``b$R`` is :func:`bam_r` of it, as bam
-            builds it (with the unfactored trailing block where ``X'WX`` is rank deficient).
+            builds it with the pinned R (unfactored rows zero where ``X'WX`` is rank deficient).
         s_total: ``sum_j sp_j S_j`` over every smooth, full size.
         vp: the Bayesian covariance ``Vp = PP * sig2``; ``Ve = F Vp = Vp X'WX Vp / sig2`` (``bam``'s
             ``object$Ve <- F %*% object$Vp`` with ``F = PP X'WX``, bam.r).

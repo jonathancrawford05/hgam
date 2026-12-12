@@ -1673,6 +1673,9 @@ put("production_frame_1e5", c(bench_summary(b58, 1e5),
        # reTest's, with the re terms other than itself treated as random (recov's re branch). xwx_rank: the rank
        # chol(X'WX, pivot = TRUE) reports, below p because company_treaty is nested in company (section 72).
        random = unname(sapply(b58$smooth, function(s) isTRUE(s$random))), xwx_rank = attr(b58$R, "rank"),
+       # whether this R's chol(pivot = TRUE) zeroes the rows dpstrf leaves unfactored (section 72c's rank-3 case)
+       chol_zeroes_trailing = all(suppressWarnings(chol(crossprod(matrix(c(3, 1, 4, 2, 6, 5, 9, 7, 9, 8, 4, 6, 3, 3, 8,
+         9, 5, 0), 3)), pivot = TRUE))[4:6, ] == 0),
        s_names = rownames(s58$s.table), s_columns = colnames(s58$s.table), s_table = unname(s58$s.table),
        p_table = list(names = rownames(s58$p.table), columns = colnames(s58$p.table),
                       estimate = unname(s58$p.table[, 1]), se = unname(s58$p.table[, 2])))))
@@ -1972,8 +1975,9 @@ stopifnot(isTRUE(b72a$converged), isTRUE(b72b$converged), attr(b72a$R, "rank") =
 G72b <- bam(prod_formula, family = quasipoisson, weights = exposure_adj, data = d59, method = "fREML", discrete = TRUE,
             select = TRUE, scale = disp_grain, nthreads = 1, fit = FALSE)
 xwx72b <- xwxd_of(G72b, unname(b72b$weights))
-# How far b$R's unfactored trailing block takes crossprod(b$R) from X'WX depends on the LAPACK build (reference LAPACK:
-# about 1900 here; the pinned image's OpenBLAS: below 1), so it is recorded, not asserted.
+# How far b$R's unfactored trailing rows take crossprod(b$R) from X'WX depends on R's chol: R 4.3.3 keeps the rows
+# dpstrf leaves (about 1900 here), the pinned R 4.6.1 returns them as zero (below 1). Recorded, not asserted; 72c's
+# chol_zeroes_trailing says which this R does.
 r_minus_xwx72b <- max(abs(crossprod(b72b$R) - xwx72b))
 set.seed(72)
 perturbed72 <- lapply(1:3, function(r) {
@@ -1988,7 +1992,9 @@ bam_r72 <- function(A) { R <- suppressWarnings(chol(A, pivot = TRUE)); R[, attr(
   rank = attr(R, "rank")) }
 M72 <- matrix(c(3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3, 3, 8, 3, 2, 7, 9, 5, 0,
                 2, 8, 8), 6)
-put("re_test_recov", list(bam_r = list(full = bam_r72(crossprod(M72)), deficient = bam_r72(crossprod(M72[1:3, ]))),
+r72c <- bam_r72(crossprod(M72[1:3, ]))
+put("re_test_recov", list(bam_r = list(full = bam_r72(crossprod(M72)), deficient = r72c),
+  chol_zeroes_trailing = all(r72c$r[4:6, ] == 0),
   n = 1e4, companies = 10, treaties = 100, scale_arg = disp_grain,
   one_re = summary72(b72a), production = c(summary72(b72b),
     list(r_minus_xwx = r_minus_xwx72b, perturbed = lapply(perturbed72, function(m) list(stat = unname(m[, 1]), pval = unname(m[, 2]),

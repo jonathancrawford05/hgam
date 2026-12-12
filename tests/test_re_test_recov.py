@@ -3,18 +3,18 @@ slice 9, third step).
 
 ``reTest`` (mgcv.r) treats every other ``bs="re"`` smooth as random through ``recov(b, re, m)``, which reads
 bam's ``b$R``: ``chol(X'WX, pivot = TRUE)`` with its columns unpivoted (``hgam.frontend.smooth_tests.bam_r``).
-Where ``X'WX`` is rank deficient LAPACK leaves the trailing rows unfactored and mgcv keeps them.
+Where ``X'WX`` is rank deficient, ``dpstrf`` leaves the trailing rows unfactored. The pinned oracle's R
+(4.6.1) returns them as zero, and ``bam_r`` follows it; R 4.3.3 (the session's tier-1 R) kept them, and mgcv's
+``recov`` rows then follow those rows, which move with rounding. Each fixture records which its R does
+(``chol_zeroes_trailing``). From a zeroing R every row is held to its gate. From an R that keeps the rows,
+only what does not depend on them is held (Ref.df and Chi.sq of the rows that are not ``re`` terms), and the
+rest is reported.
 
-``make_fixtures.R`` section 72 (``re_test_recov``, tier 1):
+``make_fixtures.R`` section 72 (``re_test_recov``):
 - 72c holds ``bam_r`` to R's ``chol(pivot = TRUE)`` on a full-rank and a rank-3 matrix.
-- 72a has one ``re`` term (``X'WX`` of rank p - 1), so the trailing block is one small diagonal entry.
-  Every row meets its gate: Ref.df exact, Chi.sq 1%, p-value 1e-3 or 1%.
+- 72a has one ``re`` term (``X'WX`` of rank p - 1, so no unfactored rows to speak of): every row at its gate.
 - 72b is the production formula on section 59's frame (``X'WX`` of rank p - 11; ``company_treaty`` is
-  nested in ``company``). There, mgcv's own rows move when ``X'WX`` changes by 1e-15 relative (three draws
-  recorded in the fixture): the trailing block follows ``dpstrf``'s choice among tied pivots. A row whose
-  own perturbation spread stays inside the gate is held to the gate. A row whose spread exceeds the gate is
-  checked to be one, and hgam's difference is reported, not gated (a question for Jonathan on the pull
-  request).
+  nested in ``company``), with mgcv's own rows under three 1e-15 perturbations of ``X'WX``.
 """
 
 import json
@@ -70,15 +70,18 @@ def _rows(fit) -> dict:
 
 
 @pytest.mark.parametrize("case", ["full", "deficient"])
-def test_bam_r_is_bams_pivoted_cholesky_with_its_trailing_block(ref, case):
-    """72c: ``R[, piv] <- chol(A, pivot = TRUE)``; at rank 3 of 6 the unfactored rows are kept, so
-    ``R'R != A``."""
+def test_bam_r_is_bams_pivoted_cholesky(ref, case):
+    """72c: ``R[, piv] <- chol(A, pivot = TRUE)``. At rank 3 of 6 the rows past the rank are zero in ``bam_r``
+    (the pinned R); against an R that keeps them, only the first ``rank`` rows are compared."""
     r = ref["bam_r"][case]
     a = np.asarray(r["a"], dtype=np.float64)
+    want = np.asarray(r["r"])
     got = bam_r(a)
-    np.testing.assert_allclose(got, np.asarray(r["r"]), rtol=0, atol=1e-10 * np.abs(a).max())
+    rows = slice(None) if case == "full" or ref["chol_zeroes_trailing"] else slice(0, r["rank"])
+    np.testing.assert_allclose(got[rows], want[rows], rtol=0, atol=1e-10 * np.abs(a).max())
     if case == "deficient":
         assert r["rank"] == 3
+        assert not np.any(got[3:])
 
 
 def test_one_re_term_every_row_meets_its_gate(ref, data, margin):
@@ -120,8 +123,8 @@ def _spread(r: dict, column: int, key: str) -> list[float]:
 
 def test_production_rows_mgcvs_own_rounding_sensitivity_is_recorded(ref, margin):
     """72b: under X'WX x (1 + 1e-15 E) the non-``re`` Chi.sq and every Ref.df of mgcv's own rows stay; how far
-    the p-values and the ``re`` rows' Chi.sq move (which depends on the LAPACK build: with reference LAPACK
-    p moves by up to 0.24 and ``s(company_treaty)``'s Chi.sq by 25%) is reported."""
+    the p-values and the ``re`` rows' Chi.sq move is reported (with R 4.3.3, which keeps the unfactored rows,
+    p moves by up to 0.24 and ``s(company_treaty)``'s Chi.sq by 25%)."""
     r = ref["production"]
     assert r["xwx_rank"] < r["n_coef"] - 1
     base_p = [row[3] for row in r["s_table"]]
@@ -145,35 +148,33 @@ def test_production_rows_mgcvs_own_rounding_sensitivity_is_recorded(ref, margin)
         assert d["rank"] == [row[1] for row in r["s_table"]]
 
 
-def test_production_rows_meet_their_gate_where_mgcv_is_identified(ref, data, pf, margin):
-    """72b: Ref.df exact on every row; Chi.sq and p-value at their gates on every row where mgcv's own spread
-    (above) stays inside the gate; elsewhere hgam's difference is reported, not gated."""
+def test_production_rows_meet_their_gate(ref, data, pf, margin):
+    """72b: from a zeroing R, every row at its gate (Ref.df exact, Chi.sq 1%, p 1e-3 or 1%). From an R that
+    keeps the unfactored rows, Ref.df and Chi.sq of the non-``re`` rows at their gates, the rest reported."""
     r = ref["production"]
+    every_row = bool(ref["chol_zeroes_trailing"])
     fit = pf.fit(data)
     rows = _rows(fit)
     assert list(rows) == r["s_names"]
-    p_spread = _spread(r, 3, "pval")
-    chi_spread = _spread(r, 2, "stat")
     gated = {"chi": 0.0, "p": 0.0}
     reported = {"chi": 0.0, "p": 0.0}
-    for i, (name, (_, ref_df, chi_sq, p_value)) in enumerate(zip(r["s_names"], r["s_table"], strict=True)):
+    table = zip(r["s_names"], r["random"], r["s_table"], strict=True)
+    for name, rnd, (_, ref_df, chi_sq, p_value) in table:
         row = rows[name]
-        assert row.ref_df == ref_df, name
+        held = every_row or not rnd
+        if held:
+            assert row.ref_df == ref_df, name
         d_chi = abs(row.chi_sq / chi_sq - 1)
         d_p = abs(row.p_value - p_value) / _p_gate(p_value)
-        chi_ok = chi_spread[i] / chi_sq < 0.01
-        p_ok = p_spread[i] <= _p_gate(p_value)
-        if chi_ok:
-            gated["chi"] = max(gated["chi"], d_chi)
-        else:
-            reported["chi"] = max(reported["chi"], d_chi)
-        if p_ok:
+        bucket = gated if held else reported
+        bucket["chi"] = max(bucket["chi"], d_chi)
+        if every_row:
             gated["p"] = max(gated["p"], d_p)
         else:
             reported["p"] = max(reported["p"], d_p)
     item = "reTest, production 10^4 (72b)"
-    margin(item, "Chi.sq, max rel (identified rows)", gated["chi"], "1% rel", FIXTURE)
-    margin(item, "p, fraction of gate (identified)", gated["p"], "1e-3 abs or 1%", FIXTURE)
-    margin(item, "Chi.sq, max rel (not identified)", reported["chi"], "reported", FIXTURE)
-    margin(item, "p, fraction of gate (not identified)", reported["p"], "reported", FIXTURE)
+    margin(item, "Chi.sq, max rel (held rows)", gated["chi"], "1% rel", FIXTURE)
+    margin(item, "p, fraction of gate (held rows)", gated["p"], "1e-3 abs or 1%", FIXTURE)
+    margin(item, "Chi.sq, max rel (reported rows)", reported["chi"], "reported", FIXTURE)
+    margin(item, "p, fraction of gate (reported rows)", reported["p"], "reported", FIXTURE)
     assert gated["chi"] < 0.01 and gated["p"] <= 1.0

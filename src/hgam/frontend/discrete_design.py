@@ -434,19 +434,28 @@ class CompactDesign:
             rows = min(rows, max(n, 1))
             XT = self._transposed_marginals()
             buffer = np.empty((p_d, rows), dtype=np.float64)
+            w_buffer = np.empty((rows, p_d), dtype=np.float64)
+            ones = np.ones(rows, dtype=np.float64)
+            indptr = np.arange(rows + 1, dtype=index.dtype)
             for start in range(0, n, rows):
                 stop = min(n, start + rows)
-                out = buffer if stop - start == rows else np.empty((p_d, stop - start), dtype=np.float64)
+                nb = stop - start
+                full = nb == rows
+                out = buffer if full else np.empty((p_d, nb), dtype=np.float64)
                 xt = self._rows_t(start, stop, XT, out, k_all, terms=others, lpip=local_t)
-                wxt = xt * w[start:stop]
-                xx_dd += wxt @ xt.T
+                # The weighted rows, rows by columns (C order), so the sparse product below reads them in
+                # place; written once, they serve X'WX as well.
+                wx = w_buffer if full else np.empty((nb, p_d), dtype=np.float64)
+                np.multiply(xt.T, w[start:stop, None], out=wx)
+                xx_dd += wx.T @ xt.T
                 xy_d += xt @ wz[start:stop]
-                span = np.arange(stop - start)
                 for j in indexed:
-                    scatter = sparse.csr_matrix(
-                        (np.ones(stop - start), (kcol[j][start:stop], span)), shape=(nr[j], stop - start)
+                    # Row r of the chunk adds its weighted row to row kcol[j][r] of S_j: one entry per
+                    # column, so the CSC arrays are the index itself and need no sort.
+                    scatter = sparse.csc_matrix(
+                        (ones[:nb], kcol[j][start:stop], indptr[: nb + 1]), shape=(nr[j], nb)
                     )
-                    s_j[j] += scatter @ wxt.T
+                    s_j[j] += scatter @ wx
 
         p_all = self.n_coef
         xx = np.zeros((p_all, p_all), dtype=np.float64)

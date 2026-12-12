@@ -79,7 +79,7 @@ def test_a_thin_plate_smooth_takes_a_by() -> None:
         ('y ~ s(x, z, bs="cr")', "multi-variable smooth"),
         ('y ~ s(x, bs="cr", sp=1)', "argument 'sp'"),
         ('y ~ s(x, bs="cr", fx=TRUE)', "argument 'fx'"),
-        ('y ~ s(x, bs="cr", m=1)', "argument 'm'"),
+        ('y ~ s(x, bs="tp", m=1)', "argument 'm'"),
         ('y ~ s(f, bs="re", k=3)', "takes no k"),
         ("y ~ te(x, z, w)", "3 margin"),
         ("y ~ t2(x, z, w)", "3 margin"),

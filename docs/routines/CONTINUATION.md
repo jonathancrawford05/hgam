@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design). Before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`). Before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -702,14 +702,25 @@ a numeric parametric column that is also a smooth's covariate (`x + s(x)`; mgcv 
 slopes" case and `test_numeric_parametric::test_discrete_bam_refuses_the_numeric_term_by_name` (replacements: the
 section 64 tests). Slice 4 is done. Tests: 1250 + 7 skipped.
 
-**Next slice: slice 5, first step: `m` on `cr` (gap 2).** `s(x, bs="cr", m=1)` is refused today ("argument 'm'
-in s(age, bs='cr', m=1)"). mgcv's `smooth.construct.cr.smooth.spec` (smooth.r) never reads `object$p.order`, and
-section 58c (`production_gaps.cr_m`) already records X, S and eta differences of 0. Accept `m` on `cr` (and only on
-`cr`; keep refusing it elsewhere by name), write an ADR recording that mgcv ignores it (cite the constructor and
-58c), and replace `test_production_frame`'s "2 m on cr" refusal case with a test holding `s(age, bs="cr", m=1)`
-to 58c's equality (and to an existing cr fixture with `m` added). Second step: the ordered factor `by` (gap 6,
-`smoothCon`'s ordered branch: no smooth for the first level), which needs the ordered-factor API decision noted
-under slice 1.
+**Slice 5, first step done (2026-12-12, hundred-and-second slice, PR on `dev/2026-12-12-cr-m`).** `s(x, bs="cr",
+m=...)` is accepted when `m` is a numeric literal or `c()` of them, and changes nothing: mgcv's
+`smooth.construct.cr.smooth.spec` never reads `p.order` (ADR 0003). `m` stays refused on every other basis and on
+tensors; a non-literal `m` is refused by name. Section 65 (`cr_m`, section 59's frame, `bam(discrete, select)`
+quasipoisson with `m = 1` on `s(age)` and `m = c(3, 2)` on `s(duration)`): mgcv's differences from the fit without
+`m` are 0 (coef, eta, sp); hgam's fit equals its own without `m` bit for bit; against mgcv eta 4.6e-14, se 6.1e-14
+rel, edf 4.0e-7 of gate (tier 1, mgcv 1.9.1). `tests/test_cr_m.py` replaces `test_production_frame`'s "2 m on cr"
+refusal case; `test_formula`'s `m=` refusal case now uses `bs="tp"`. Tests: 1259 + 7 skipped.
+
+**Next slice: slice 5, second step: the ordered factor `by` (gap 6).** `smoothCon`'s ordered branch (smooth.r): for
+an ordered factor `by`, no smooth for the first level; one by-smooth per other level, labelled `s(age):Smoke_oS`,
+with its constraint (58c: 9 coefficients at k = 10). Needs the API decision first: hgam has no ordered factor type
+(the benchmark's `OrderedFactor` dataclass, refused by `_column`). Options: (a) a public `hgam.OrderedFactor` (or
+`Factor(..., ordered=True)`), (b) accept pandas `Categorical(ordered=True)` only behind an optional extra. Recommend
+(a) `Factor(..., ordered=True)`, a flag on the existing type: no new dependency, mirrors R's `factor(ordered=)`.
+This is an API choice a later session might reopen, so it gets an ADR. Fixture: 58c's `ordered_by` fit (labels,
+coefficient counts) plus a new section holding eta / se / edf of `deaths ~ Smoke + s(age, bs="cr") + s(age,
+by=Smoke_o, bs="cr", m=1) + offset(...)` in `gam` and `bam(discrete = TRUE)`; replace the "6 ordered by" refusal
+case.
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -913,4 +924,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 5, first step (`m` on `cr`).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 5, second step (ordered factor `by`).

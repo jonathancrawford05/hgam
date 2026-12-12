@@ -99,7 +99,6 @@ def test_gap_measurements(load_fixture):
 
 
 GAPS = [  # PLAN 0.3's gap number, the formula, the bam keywords, the refusal's text
-    ("2 m on cr", "deaths ~ s(age, bs='cr', m=1)", {}, r"argument 'm' in s\(age, bs='cr', m=1\)"),
     (
         "5 select with s(x) beside s(x, by=factor)",
         "deaths ~ Smoke + s(age, bs='cr') + s(age, by=Smoke, bs='cr')",

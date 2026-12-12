@@ -1786,4 +1786,19 @@ put("numeric_parametric_discrete", c(xbd_inputs(G64), list(n = 1e4, companies = 
   beta = unname(coef(b64)), xb = xbd_of(G64, coef(b64)), w = w64, xwx = xwxd_of(G64, w64), xwy = xwyd_of(G64, w64, z64),
   bam = c(bench_summary(b64, 1e4), list(scale = b64$scale)),
   predict = list(first_row = 10000, n = 2000, eta = as.numeric(p64$fit), se = as.numeric(p64$se.fit)))))
+# 65. m on cr (docs/PLAN.md 0.3, slice 5, first step; ADR 0003): smooth.construct.cr.smooth.spec (smooth.r) never
+# reads object$p.order, so m changes nothing on a cr smooth. Section 59's frame (10^4 rows, 10 companies, 100
+# treaties), the production fit's settings (bam, fREML, discrete, select, quasipoisson, the offset): the key results
+# with m = 1 on s(age) and m = c(3, 2) on s(duration), and the largest differences from the same fit without m
+# (coefficients, eta, smoothing parameters), which must be 0.
+f65 <- deaths ~ Smoke + s(age, bs = "cr", m = 1) + s(duration, bs = "cr", m = c(3, 2)) + offset(log_exposure_adj)
+f65_0 <- deaths ~ Smoke + s(age, bs = "cr") + s(duration, bs = "cr") + offset(log_exposure_adj)
+b65 <- bam(f65, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, select = TRUE)
+b65_0 <- bam(f65_0, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, select = TRUE)
+stopifnot(isTRUE(b65$converged), b65$smooth[[1]]$p.order == 1, identical(b65$smooth[[2]]$p.order, c(3, 2)))
+put("cr_m", list(n = 1e4, companies = 10, treaties = 100,
+  bam = c(bench_summary(b65, 1e4), list(scale = b65$scale)),
+  diff_without_m = list(coef = max(abs(coef(b65) - coef(b65_0))),
+                        eta = max(abs(b65$linear.predictors - b65_0$linear.predictors)),
+                        sp = max(abs(b65$sp - b65_0$sp)))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

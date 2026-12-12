@@ -40,6 +40,7 @@ __all__ = [
 
 _IDENT = re.compile(r"^[A-Za-z_.][A-Za-z0-9_.]*$")
 _INT = re.compile(r"^[0-9]+$")
+_NUMBER = re.compile(r"^-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?L?$|^NA$")
 _STRING = re.compile(r"""^(["'])(.*)\1$""")
 
 _CR_DEFAULT_K = 10
@@ -256,6 +257,18 @@ def _k_vector(value: str, term: str) -> tuple[int, ...]:
     return (_int_k(value, term),)
 
 
+def _numeric_m(value: str, term: str) -> None:
+    """``m`` as ``s()`` (smooth.r) stores it in ``p.order``: a number or ``c()`` of numbers. Only literals are
+    read here; an expression R would have to evaluate is refused by name."""
+    call = _call(value)
+    items = call[1] if call is not None and call[0] == "c" and not call[2] else [value]
+    for item in items:
+        if not _NUMBER.match(item.strip()):
+            raise _refuse(
+                f"m={value} in {term}", "only a numeric literal or c() of numeric literals is read as m"
+            )
+
+
 def _parse_sz(text: str, positional: list[str], keyword: dict[str, str]) -> SzCall:
     """``s(f, x, bs="sz", ...)`` (mgcv ``smooth.construct.sz.smooth.spec``, smooth.r, mgcv 1.9-4). Only a cr
     base smooth of one covariate is ported: mgcv's default base (no ``xt``) is ``tp``, which is refused."""
@@ -330,6 +343,11 @@ def _parse_smooth(text: str, positional: list[str], keyword: dict[str, str]) -> 
         if early == "fs":
             return _parse_fs(text, positional, keyword)
     allowed = {"bs", "k", "by"}
+    if "m" in keyword and keyword.get("bs", "").strip("'\" ") == "cr":
+        # smooth.construct.cr.smooth.spec (smooth.r, mgcv 1.9-4) never reads object$p.order, so mgcv fits
+        # s(x, bs="cr", m=...) exactly as s(x, bs="cr") (ADR 0003; make_fixtures.R sections 58c and 65).
+        _numeric_m(keyword["m"], text)
+        allowed = allowed | {"m"}
     for key in keyword:
         if key not in allowed:
             hint = {

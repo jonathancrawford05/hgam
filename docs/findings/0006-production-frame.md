@@ -138,7 +138,7 @@ small, so the gap that grows with n is the cross products.
 The change (`CompactDesign._indexed_cross_products`): each chunk's weighted rows are written once, rows by columns
 in C order, and serve both X'WX and the scatter; the scatter is a CSC matrix whose row indices are the index
 column itself (one entry per column, so no sort). X'WX and X'Wz equal the old ones bit for bit on the production
-design at 10^6 (`np.array_equal`); one call 3.7 to 3.1 s. mgcv's own path, NumPy `xwxd` on the same design, took
+design at 10^6 (`np.array_equal`); one call 3.7 to 3.1 s on the first calls (corrected after PR #127's review: seven interleaved warm calls gave medians 3.08 / 2.77 s here and 2.45 / 2.51 s in the review session, so the gain per call is 0 to 10%). mgcv's own path, NumPy `xwxd` on the same design, took
 4.7 s a call, so the chunked products stay.
 
 The ladder again, same setup as the fourth step (one warm-up and one timed fit each, one thread, session container,
@@ -154,4 +154,34 @@ between the two runs (different containers), which is most of the change in the 
 mgcv times the ratios would be 1.88 and 2.47, both under the gate but the second close to it. Each side is one
 timed fit, so the ratio carries that spread (finding 0005); the 0.4 one-machine `bench` is the measurement that
 removes it.
+
+## Slice 9, sixth step: the smooth-term rows at full size (2026-12-12)
+
+`production_frame.R` (`prod_summary`) and `production_frame.py` (`summary_record`) now record `summary`'s
+tables, and `compare.py`'s `summary_rows` gates them as `tests/test_production_fit.py` gates 58b: p.table
+estimate 1e-3 absolute and se 1% relative; per smooth row Ref.df exact, Chi.sq 1% relative, p-value 1e-3 or 1%.
+Where mgcv's R keeps the rows `chol(pivot = TRUE)` leaves unfactored (R 4.3.3, this session's), only Ref.df and
+Chi.sq of the non-`re` rows are gated; the `re` rows and p-values are reported.
+
+The ladder a third time (same setup as the fifth step; hgam at this slice's head, one timed fit each), all gates met:
+
+| n | hgam s | mgcv s | ratio | hgam peak MB | p.table est. / se | Ref.df, Chi.sq (7 non-`re` rows) | `re` rows, as recorded (reported) |
+|---|---|---|---|---|---|---|---|
+| 10^6 | 116.5 | 75.2 | 1.55 | 872 | 2.2e-11 / 8.0e-13 | exact, 1.1e-11 | Chi.sq 0.78 rel, p 100x gate |
+| 9 x 10^6 | 953.3 | 440.7 | 2.16 | 5554 | 3.9e-11 / 1.8e-9 | exact, 8.7e-7 | Chi.sq 0.93 rel, p 100x gate |
+
+eta, se and edf as in the fifth step (1.0e-8, 5.3e-8, 2.6e-5 of gate at 9 x 10^6). The three runs of the 9 x 10^6
+rung so far give hgam / mgcv ratios of 2.62, 2.07 and 2.16.
+
+The `re` rows' gap is R 4.3.3's, not hgam's. Refitting mgcv in this session and recomputing `summary(b)` with
+`b$R`'s rows past its rank (1181 of 1282) set to zero, as the pinned R 4.6.1's `chol` returns them, gives
+(`kept` reproduces the ladder's table exactly):
+
+| n | Ref.df, every row | Chi.sq, max rel, every row | p-value, worst share of gate |
+|---|---|---|---|
+| 10^6 | exact | 1.1e-11 | 0 |
+| 9 x 10^6 | exact | 8.7e-7 | 1.2e-9 |
+
+This is an emulation of the pinned R on tier 1, not a tier-3 run: `bench` in the pinned image would gate every row
+directly.
 

@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`). Before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`). Before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -675,18 +675,29 @@ companies / 1000 treaties, one thread, adding the by term takes the fit from 12.
 profile, `_fit_chol` 9.0 s and the rank pivot's `directions_through` 7.1 s are p x p work, the products 7.7 s in
 all; so the by is not folded into the indexed accumulation. Slice 3 is done. Tests: 1240 + 7 skipped.
 
-**Next slice: slice 4, numeric parametric terms (gap 1), first step: `gam`.** A bare numeric column in the
-formula (`deaths ~ Smoke + Pfd_NTelite_Eff + s(age, bs="cr")`) is today refused in `api._build_model` ("the bare
-term 'Pfd_NTelite_Eff' is a numeric column"). mgcv puts it in the parametric model matrix as its own unpenalised
-column (`model.matrix`, after the factor columns in formula order; check the column order in `gam.setup` /
-`G$X` for a formula mixing factors and numerics, and its label in `summary`'s parametric table). Port it for
-`gam` (REML) first: a `TermSpec` of a new kind (or `basis="parametric"` with a numeric flag; decide by what
-`assemble_model_design`, `predict_design`, `summary` and the rank pivot need), held to a fixture section 63 on
-section 59's frame with the three `Pfd_*` columns (`gam` coefficients, eta, se, edf, and predict on rows 10001 to
-12000). The compact design (bam.r's `terms2tensor`: a numeric main effect is a one-column margin of the binned
-values) is the second step; until then `compact_design` must refuse a numeric term by name and the dense-design
-guard keeps large fits from allocating n x p. When `gam` and the compact design both land, remove
-`test_production_frame`'s "1 numeric slopes" refusal case (replacement: the new fixture test).
+**Slice 4, first step done (2026-12-12, hundredth slice, PR on `claude/dazzling-fermi-e2xffw`).** A bare numeric
+column is a `TermSpec(basis="numeric")`: one unpenalised column, the value itself (`model.matrix` in `gam.setup`,
+mgcv.r), built by `build_python_numeric_term` and predicted by `predict_term_design`; named by the column in
+`parametric_coefficient_names` and counted in `nsdf`. The front end sorts parametric terms by degree, keeping the
+written order within one (R's `terms`), so `A + A:B + x + B` gives `(Intercept), Ab, x, Bq, Br, Ab:Bq, Ab:Br` (checked
+in R). Refused by name: a numeric column in an interaction, a logical (bool) column (`gTRUE` coding), a formula
+with no smooth (was an IndexError; mgcv fits it without an sp search), and `bam(discrete=True)` with a numeric term
+(`discrete._smooth_groups`: "the numeric parametric term ... is not discretised"). Section 63
+(`numeric_parametric`, section 59's frame, `Pfd_NTelite_Eff + Smoke + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age) +
+s(company, bs="re")`, REML quasipoisson gam): names exact, model matrix 0 difference, eta 3.2e-7, se 1.2e-6 rel,
+edf 1.3e-4 of gate, predict on rows 10001 to 12000 eta 3.2e-7 / se 1.2e-6, p.table estimate 2.0e-8 / se 8.0e-7
+rel (tier 1, mgcv 1.9.1). `tests/test_numeric_parametric.py`. `test_production_frame`'s "1 numeric slopes" case
+now expects the discrete refusal (kept until step 2 lands). Tests: 1248 + 7 skipped.
+
+**Next slice: slice 4, second step: the numeric term in the compact design.** bam.r's `terms2tensor` makes a
+numeric main effect a one-column margin of its binned values (`discrete.mf` compresses the column; the margin is
+`mf0[[v]]` as a column, `dt` 1, `qc` 0). Port it in `discrete.py` (`_smooth_groups` / `discrete_model_frame`'s
+parametric frame: the column joins the parametric groups as factor main effects do) and `discrete_design.py`
+(`_parametric` for a numeric term; `predict_compact_ported` / `predict_compact_design` too). Fixture section 64:
+section 63's formula through `bam(discrete = TRUE)` (`xbd_inputs`, `Xbd`, `XWXd` at the fit's weights, the fit's
+key results, `predict.bamd` on rows 10001 to 12000). Then remove `test_production_frame`'s "1 numeric slopes"
+refusal case (replacement: the section 64 test). Check whether a numeric column that is also a smooth's covariate
+(`x + s(x)`) shares the compressed group in mgcv before allowing it; refuse it by name otherwise.
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -890,4 +901,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 3, first step (numeric `by` on `re`).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 4, second step (the numeric term in the compact design).

@@ -254,6 +254,12 @@ def _smooth_groups(term: TermSpec) -> list[tuple[str, ...]]:
     ``tensor.smooth.spec`` (``nmarg <- 1``), so its covariates are one group, compressed jointly."""
     if term.basis == "parametric":
         return []
+    if term.basis == "numeric":
+        raise HgamNotImplementedError(
+            f"discrete_model_frame: the numeric parametric term {term.label!r} is not discretised; bam.r's "
+            "terms2tensor margin for a numeric main effect (its binned values) is not ported. Fit it with "
+            "gam() or bam(discrete=False)."
+        )
     if term.basis not in ("cr", "cc", "tp", "ps", "ti", "te", "t2", "sz", "fs", "re"):
         raise HgamNotImplementedError(
             f"discrete_model_frame: {term.basis!r} terms are not discretised "

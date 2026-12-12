@@ -110,6 +110,7 @@ from hgam.engine.gam_term_build import (
     build_python_cr_by_factor_term,
     build_python_cr_term,
     build_python_fs_term,
+    build_python_numeric_term,
     build_python_parametric_term,
     build_python_ps_term,
     build_python_re_term,
@@ -343,10 +344,12 @@ def _build_term_extract(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermE
     if term.basis == "parametric":
         groups = tuple(np.asarray(data[variable], dtype=np.int64) for variable in term.variables)
         return build_python_parametric_term(groups, term)
+    if term.basis == "numeric":
+        return build_python_numeric_term(np.asarray(data[term.variables[0]], dtype=np.float64), term)
     raise HgamNotImplementedError(
         f"assemble_model_design: TermSpec {term.label!r} has basis={term.basis!r}, "
         "which the hgam engine does not build yet — only 'cr', 'tp', 'ti', 'sz', 'fs', 're' and "
-        "'parametric' are wired. 'raw' supplies its own design/penalty directly "
+        "'parametric' and 'numeric' are wired. 'raw' supplies its own design/penalty directly "
         "and has no recipe for this function to build from."
     )
 

@@ -103,7 +103,7 @@ GAPS = [  # PLAN 0.3's gap number, the formula, the bam keywords, the refusal's 
         "1 numeric slopes",
         "deaths ~ Smoke + Pfd_NTelite_Eff + s(age, bs='cr')",
         {},
-        "the bare term 'Pfd_NTelite_Eff' is a numeric column",
+        "the numeric parametric term 'Pfd_NTelite_Eff' is not discretised",
     ),
     ("2 m on cr", "deaths ~ s(age, bs='cr', m=1)", {}, r"argument 'm' in s\(age, bs='cr', m=1\)"),
     (

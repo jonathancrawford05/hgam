@@ -1741,4 +1741,23 @@ p62 <- predict(b61, newdata = nd61, se.fit = TRUE)
 stopifnot(all(is.finite(p62$fit)), all(p62$se.fit > 0))
 put("re_numeric_by_predict", list(first_row = 10000, n = 2000, companies = 10, treaties = 100,
   eta = as.numeric(p62$fit), se = as.numeric(p62$se.fit)))
+# 63. Numeric parametric terms (docs/PLAN.md 0.3, slice 4, first step): a bare numeric column is its own unpenalised
+# column of the parametric model matrix, the value itself (model.matrix in gam.setup, mgcv.r). Terms of one order keep
+# the formula's order, so the numeric columns interleave with the factor's as written. Section 59's frame (10^4 rows,
+# 10 companies, 100 treaties), a REML quasipoisson gam with the three Pfd_* columns, a cr and a re; its coefficient
+# names, the parametric table (summary.gam's p.table), the key results, and predict on rows 10001 to 12000.
+f63 <- deaths ~ Pfd_NTelite_Eff + Smoke + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs = "cr") + s(company, bs = "re") +
+  offset(log_exposure_adj)
+d63 <- prod_frame(1e4, 10, 100)
+g63 <- gam(f63, family = quasipoisson, data = d63, method = "REML")
+stopifnot(isTRUE(g63$converged), g63$nsdf == 5)
+pt63 <- summary(g63)$p.table
+nd63 <- prod_frame(12000, 10, 100)[10001:12000, ]
+p63 <- predict(g63, newdata = nd63, se.fit = TRUE)
+put("numeric_parametric", list(n = 1e4, companies = 10, treaties = 100,
+  names = names(coef(g63))[1:g63$nsdf], X_para = unname(model.matrix(g63)[1:20, 1:g63$nsdf]),
+  p_table = list(estimate = unname(pt63[, 1]), se = unname(pt63[, 2]), t = unname(pt63[, 3])),
+  coef = unname(coef(g63)),
+  gam = c(bench_summary(g63, 1e4), list(scale = g63$scale)),
+  predict = list(first_row = 10000, n = 2000, eta = as.numeric(p63$fit), se = as.numeric(p63$se.fit))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -1972,7 +1972,9 @@ stopifnot(isTRUE(b72a$converged), isTRUE(b72b$converged), attr(b72a$R, "rank") =
 G72b <- bam(prod_formula, family = quasipoisson, weights = exposure_adj, data = d59, method = "fREML", discrete = TRUE,
             select = TRUE, scale = disp_grain, nthreads = 1, fit = FALSE)
 xwx72b <- xwxd_of(G72b, unname(b72b$weights))
-stopifnot(max(abs(crossprod(b72b$R) - xwx72b)) > 1)  # the unfactored trailing block
+# How far b$R's unfactored trailing block takes crossprod(b$R) from X'WX depends on the LAPACK build (reference LAPACK:
+# about 1900 here; the pinned image's OpenBLAS: below 1), so it is recorded, not asserted.
+r_minus_xwx72b <- max(abs(crossprod(b72b$R) - xwx72b))
 set.seed(72)
 perturbed72 <- lapply(1:3, function(r) {
   E <- matrix(rnorm(length(xwx72b)), nrow(xwx72b)); E <- (E + t(E)) / 2
@@ -1989,6 +1991,6 @@ M72 <- matrix(c(3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2
 put("re_test_recov", list(bam_r = list(full = bam_r72(crossprod(M72)), deficient = bam_r72(crossprod(M72[1:3, ]))),
   n = 1e4, companies = 10, treaties = 100, scale_arg = disp_grain,
   one_re = summary72(b72a), production = c(summary72(b72b),
-    list(perturbed = lapply(perturbed72, function(m) list(stat = unname(m[, 1]), pval = unname(m[, 2]),
+    list(r_minus_xwx = r_minus_xwx72b, perturbed = lapply(perturbed72, function(m) list(stat = unname(m[, 1]), pval = unname(m[, 2]),
                                                          rank = unname(m[, 3])))))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

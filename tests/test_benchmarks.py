@@ -143,6 +143,12 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     # Default configuration at 3e7: the memory gate holds.
     h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0)
     assert not compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok
+    # The production frame (0.3): within 2.5x, and 8 GB from 9e6 rows (below that, reported).
+    h = dict(default, frame="production")
+    assert time_ok(h, 2.4, "production") and not time_ok(h, 2.6, "production")
+    for n, ok in ((9_000_000, False), (1_000_000, True)):
+        h = dict(default, frame="production", n=n, peak_rss_mb=9000.0)
+        assert compare.run_time_rows(h, dict(ref, frame="production", time_s=h["time_s"]))[1].ok is ok, n
     # The two records must describe the same frame when both say which.
     rows = compare.key_result_rows(dict(default, frame="whole_years"), dict(ref, frame="synthetic"))
     assert not next(r for r in rows if r.quantity == "frame").ok

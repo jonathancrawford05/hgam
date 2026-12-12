@@ -58,14 +58,14 @@ One line each: what differs or is missing, where it was seen, and why it did not
   `_IRLS_TOL = 1e-10`. PR #49 review measured it is not the 27d3 stall (IRLS tol 1e-10/1e-12/1e-14: gradient
   9.7e-10/6.5e-10/1.0e-9 against 8.0e-10, every gate holds). Still not ported with the `newton` port; every gate holds.
 - mgcv's `newton` port (`newton_select_lambdas(iteration="mgcv")`, section 27e): `score.scale` uses mgcv's REML
-  score only for the known-scale families (`mgcv_reml_score_offset`: `-ls/gamma - Mp/2 log(2 pi) + Mp log(gamma)`,
-  measured at `gamma = 1` only). Gaussian's profiled score already equals mgcv's; quasipoisson's differs by a nearly
-  constant amount, and mgcv's `newton` estimates its log scale as one more coordinate, which is not ported. This
-  matters on a flat ridge: a REML quasipoisson `gam` of section 66's formula (`s(age) + s(age, by=Smoke_o)`, 10^4
-  rows) stops after 6 iterations with the by smooth's sp at 1.6e5 against mgcv's 1.2e7 (13 iterations; mgcv's REML
-  103.12283 there against 103.11881 at its own optimum), eta 3.0e-3 and se 1.2e-2 rel off mgcv (gates 1e-3, 1%).
-  hgam's score.scale is about 9.3e3 against mgcv's about 1.0e2; with `conv.tol` 1e-6/90 it reaches mgcv's point (eta
-  1.7e-5). Section 66 holds the gam on poisson; porting quasipoisson's score is a candidate 0.3 slice. On
+  score (`mgcv_reml_score_offset`): known scale `-ls/gamma - Mp/2 log(2 pi) + Mp log(gamma)`, measured at `gamma = 1`
+  only; free scale, `fix.family.ls`'s `ls` at the profiled scale (quasi families `-n/2 log(2 pi) - sum(log w)/2`,
+  gaussian `-sum(log w)/2`, Gamma 0; section 67, 2026-12-12). mgcv's `newton` carries `log(scale)` as one more
+  coordinate (gam.fit3's `REML1` gets `dlr.dlphi`); hgam profiles it out, so its gradient is the profile's. Not
+  ported: on section 67 (a flat ridge in the by smooth's sp) hgam takes 2 iterations fewer than mgcv's 13 and every
+  key result meets its gate (eta 1.7e-5). With zero prior weights the free-scale offset is mgcv's score up to
+  `(nobs - n)/2 log(phi)` (mgcv's `nobs` counts positive weights). quasibinomial uses the same code and has no fixture
+  of its own; not a key result. On
   `gam_binomial_cloglog_sz_select_reml` (log sp up to 18.8) hgam's final REML score is 8.8e-4 from mgcv's at the
   same iteration count; eta is within 6.6e-5. The cause is not measured (a candidate: Wood 2011 section 3.1's stable
   reparameterisation, not ported, at sp near 1e8); not a key result.

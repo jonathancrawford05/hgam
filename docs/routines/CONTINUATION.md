@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`). Before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (Jonathan's option (c) on #118). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -728,23 +728,19 @@ hgam's quasipoisson `score.scale` is not mgcv's and its newton stops early on th
 stands, and the next slice ports mgcv's quasipoisson REML score so the newton search stops where mgcv's does. The
 quasipoisson REML gam miss is a key result, so this slice comes before slice 6.
 
-**Next slice: quasipoisson REML score in `newton`'s `score.scale` (ahead of slice 6).** Today
-`mgcv_reml_score_offset` (`gam_reml.py`) returns 0.0 for every free-scale family, so `score_scale` in
-`gam_reml_newton.py` uses hgam's profiled score (about 9.3e3 on section 66's formula) where mgcv's `gcv.ubre` is
-about 1.0e2. The stopping test (`5 * score.scale * conv.tol`) is then about 90 times looser, and on a flat ridge
-hgam stops early: section 66's formula as a REML quasipoisson gam stops after 6 iterations, by-smooth sp 1.6e5 against
-mgcv's 1.2e7 (13 iterations), eta 3.0e-3 and se 1.2e-2 relative off mgcv (gates 1e-3, 1%). With `conv.tol` 1e-6/90,
-hgam reaches mgcv's point (eta 1.7e-5). Port from `gam.fit3` (gam.fit3.r, mgcv 1.9-4): the scale-unknown `REML`
-with quasipoisson's `ls` from `fix.family.ls` (extended quasi-likelihood: `-nobs*log(scale)/2 + sum(log(w))/2`) and
-`scale.est`. Check whether mgcv's `newton` also carries `log(scale)` as an extra coordinate for this family
-(DEFERRED's `score.scale` line). Hold it as follows:
-(1) hgam's score plus the new offset equals mgcv's `gcv.ubre` on sections 38a and 66;
-(2) a new fixture section, section 66's formula as a REML quasipoisson gam (`family = quasipoisson`, `method = "REML"`),
-meets eta / se / edf / predict at default `conv.tol`;
-(3) every existing quasipoisson REML gam (38a, 38b, 61b, 63) still meets its gates.
-Also check whether quasibinomial and Gamma have the same gap; port them only if the same `ls` code covers them, and
-otherwise add one DEFERRED line each. When it lands, remove the quasipoisson part of DEFERRED's `score.scale` line.
-After it: slice 6, first step, below.
+**Quasipoisson REML score done (2026-12-12, hundred-and-fourth slice, PR on `dev/2026-12-12-quasi-score`).**
+`mgcv_reml_score_offset` (`gam_reml.py`) now covers the free-scale families: gam.fit3's scale-unknown `REML` with
+`fix.family.ls`'s `ls`, at the profiled scale `Dp/(n - Mp)` (the minimiser for gaussian and the extended
+quasi-likelihood alike), differs from hgam's profile by `-n/2 log(2 pi) - sum(log w)/2` for quasi, quasipoisson and
+quasibinomial, `-sum(log w)/2` for gaussian, and 0 for Gamma (its score is already mgcv's). So `newton`'s
+`score.scale` is mgcv's (103 on section 67, was about 9.3e3). Section 67 (`ordered_by_quasipoisson_reml`: section
+66's formula as a REML quasipoisson gam, predict on nd63, `gcv.ubre`): hgam score + offset vs `gcv.ubre` 2.1e-5
+abs (38a too, at 1e-6 rel); eta 1.7e-5, se 6.6e-5 rel, edf 4.4e-3 of gate, predict 1.7e-5 / 6.6e-5 (tier 1, mgcv
+1.9.1); 11 iterations against mgcv's 13. 38a, 38b, 61b and 63 unchanged and inside their gates. Without the change
+the section 67 tests fail. `log(scale)` as newton's extra coordinate is still not ported (DEFERRED, rewritten).
+`tests/test_quasi_reml_score.py`. Tests: 1274 + 7 skipped.
+
+**Next slice: 0.3 slice 6, first step (below).**
 
 **Slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
 `gam(..., scale=)` (refused): `bgam.fitd`'s known-scale branch (bam.r: `scale > 0` fixes it, `scale.estimated`
@@ -954,4 +950,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: the quasipoisson REML score in `score.scale` (Jonathan chose (c) on #118), then 0.3 slice 6.
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 6, first step (fixed scale).

@@ -1,10 +1,10 @@
 # Development session log
 
-## 2026-12-12 (hundred-and-tenth slice): PLAN 0.3 slice 9, third step (the production `summary` rows)
+## 2026-12-12 (hundred-and-tenth slice): PLAN 0.3 slice 9, third step (the production `summary` rows, PR #125)
 
-Ported `recov`'s `re` branch (mgcv.r) for `reTest`, and bam's `b$R` (`bam_r`: `chol(X'WX, pivot = TRUE)` unpivoted, bam.r, keeping LAPACK's unfactored trailing rows, which `recov` reads). 58b now records `summary`'s tables; new section 72 (`re_test_recov`); every other fixture byte-identical.
+Ported `recov`'s `re` branch (mgcv.r) for `reTest`, and bam's `b$R` (`bam_r`; rows past the rank zero, as the pinned R 4.6.1's `chol(pivot = TRUE)` returns them; R 4.3.3 kept `dpstrf`'s unfactored rows, which made mgcv's own rows move with rounding, found when the first tier-3 run failed). 58b records `summary`'s tables; new section 72 (`re_test_recov`); every other fixture byte-identical.
 Tests: 1309 + 7 skipped → 1315 + 7 skipped (+5 `tests/test_re_test_recov.py`, +1 `test_the_production_summary_against_mgcv`; `test_summary`'s "left out beside a random effect" now asserts the rows are reported). `make lint` clean.
-Tier 1, mgcv 1.9.1: 72a (one re) Chi.sq 5.4e-12 rel, p 3.8e-11 of gate, Ref.df exact; 58b at 10^5 p.table 3.1e-8 / 3.9e-8, Ref.df exact, non-re Chi.sq 5.6e-5. Not identified: with X'WX rank deficient in more than one direction (company_treaty nested in company; rank 1181 of 1282 at 10^5), mgcv's own p-values move by up to 0.24 under a 1e-15 change to X'WX (72b); at 10^5 s(company) p 0.927 vs 0.940 and s(company_treaty) Chi.sq 1.7%, p 0.181 vs 0.204 miss. Question for Jonathan on the PR.
+Tier 3 (mgcv 1.9.4): every summary row at its gate; 58b at 10^5 Chi.sq 1.1e-3 rel, p 1.05e-6 of gate, p.table 6.1e-7; 72b Chi.sq 1.6e-12, p 1.05e-10 of gate; 72a 7.0e-12 / 4.0e-11. Nothing deferred.
 
 ## 2026-12-12 (hundred-and-ninth slice, same run): PLAN 0.3 slice 9, second step (the production fit at 10^5)
 

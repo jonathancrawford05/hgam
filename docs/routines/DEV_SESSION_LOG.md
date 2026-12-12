@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-tenth slice): PLAN 0.3 slice 9, third step (the production `summary` rows)
+
+Ported `recov`'s `re` branch (mgcv.r) for `reTest`, and bam's `b$R` (`bam_r`: `chol(X'WX, pivot = TRUE)` unpivoted, bam.r, keeping LAPACK's unfactored trailing rows, which `recov` reads). 58b now records `summary`'s tables; new section 72 (`re_test_recov`); every other fixture byte-identical.
+Tests: 1309 + 7 skipped → 1315 + 7 skipped (+5 `tests/test_re_test_recov.py`, +1 `test_the_production_summary_against_mgcv`; `test_summary`'s "left out beside a random effect" now asserts the rows are reported). `make lint` clean.
+Tier 1, mgcv 1.9.1: 72a (one re) Chi.sq 5.4e-12 rel, p 3.8e-11 of gate, Ref.df exact; 58b at 10^5 p.table 3.1e-8 / 3.9e-8, Ref.df exact, non-re Chi.sq 5.6e-5. Not identified: with X'WX rank deficient in more than one direction (company_treaty nested in company; rank 1181 of 1282 at 10^5), mgcv's own p-values move by up to 0.24 under a 1e-15 change to X'WX (72b); at 10^5 s(company) p 0.927 vs 0.940 and s(company_treaty) Chi.sq 1.7%, p 0.181 vs 0.204 miss. Question for Jonathan on the PR.
+
 ## 2026-12-12 (hundred-and-ninth slice, same run): PLAN 0.3 slice 9, second step (the production fit at 10^5)
 
 PR #123 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. No source change: `tests/test_production_fit.py` holds `benchmarks/production_frame.fit` at 10^5 to section 58b; no fixture changed.

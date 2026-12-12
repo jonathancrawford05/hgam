@@ -1807,7 +1807,7 @@ put("cr_m", list(n = 1e4, companies = 10, treaties = 100,
 # 59's frame (10^4 rows, 10 companies, 100 treaties): a REML poisson gam and a discrete fREML quasipoisson bam (the
 # production path) of the same formula; the key results and predict on rows 10001 to 12000 (nd63) for each. The gam is
 # poisson because a quasipoisson REML gam of this formula sits on a flat ridge in the by smooth's sp, where hgam's
-# newton stops early: its quasipoisson score.scale is not mgcv's (docs/DEFERRED.md).
+# newton stopped early (its quasipoisson score.scale was not mgcv's; section 67 holds the quasipoisson gam).
 f66 <- deaths ~ Smoke + s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr", m = 1) + s(duration, bs = "cr") +
   offset(log_exposure_adj)
 stopifnot(is.ordered(d59$Smoke_o), identical(levels(d59$Smoke_o), c("NS", "S")))
@@ -1822,4 +1822,15 @@ put("ordered_by", list(n = 1e4, companies = 10, treaties = 100,
   gam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pg66$fit), se = as.numeric(pg66$se.fit)),
   bam = c(bench_summary(b66, 1e4), list(scale = b66$scale)),
   bam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pb66$fit), se = as.numeric(pb66$se.fit))))
+# 67. Section 66's formula as a REML quasipoisson gam (docs/PLAN.md 0.3, quasipoisson score.scale): newton's stopping
+# scale is abs(log(scale.est)) + abs(score) with the scale-unknown REML of gam.fit3 (gam.fit3.r), whose ls for a quasi
+# family is fix.family.ls's extended quasi-likelihood. The by smooth's sp sits on a flat ridge, so the fit depends on
+# newton stopping where mgcv's does. Key results, predict on nd63, gcv.ubre (mgcv's REML score) and the scale.
+g67 <- gam(f66, family = quasipoisson, data = d59, method = "REML")
+stopifnot(isTRUE(g67$converged), length(g67$smooth) == 3)
+pg67 <- predict(g67, newdata = nd63, se.fit = TRUE)
+put("ordered_by_quasipoisson_reml", list(n = 1e4, companies = 10, treaties = 100,
+  gam = c(bench_summary(g67, 1e4), list(scale = g67$scale, reml = as.numeric(g67$gcv.ubre),
+          outer_iter = g67$outer.info$iter)),
+  gam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pg67$fit), se = as.numeric(pg67$se.fit))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

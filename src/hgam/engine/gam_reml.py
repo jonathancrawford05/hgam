@@ -568,6 +568,10 @@ def saturated_log_likelihood(family: Family, y: np.ndarray, weights: np.ndarray 
     )
 
 
+_EQL_FAMILIES = ("quasi", "quasipoisson", "quasibinomial")
+"""The families ``fix.family.ls`` gives the extended quasi-likelihood ``ls``."""
+
+
 def mgcv_reml_score_offset(
     family: Family,
     y: np.ndarray,
@@ -587,12 +591,34 @@ def mgcv_reml_score_offset(
     offset reproduces ``m$gcv.ubre``. Only the outer search's stopping scale uses it (``newton``'s
     ``score.scale``), so nothing is optimised differently.
 
-    A free-scale family returns ``0.0``: gaussian's profiled score already equals ``m$gcv.ubre`` (ADR-231);
-    quasipoisson's differs by a nearly constant amount (its extended quasi-likelihood ``ls`` depends on the
-    scale, which mgcv's ``newton`` estimates as one more coordinate), recorded in ``docs/DEFERRED.md``.
+    A free-scale family: mgcv's scale-unknown ``REML`` (same branch of ``gam.fit3``, ``gamma = 1``) at the
+    scale that minimises it, ``Dp/(2*phi) - ls(phi) + K - Mp/2*log(2*pi*phi)``. For gaussian and the quasi
+    families ``fix.family.ls`` gives ``ls(phi) = -nobs/2*log(c*phi) + sum(log(w[w>0]))/2`` (``c = 2*pi``
+    for gaussian, ``1`` for quasi, quasipoisson and quasibinomial: the extended quasi-likelihood), so the
+    minimiser is ``phi = Dp/(n - Mp)``, the scale :func:`reml_score_general` profiles over, and the
+    difference from its gaussian-form profile is ``-sum(log(w[w>0]))/2``, less ``n/2*log(2*pi)`` for a quasi
+    family. (With zero prior weights mgcv's ``nobs`` counts the positive ones and this module's ``n`` every
+    row; the offset is then mgcv's score up to ``(nobs - n)/2*log(phi)``.) Gamma's score is already mgcv's
+    (:func:`free_scale_ls`), so its offset is ``0.0``. mgcv's ``newton`` also carries ``log(phi)`` as one
+    more coordinate; hgam profiles it out, so the scores agree at the optimum in ``phi`` (docs/DEFERRED.md).
     """
     if not family.dispersion_fixed:
-        return 0.0
+        if has_free_scale_ls(family):
+            return 0.0
+        w = (
+            np.ones_like(np.asarray(y, dtype=np.float64))
+            if weights is None
+            else np.asarray(weights, dtype=np.float64)
+        )
+        offset = -0.5 * float(np.sum(np.log(w[w > 0.0])))
+        if family.name in _EQL_FAMILIES:
+            offset -= 0.5 * float(np.asarray(y).shape[0]) * float(np.log(2.0 * np.pi))
+        elif family.name != "gaussian":
+            raise HgamNotImplementedError(
+                f"mgcv_reml_score_offset: family {family.name!r} is not ported (fix.family.ls); the "
+                "free-scale families ported are gaussian, quasipoisson, quasibinomial and Gamma."
+            )
+        return offset
     p = penalty_blocks[0].shape[0]
     rank_s = appendix_b_transform(penalty_blocks, np.ones(len(penalty_blocks), dtype=np.float64)).rank
     mp = float(p - rank_s)

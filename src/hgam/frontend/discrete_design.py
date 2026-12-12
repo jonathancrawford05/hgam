@@ -31,10 +31,12 @@ it gathers the dense rows of one block of data rows at a time from this design a
 passes at every share of unique index pairs measured, 0.95 down to 0.0002, at 10^5 to 10^7 rows (finding 0003,
 "Slice 3c attempt" and "Slice 3c, step 2"; Jonathan's decision on PR #89), so the fit always takes it.
 
-Blocks listed in :attr:`CompactDesign.indexed` (every ``re`` without ``by``) are the exception: their products
-are accumulated by their index column, as ``XWXd`` does, and only the other blocks' dense rows are gathered
-(:meth:`CompactDesign._indexed_cross_products`). At p = 1111, about 1100 of them ``re``, one fit took 13.5 to
-15.4 s at 10^5 rows instead of 70.4 s (finding 0006, "Slice 2, second step").
+Blocks listed in :attr:`CompactDesign.indexed` (every ``re``, with or without a numeric ``by``) are the
+exception: their products are accumulated by their index column, as ``XWXd`` does, and only the other blocks'
+dense rows are gathered (:meth:`CompactDesign._indexed_cross_products`). At p = 1111, about 1100 of them
+``re``, one fit took 13.5 to 15.4 s at 10^5 rows instead of 70.4 s (finding 0006, "Slice 2, second step");
+with the production formula's by block indexed too, 702.8 s at 9 x 10^6 instead of 1083.0 s (finding 0006,
+"Slice 9, fifth step").
 
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
 on PR #93): ``X'WX``, ``X'Wz``, ``X beta`` and ``diag(X V X')`` depend on a data row only through its row
@@ -160,7 +162,8 @@ class CompactDesign:
     is the distinct-row reduction :meth:`cross_products` and :meth:`xb` work on (hgam's); ``None`` works on
     every data row. ``indexed`` lists the blocks (positions in ``ts``) whose products
     :meth:`cross_products` accumulates by their index column rather than through the dense rows: one
-    marginal, no constraint (``compact_design`` puts every ``re`` block there)."""
+    marginal, no constraint, or a one-column ``by`` marginal before it (``compact_design`` puts every ``re``
+    block there, with or without a numeric ``by``)."""
 
     X: tuple[np.ndarray, ...]
     k: np.ndarray
@@ -177,10 +180,16 @@ class CompactDesign:
 
     def __post_init__(self) -> None:
         for i in self.indexed:
-            if not 0 <= i < len(self.ts) or self.dt[i] != 1 or self.qc[i] != 0:
+            if (
+                not 0 <= i < len(self.ts)
+                or self.dt[i] not in (1, 2)
+                or self.qc[i] != 0
+                or (self.dt[i] == 2 and self.X[self.ts[i]].shape[1] != 1)
+            ):
                 raise HgamValidationError(
-                    f"CompactDesign: indexed block {i} must be a block of one marginal with no constraint "
-                    f"(dt 1, qc 0); there are {len(self.ts)} blocks."
+                    f"CompactDesign: indexed block {i} must be one marginal with no constraint (dt 1, qc 0), "
+                    f"or a one-column by marginal and one marginal (dt 2, qc 0); there are {len(self.ts)} "
+                    "blocks."
                 )
         if self.rows is not None and self.rows.inverse.shape[0] != self.k.shape[0]:
             raise HgamValidationError(
@@ -400,8 +409,14 @@ class CompactDesign:
         ``S = sum_i w_i e_{k_i} x_i'``, block by block, then ``M' S``; ``XWXd`` forms the same product through
         each other marginal's index instead. Each product is the dense one up to summation order.
 
-        Per call this costs O(n p_d) for the ``p_d`` columns of the other blocks, where the dense rows cost
-        O(n p^2) for all ``p``: the ``re`` blocks of the production formula hold about 1100 of its 1300
+        A block with a numeric ``by`` (``dt`` 2: the one-column ``by`` marginal, then the indicator) has the
+        row ``s_i e_{k_i}``, ``s_i`` the row's ``by`` value; hgam's step folds ``s`` into the weights above
+        (``w s^2`` on the diagonal, ``w s_a s_b`` over pairs, ``w s z`` for ``X'Wz``, ``s_i`` in ``S``'s
+        scatter), so its columns leave the dense rows (finding 0006, "Slice 9, fifth step": at 9 x 10^6 rows
+        the production formula's ``s(company, bs="re", by=prefWO)`` held 100 of the 182 gathered columns).
+
+        Per call this costs O(n p_d^2) for the ``p_d`` columns of the other blocks, where the dense rows cost
+        O(n p^2) for all ``p``: the ``re`` blocks of the production formula hold about 1200 of its 1282
         columns (finding 0006).
         """
         index = self.k if k_all is None else k_all
@@ -422,9 +437,19 @@ class CompactDesign:
             local[i] = np.arange(at, at + size, dtype=np.intp)
             at += size
         local_t = tuple(local)
-        marg = {j: self.X[self.ts[j]] for j in indexed}
-        kcol = {j: index[:, self.ks[self.ts[j], 0]] for j in indexed}
+        last = {j: self.ts[j] + self.dt[j] - 1 for j in indexed}
+        marg = {j: self.X[last[j]] for j in indexed}
+        kcol = {j: index[:, self.ks[last[j], 0]] for j in indexed}
         nr = {j: marg[j].shape[0] for j in indexed}
+        # The by value of each row (None without a by): s_i = X[ts][k[i, ks[ts]], 0].
+        by = {
+            j: (
+                np.take(self.X[self.ts[j]][:, 0], index[:, self.ks[self.ts[j], 0]])
+                if self.dt[j] == 2
+                else None
+            )
+            for j in indexed
+        }
 
         xx_dd = np.zeros((p_d, p_d), dtype=np.float64)
         xy_d = np.zeros(p_d, dtype=np.float64)
@@ -434,19 +459,22 @@ class CompactDesign:
             rows = min(rows, max(n, 1))
             XT = self._transposed_marginals()
             buffer = np.empty((p_d, rows), dtype=np.float64)
+            # w x_i' for the block's rows, row-major, so the scatter's sparse product reads it in place.
+            wx_buffer = np.empty((rows, p_d), dtype=np.float64)
             for start in range(0, n, rows):
                 stop = min(n, start + rows)
-                out = buffer if stop - start == rows else np.empty((p_d, stop - start), dtype=np.float64)
+                nb = stop - start
+                out = buffer if nb == rows else np.empty((p_d, nb), dtype=np.float64)
                 xt = self._rows_t(start, stop, XT, out, k_all, terms=others, lpip=local_t)
-                wxt = xt * w[start:stop]
-                xx_dd += wxt @ xt.T
+                wx = wx_buffer if nb == rows else np.empty((nb, p_d), dtype=np.float64)
+                np.multiply(xt.T, w[start:stop, None], out=wx)
+                xx_dd += wx.T @ xt.T
                 xy_d += xt @ wz[start:stop]
-                span = np.arange(stop - start)
+                indptr = np.arange(nb + 1)
                 for j in indexed:
-                    scatter = sparse.csr_matrix(
-                        (np.ones(stop - start), (kcol[j][start:stop], span)), shape=(nr[j], stop - start)
-                    )
-                    s_j[j] += scatter @ wxt.T
+                    data = np.ones(nb) if by[j] is None else by[j][start:stop]
+                    scatter = sparse.csc_matrix((data, kcol[j][start:stop], indptr), shape=(nr[j], nb))
+                    s_j[j] += scatter @ wx
 
         p_all = self.n_coef
         xx = np.zeros((p_all, p_all), dtype=np.float64)
@@ -456,16 +484,19 @@ class CompactDesign:
         for a, j in enumerate(indexed):
             cj = np.asarray(self.lpip[j], dtype=np.intp)
             mj = marg[j]
-            wb = np.bincount(kcol[j], weights=w, minlength=nr[j])
+            sj = by[j]
+            wj = w if sj is None else w * sj
+            wb = np.bincount(kcol[j], weights=wj if sj is None else wj * sj, minlength=nr[j])
             xx[np.ix_(cj, cj)] = mj.T @ (wb[:, None] * mj)
-            xy[cj] = mj.T @ np.bincount(kcol[j], weights=wz, minlength=nr[j])
+            xy[cj] = mj.T @ np.bincount(kcol[j], weights=wz if sj is None else wz * sj, minlength=nr[j])
             if p_d:
                 block = mj.T @ s_j[j]
                 xx[np.ix_(cj, cols_d)] = block
                 xx[np.ix_(cols_d, cj)] = block.T
             for o in indexed[a + 1 :]:
                 co = np.asarray(self.lpip[o], dtype=np.intp)
-                pairs = sparse.coo_matrix((w, (kcol[j], kcol[o])), shape=(nr[j], nr[o])).tocsr()
+                wo = wj if by[o] is None else wj * by[o]
+                pairs = sparse.coo_matrix((wo, (kcol[j], kcol[o])), shape=(nr[j], nr[o])).tocsr()
                 block = mj.T @ (pairs @ marg[o])
                 xx[np.ix_(cj, co)] = block
                 xx[np.ix_(co, cj)] = block.T
@@ -609,8 +640,9 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
             builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
             return
         # A numeric by (apply.by = FALSE): the by values are the block's first marginal, the unscaled
-        # indicator its second (dt 2), so the block is not indexed.
+        # indicator its second (dt 2); cross_products folds the by into the indexed accumulation's weights.
         margins = [(term.by, np.asarray(frame[term.by], dtype=np.float64)), (term.variables[0], design)]
+        builder.indexed.append(len(builder.ts))
         builder.block(term.label, margins, term.n_levels, [], 0)
         return
     if term.basis == "cr":
@@ -869,8 +901,10 @@ def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.
             builder.indexed.append(len(builder.ts))
             builder.block(term.label, [(term.variables[0], design)], term.n_levels, [], 0)
             return
-        # a numeric by: the by column, then the unscaled indicator (apply.by = FALSE), as compact_design
+        # a numeric by: the by column, then the unscaled indicator (apply.by = FALSE); indexed as in
+        # compact_design
         margins = [(term.by, np.asarray(frame[term.by], dtype=np.float64)), (term.variables[0], design)]
+        builder.indexed.append(len(builder.ts))
         builder.block(term.label, margins, term.n_levels, [], 0)
         return
     if term.basis == "sz":

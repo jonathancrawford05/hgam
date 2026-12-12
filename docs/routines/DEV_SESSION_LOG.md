@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the by block in the indexed accumulation)
+
+Profiled the 9 x 10^6 fit: the indexed cross products were 75% of it, 100 of their 182 gathered columns the `re` by block. That block is now indexed (its by value folded into the weights); the scatter no longer copies the weighted rows.
+Tests: 1315 + 7 skipped → 1320 + 7 skipped (+5 `tests/test_re_numeric_by.py`; two label assertions now list the by block). `make lint` clean.
+Tier 1, one thread: 10^6 85.4 s, 1.43x mgcv; 9 x 10^6 702.8 s, 1.12x mgcv (627.1 s; 1.70x against step 4's mgcv run of 413.7 s), 5556 MB; eta 1.0e-8, all key results at their gates (finding 0006). Nothing deferred.
+
 ## 2026-12-12 (hundred-and-eleventh slice, same run): PLAN 0.3 slice 9, fourth step (the ladder)
 
 PR #125 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. `compare.py` gains the production frame's gates; PR #125's nit (assert a tier-3 fixture zeroes `chol`'s rows) done.

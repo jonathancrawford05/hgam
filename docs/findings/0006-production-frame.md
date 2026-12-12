@@ -125,3 +125,37 @@ their gates; the time at 9 x 10^6 does not. The ratio grows with n (2.08 to 2.62
 n-dependent work, not the p x p algebra (which at p = 1282 is the same at both sizes). Not yet profiled. Each side
 is one timed fit, so the ratio carries the run-to-run spread (mgcv's 10^7 time varied 498 to 716 s across tier-3
 runners in finding 0003). The smooth-term rows are not in `compare.py` and were not compared at these rungs.
+
+## Slice 9, fifth step: the by block in the indexed accumulation (2026-12-12)
+
+**Profile of main at 9 x 10^6** (`production_frame.fit(frame(9000000))`, cProfile, one thread, session container;
+1460 s under the profiler, the test suite running beside it for its first quarter, so read the shares, not the
+seconds): `_indexed_cross_products` 1099 s over 29 calls, of which its own BLAS products 578 s, the sparse scatter
+into the `re` rows 306 s (200 s of it SciPy copying the transposed weighted rows to row-major, twice per block of
+rows) and the dense-row gather 178 s; `Xbd` 115 s; the rank pivot's `directions_through` 75 s; factor encoding 71 s
+(`api._strings`, a Python generator over 1.08 x 10^8 values); `r_factor` 62 s; `distinct_rows` 32 s (computed, then
+unused: more than 0.9 of rows are distinct); `_fit_chol` 19 s. The gathered dense rows held p_d = 182 columns,
+100 of them `s(company, bs="re", by=prefWO)`, whose row is `prefWO_i e_{company_i}`: an indicator scaled by one
+number.
+
+**Change.** That block joins `CompactDesign.indexed`: the by value folds into the weights of the indexed
+accumulation (`w s^2` on its diagonal, `w s_a s_b` against the other `re` blocks, `w s z` for X'Wz, `s` in the
+scatter), so the gathered rows drop to 82 columns and the O(n p_d^2) product to about a fifth. The weighted rows
+are written row-major once per block of rows, so the scatter reads them without a copy, and the scatter matrix is
+built as CSC directly. Same products up to summation order: against the chunked dense rows at 1e-12 of the largest
+entry (`tests/test_re_numeric_by.py`), against mgcv's `XWXd` at 1e-8 (section 61c, unchanged).
+
+**Ladder after the change**, one warm-up and one timed fit each, one thread, session container, tier 1 (mgcv 1.9.1 /
+R 4.3.3, reference BLAS; mgcv run after hgam, not beside it):
+
+| n | hgam s, main (step 4) | hgam s, this step | mgcv s | ratio (gate 2.5) | hgam peak MB | eta max abs | se max rel | edf, share of gate |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | 133.4 | 85.4 | 59.85 (committed JSON) | 1.43, pass | 871 | 4.0e-12 | 2.6e-12 | 3.5e-4 |
+| 9 x 10^6 | 1083.0 | 702.8 | 627.1 (step 4: 413.7) | 1.12, pass (1.70 against step 4's mgcv time) | 5556, pass | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+Not profiled after the change. From main's profile, the next candidates at 9 x 10^6 are `Xbd` (115 s), factor
+encoding (71 s, a Python loop), the rank pivot and `r_factor` (137 s together) and the unused `distinct_rows` (32 s).
+
+mgcv's time at 9 x 10^6 was 627.1 s in this run and 413.7 s in step 4's, on the same container class: one timed fit
+per side carries that spread. Against the faster mgcv run the ratio is 1.70, still under 2.5 and under the 2.25
+re-dispatch line. mgcv's record at 9 x 10^6 is `production_frame/mgcv_9000000.json`.

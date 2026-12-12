@@ -1916,4 +1916,27 @@ draws70 <- function(by) {
 }
 put("select_factor_by_draws", list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
   ordered = draws70("Smoke_o"), unordered = draws70("Smoke")))
+# 71. A factor by on cr in bam(discrete = TRUE)'s compact design (docs/PLAN.md 0.3, slice 9, first step). bam.r's
+# discrete block makes each factor-by smooth's by variable a dummy, as.numeric(by.var == by.level) on the by factor's
+# nr rows of mf0, and puts it first (dt 2); the second marginal is G$X's columns for the smooth, the constrained basis
+# (apply.by = FALSE, smoothCon keeps the constraint for a factor by). 71a: section 66's formula (the ordered by
+# Smoke_o) on section 59's frame, the fit b66. 71b: an unordered by, deaths ~ Smoke + s(age, by = Smoke) +
+# s(duration) + offset, on the same frame. Each records bam(..., fit = FALSE)'s compact design (section 52's
+# xbd_inputs), Xbd at the fit's coefficients, XWXd and XWyd at the fit's weights, the fit's key results and
+# predict.bamd on rows 10001 to 12000 (nd63).
+compact71 <- function(f) {
+  b <- bam(f, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE)
+  G <- bam(f, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, fit = FALSE)
+  stopifnot(isTRUE(b$converged), is.null(G$drop), all(G$qc == 0))
+  w <- unname(b$weights)
+  z <- unname(b$linear.predictors - b$offset + (b$y - b$fitted.values) / b$family$mu.eta(b$linear.predictors))
+  stopifnot(isTRUE(all.equal(xbd_of(G, coef(b)) + d59$log_exposure_adj, unname(b$linear.predictors))))
+  p <- predict(b, newdata = nd63, se.fit = TRUE)
+  c(xbd_inputs(G), list(beta = unname(coef(b)), xb = xbd_of(G, coef(b)), w = w, xwx = xwxd_of(G, w),
+    xwy = xwyd_of(G, w, z), bam = c(bench_summary(b, 1e4), list(scale = b$scale)),
+    predict = list(first_row = 10000, n = 2000, eta = as.numeric(p$fit), se = as.numeric(p$se.fit))))
+}
+f71b <- deaths ~ Smoke + s(age, by = Smoke, bs = "cr") + s(duration, bs = "cr") + offset(log_exposure_adj)
+put("factor_by_discrete", list(n = 1e4, companies = 10, treaties = 100,
+  ordered = compact71(f66), unordered = compact71(f71b)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

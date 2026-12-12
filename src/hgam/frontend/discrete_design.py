@@ -35,8 +35,8 @@ Blocks listed in :attr:`CompactDesign.indexed` (every ``re``, with or without a 
 exception: their products are accumulated by their index column, as ``XWXd`` does, and only the other blocks'
 dense rows are gathered (:meth:`CompactDesign._indexed_cross_products`). At p = 1111, about 1100 of them
 ``re``, one fit took 13.5 to 15.4 s at 10^5 rows instead of 70.4 s (finding 0006, "Slice 2, second step");
-with the production formula's by block indexed too, 702.8 s at 9 x 10^6 instead of 1083.0 s (finding 0006,
-"Slice 9, fifth step").
+with the production formula's by block indexed too, 702.8 s at 9 x 10^6 instead of 1022.3 s (finding 0006,
+"Slice 9, sixth step").
 
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
 on PR #93): ``X'WX``, ``X'Wz``, ``X beta`` and ``diag(X V X')`` depend on a data row only through its row
@@ -412,7 +412,7 @@ class CompactDesign:
         A block with a numeric ``by`` (``dt`` 2: the one-column ``by`` marginal, then the indicator) has the
         row ``s_i e_{k_i}``, ``s_i`` the row's ``by`` value; hgam's step folds ``s`` into the weights above
         (``w s^2`` on the diagonal, ``w s_a s_b`` over pairs, ``w s z`` for ``X'Wz``, ``s_i`` in ``S``'s
-        scatter), so its columns leave the dense rows (finding 0006, "Slice 9, fifth step": at 9 x 10^6 rows
+        scatter), so its columns leave the dense rows (finding 0006, "Slice 9, sixth step": at 9 x 10^6 rows
         the production formula's ``s(company, bs="re", by=prefWO)`` held 100 of the 182 gathered columns).
 
         Per call this costs O(n p_d^2) for the ``p_d`` columns of the other blocks, where the dense rows cost

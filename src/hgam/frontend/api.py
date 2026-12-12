@@ -611,11 +611,21 @@ def structural_rank_deficiency(x: np.ndarray, penalty_blocks: Sequence[np.ndarra
     return int(unidentified_directions(x, penalty_blocks).shape[1])
 
 
-def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec], *, discrete: bool = False) -> None:
+def _refuse_select_with_bare_and_factor_by(
+    smooth: Sequence[TermSpec],
+    *,
+    discrete: bool = False,
+    family: str | None = None,
+    parametric: Sequence[TermSpec] = (),
+    data: Mapping[str, np.ndarray] | None = None,
+) -> None:
     """Allow ``select=TRUE`` with a factor-``by`` smooth only when it is the ONLY smooth of its
     covariate (Slice R1, ADR-258, pre-registered handling R1-d; an allowlist, review P1), or, in a
-    discrete ``bam`` (``discrete=True``), when it sits beside one bare smooth, both ``cr``, and its factor
-    has two levels, ordered or not.
+    discrete ``bam`` (``discrete=True``), in the setting section 70 measured: one bare smooth beside it,
+    both ``cr`` without shrinkage (``bs="cs"`` is built as ``cr`` with ``shrink`` and stays refused) at the
+    default ``k = 10``, a two-level factor (ordered or not) whose main effect (that factor, or a factor with
+    the same codes, as production's ``Smoke`` beside ``by=Smoke_o``) is in the formula, and the quasipoisson
+    family (PR #122 review).
 
     That discrete case (PLAN 0.3 slice 8, gap 5) was re-measured on today's ported search
     (``bgam.fitd``): ``make_fixtures.R`` section 70, 20 draws each with an ordered and an unordered
@@ -652,14 +662,24 @@ def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec], *, discre
             continue  # a numeric by smooth beside a factor by: 60 of 60 draws agree (ADR-258)
         key = f"by={t.by_factor}" if t.by_factor is not None else f"smooth:{t.label}"
         groups.setdefault(t.variables[0], set()).add(key)
-        bases.setdefault(t.variables[0], set()).add(t.basis)
+        bases.setdefault(t.variables[0], set()).add(
+            "cr" if t.basis == "cr" and t.shrink is None and tuple(t.k) == (10,) else "other"
+        )
         if t.by_factor is not None:
             by_levels[t.by_factor] = t.n_levels or 0
     for var, keys in sorted(groups.items()):
         has_factor_by = any(k.startswith("by=") for k in keys)
         if discrete and len(keys) == 2 and has_factor_by and any(k.startswith("smooth:") for k in keys):
             by = next(k[3:] for k in keys if k.startswith("by="))
-            if by_levels[by] == 2 and bases[var] == {"cr"}:
+            # the factor's main effect: a one-factor parametric term coding the same partition of the rows
+            # (production writes Smoke beside by=Smoke_o, its ordered copy)
+            main_effect = data is not None and any(
+                t.basis == "parametric"
+                and len(t.variables) == 1
+                and np.array_equal(data[t.variables[0]], data[by])
+                for t in parametric
+            )
+            if by_levels[by] == 2 and bases[var] == {"cr"} and main_effect and family == "quasipoisson":
                 continue  # section 70: 40 of 40 draws meet every gate on bgam.fitd
         if has_factor_by and len(keys) > 1:
             raise HgamNotImplementedError(
@@ -1150,7 +1170,9 @@ def _build_model(
             "parameter search, which is not ported. Add a smooth or fit it as a GLM elsewhere."
         )
     if select and not allow_unverified_select:
-        _refuse_select_with_bare_and_factor_by(smooth, discrete=discrete)
+        _refuse_select_with_bare_and_factor_by(
+            smooth, discrete=discrete, family=family, parametric=parametric, data=data
+        )
     if weights is not None:
         need_numeric(weights, "weights=")
     if offset is not None:

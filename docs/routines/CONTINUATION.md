@@ -772,16 +772,19 @@ predict.gam: eta 1.2e-10, se 4.0e-10 rel (tier 1, mgcv 1.9.1). `tests/test_offse
 `discrete.mf`'s padding). Tests: 1290 + 7 skipped.
 
 **Slice 8 done (2026-12-12, hundred-and-seventh slice, same run, PR on `dev/2026-12-12-select-by-draws`).**
-`_refuse_select_with_bare_and_factor_by` takes `discrete=`. In a discrete fit it accepts a covariate with one bare
-`cr` smooth and one `cr` smooth whose factor `by` has two levels, ordered or not (ADR 0005). Section 70
+`_refuse_select_with_bare_and_factor_by` takes `discrete=`. In a discrete fit it accepts section 70's setting only
+(ADR 0005, narrowed on the PR #122 review): one bare `cr` smooth beside one `cr` smooth whose factor `by` has two
+levels, ordered or not; default `k`, no `cs`; the factor's main effect present (or a factor with equal codes);
+quasipoisson. Section 70
 (`select_factor_by_draws`) has 20 draws, each a 5000-row window of `prod_frame(1e5, 10, 100)`, of `deaths ~ Smoke +
 s(age) + s(age, by=f, m=1) + s(duration) + s(duration, by=f, m=1) + offset`, quasipoisson, weights, `scale =
 1.25`, for f = `Smoke_o` and f = `Smoke`. All 40 draws meet every gate. Ordered: eta 2.8e-9, se 2.0e-8, edf 2.7e-4
 of the gate. Unordered: eta 2.3e-5, se 4.5e-9, edf 3.2e-3 (tier 1, mgcv 1.9.1). These stay refused: REML `gam`,
-more levels, a second `by`, `ti`, non-`cr`. `tests/test_select_factor_by_draws.py` replaces
+more levels, a second `by`, `ti`, non-`cr` or `cs`, another `k`, no main effect, another family. `tests/test_select_factor_by_draws.py` replaces
 `test_production_frame`'s gap-5 case and `test_the_production_fit_is_refused_today`. The new
 `test_the_production_fit_runs` checks that the production formula fits on a 3000-row frame (labels equal 58b's).
-Tests: 1294 + 7 skipped.
+Tests: 1294 + 7 skipped at the first push; 1300 + 7 skipped after the review follow-up (+6: five refusal cases and the acceptance case; the
+n_sp check is an assertion).
 
 **Next slice: 0.3 slice 9, first step: a factor `by` on `cr` in the compact design.** Measured this run: the
 production fit at 10^5 (`benchmarks/production_frame.fit(frame(100000))`) is refused by `_refuse_large_dense_design`.

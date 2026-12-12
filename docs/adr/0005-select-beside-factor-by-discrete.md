@@ -19,11 +19,15 @@ edf 3.2e-3 of the gate.
 
 ## Decision
 
-- In `bam(discrete = TRUE)` (and `gam(method = "fREML", discrete = True)`), `select = True` is accepted when a
-  covariate has one bare `cr` smooth and one `cr` smooth with a two-level factor `by`, ordered or not.
+- In `bam(discrete = TRUE)` (and `gam(method = "fREML", discrete = True)`), `select = True` is accepted only in
+  the setting section 70 measured. A covariate has one bare `cr` smooth and one `cr` smooth with a two-level
+  factor `by`, ordered or not. Both smooths use the default `k = 10` and no shrinkage: `bs = "cs"` is built as
+  `cr` with `shrink` and stays refused. The formula holds the factor's main effect, either that factor or one
+  with the same codes, as production's `Smoke` beside `by = Smoke_o`. The family is quasipoisson. (Narrowed on
+  the PR #122 review.)
 - Everything else under ADR-258 stays refused by name: the REML `gam` path, whose outer search was not
-  re-measured; a factor with more than two levels; a second factor-`by` smooth of the covariate; a `ti`; and a
-  non-`cr` smooth.
+  re-measured; a factor with more than two levels; a second factor-`by` smooth of the covariate; a `ti`; a
+  non-`cr` or `cs` smooth; another `k`; no main effect; and another family.
 
 ## Consequences
 

@@ -76,6 +76,7 @@ def test_every_draw_meets_the_gates_against_mgcv(setup, form, margin):
         fit, data = _fit(pf, big, form, int(r["first_row"]), w, ref["scale_arg"])
         assert fit.converged
         assert list(fit.smooth_labels) == r["labels"] and fit.coef.size == r["n_coef"]
+        assert fit.log_lambda.size == len(r["sp"])  # number of smoothing parameters, exact gate
         rows = np.asarray(r["rows"]) - 1
         _, se = fit.predict(data, se_fit=True)
         d_eta = float(np.max(np.abs(np.asarray(fit.eta)[rows] - np.asarray(r["eta"]))))
@@ -102,10 +103,51 @@ def test_every_draw_meets_the_gates_against_mgcv(setup, form, margin):
         ),
         # a bare tp smooth beside the by smooth
         ("deaths ~ Smoke + s(age) + s(age, by=Smoke, bs='cr')", {"method": "fREML", "discrete": True}),
+        # cs is built as cr with shrink: not measured (PR #122 review)
+        (
+            "deaths ~ Smoke + s(age, bs='cs') + s(age, by=Smoke, bs='cs')",
+            {"method": "fREML", "discrete": True},
+        ),
+        (
+            "deaths ~ Smoke + s(age, bs='cr') + s(age, by=Smoke, bs='cs')",
+            {"method": "fREML", "discrete": True},
+        ),
+        # no main effect of the by factor
+        ("deaths ~ s(age, bs='cr') + s(age, by=Smoke, bs='cr')", {"method": "fREML", "discrete": True}),
+        # a k other than section 70's default
+        (
+            "deaths ~ Smoke + s(age, bs='cr', k=6) + s(age, by=Smoke, bs='cr')",
+            {"method": "fREML", "discrete": True},
+        ),
+        # another family
+        (
+            "deaths ~ Smoke + s(age, bs='cr') + s(age, by=Smoke, bs='cr')",
+            {"method": "fREML", "family": "poisson"},
+        ),
     ],
 )
 def test_unmeasured_forms_stay_refused(setup, formula, kwargs):
     _, pf, big = setup
     data = {k: pf._rows(v, np.arange(0, 2000)) for k, v in big.items()}
+    kwargs = dict(kwargs)
+    family = kwargs.pop("family", "quasipoisson")
+    if kwargs["method"] == "fREML":
+        kwargs["discrete"] = True
     with pytest.raises(HgamNotImplementedError, match="select=True with a factor-by smooth"):
-        gam(formula, data, "quasipoisson", select=True, **kwargs)
+        gam(formula, data, family, select=True, **kwargs)
+
+
+def test_the_measured_form_and_the_production_main_effect_are_accepted(setup):
+    """Section 70's setting: ``Smoke`` beside ``by=Smoke`` and beside ``by=Smoke_o`` (same codes)."""
+    _, pf, big = setup
+    data = {k: pf._rows(v, np.arange(0, 2000)) for k, v in big.items()}
+    for by in BY.values():
+        fit = gam(
+            f"deaths ~ Smoke + s(age, bs='cr') + s(age, by={by}, bs='cr')",
+            data,
+            "quasipoisson",
+            method="fREML",
+            discrete=True,
+            select=True,
+        )
+        assert fit.converged

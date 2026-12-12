@@ -694,6 +694,18 @@ class EngineGAMFit:
     fit. Set only by the ``bam`` path for a free-scale family (gaussian): ``bgam.fitd`` estimates
     ``log(phi)`` by fREML with the smoothing parameters. ``None`` everywhere else."""
 
+    scale_fixed: bool = False
+    """``not object$scale.estimated`` for a free-scale family whose scale the caller fixed (``bam(...,
+    scale = phi)`` with ``phi > 0``): :attr:`scale_override` is then that ``phi``, and ``summary`` treats the
+    scale as known (``p.table``'s z and ``pnorm``), as ``summary.gam`` does when ``scale.estimated`` is
+    FALSE. ``False`` everywhere else."""
+
+    @property
+    def scale_estimated(self) -> bool:
+        """``object$scale.estimated``: False for a fixed-scale family or a scale the caller fixed."""
+        family = resolve_family(self.model.family, self.model.link)
+        return not (family.dispersion_fixed or self.scale_fixed)
+
     def estimated_scale(self) -> float:
         """``object$sig2``: 1 for a fixed-scale family; the fitter's own estimate when it made one
         (:attr:`scale_override`); otherwise Fletcher's estimate (``gam.fit3``'s ``scale.est``)."""

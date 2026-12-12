@@ -444,9 +444,10 @@ def bam_fitd(
     epsilon: float = EPSILON,
     structure: PenaltyBlockStructure | None = None,
     compact: CompactDesign | None = None,
+    scale: float | None = None,
 ) -> BamFitdResult:
     """mgcv counterpart: ``bgam.fitd`` (bam.r), read from mgcv 1.9-1; the ``scale <= 0`` branch
-    (additive and not) read from mgcv 1.9-4.
+    (additive and not) and the ``scale > 0`` branch for a quasi family read from mgcv 1.9-4.
 
     Run ``mgcv:::bgam.fitd``'s performance iteration on the supplied design.
 
@@ -469,6 +470,11 @@ def bam_fitd(
             (:meth:`~hgam.frontend.discrete_design.CompactDesign.cross_products`), hgam's substitution for
             ``XWXd`` / ``XWyd``. ``X beta`` is ``x @ beta`` when ``x`` is given and ``Xbd`` on ``compact``
             (:meth:`~hgam.frontend.discrete_design.CompactDesign.xb`) when it is not, as in ``bgam.fitd``.
+        scale: ``bam``'s ``scale > 0``: a fixed scale for quasipoisson/log (``fix.family.var`` gives a quasi
+            family ``family$scale = -1``, so ``bgam.fitd`` keeps the caller's value). ``log.phi <-
+            log(scale)`` (``if (scale>0) log.phi <- log(scale)``), ``Sl.fitChol(..., phi.fixed = TRUE)``,
+            no ``log(phi)`` coordinate, and ``Vp = PP * scale``. ``None`` (``scale <= 0``) estimates it for a
+            free-scale family. Refused for other families.
 
     Raises:
         HgamValidationError: an unsupported family/link or malformed input.
@@ -498,11 +504,19 @@ def bam_fitd(
             "quasibinomial/logit "
             "(ADR-260 amendment 2)."
         )
+    if scale is not None:
+        if (family.name, family.link.name) != ("quasipoisson", "log"):
+            raise HgamNotImplementedError(
+                f"bam_fitd: scale= (a fixed scale) for family {family.name!r} (link {family.link.name!r}) is "
+                "not ported; bgam.fitd's scale > 0 branch is ported for quasipoisson/log only."
+            )
+        if not (np.isfinite(scale) and scale > 0.0):
+            raise HgamValidationError(f"bam_fitd: a fixed scale must be finite and positive, got {scale!r}.")
     if len(penalty_blocks) == 0:
         raise HgamValidationError("bam_fitd: no penalty blocks — nothing for bam to select.")
     st = structure if structure is not None else penalty_block_structure(penalty_blocks)
     n_sp = len(penalty_blocks)
-    free_scale = not family.dispersion_fixed
+    free_scale = not family.dispersion_fixed and scale is None
     n_par = n_sp + 1 if free_scale else n_sp  # bgam.fitd's lsp0[n.sp + 1] holds log(phi)
     mp = p - int(sum(st.ranks))  # Mp <- ncol(G$X) - rank, over Sl's blocks
 
@@ -514,7 +528,7 @@ def bam_fitd(
     nstep = np.zeros(n_par)
     lsp0 = np.zeros(n_par)
     lsp = np.zeros(n_par)
-    log_phi = 0.0
+    log_phi = 0.0 if scale is None else float(np.log(scale))  # if (scale>0) log.phi <- log(scale)
     pen_dev = dev  # `reml <- dev` at iteration 1 is the tolerance scale
     reml = dev
     trace: list[BamFitdIteration] = []

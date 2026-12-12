@@ -1,7 +1,7 @@
 # Continuation
 
-Last updated: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (Jonathan's option (c) on #118). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
-Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
+Last updated: 2026-12-12, the hundred-and-fifth slice: PLAN 0.3 slice 6, first step (fixed scale in a discrete quasipoisson `bam`). Before that: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (PR #119, merged). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Branches of merged PRs `dev/2026-12-12-quasi-score`, `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
 ## State
@@ -740,13 +740,24 @@ abs (38a too, at 1e-6 rel); eta 1.7e-5, se 6.6e-5 rel, edf 4.4e-3 of gate, predi
 the section 67 tests fail. `log(scale)` as newton's extra coordinate is still not ported (DEFERRED, rewritten).
 `tests/test_quasi_reml_score.py`. Tests: 1274 + 7 skipped.
 
-**Next slice: 0.3 slice 6, first step (below).**
+**Slice 6, first step done (2026-12-12, hundred-and-fifth slice, same run, PR on `dev/2026-12-12-fixed-scale`).**
+`hgam.bam(..., scale=phi)` with `phi > 0` (mgcv's argument; default 0 estimates a free scale, a negative value is
+refused) fixes the scale for quasipoisson/log: `bam_fitd(scale=)` is `bgam.fitd`'s `scale > 0` branch (`log.phi <-
+log(scale)`, `Sl.fitChol(..., phi.fixed = TRUE)`, no `log(phi)` coordinate, `Vp = PP * scale`). `EngineGAMFit.scale_fixed`
+/ `scale_estimated` make `summary` report the scale as known and give `p.table` (z, `pnorm`). `frontend.api.gam(scale=)`
+with `method="REML"` and other families stay refused by name (DEFERRED). Section 68 (`bam_discrete_fixed_scale`, section
+66's formula on section 59's frame, `scale = 1.25`): eta 4.4e-12, se 2.7e-11 rel, edf 3.5e-4 of gate, p.table estimate
+3.5e-13 / se 5.4e-12 rel, predict.bamd 4.5e-12 / 2.7e-11 (tier 1, mgcv 1.9.1). `tests/test_fixed_scale.py` replaces
+`test_production_frame::test_hgam_refuses_a_fixed_scale`. The production fit (`benchmarks/production_frame.fit`) now
+stops at `select=True` beside the ordered by smooths (ADR-258's refusal), not at `scale=`.
+Tests: 1279 + 7 skipped.
 
-**Slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
-`gam(..., scale=)` (refused): `bgam.fitd`'s known-scale branch (bam.r: `scale > 0` fixes it, `scale.estimated`
-FALSE) for a discrete quasipoisson bam first, since that is the production path; `summary`, `vcov` and `predict` use
-the fixed scale. Fixture: section 59's frame, `bam(discrete = TRUE, scale = 1.25)` quasipoisson, key results and
-`vcov` / se; replace `test_production_frame`'s fixed-scale refusal tests.
+**Next slice: 0.3 slice 6, second step, or slice 7.** Slice 6's PLAN text also names gaussian with a fixed scale
+(`bgam.fitd`'s additive branch at `phi.fixed`) and `gam`'s known-scale REML; neither is on the production path, so
+prefer slice 7 (offset with prior weights in a discrete fit, gap 7: `discrete.mf`'s parametric frame carrying both,
+held to a discrete `bam` fixture with both) unless Jonathan says otherwise. The production fit is now refused at
+ADR-258's `select=True` + factor-by refusal (`s(age)` beside `s(age, by=Smoke_o)`): that is gap 5, PLAN 0.3 slice 8
+(re-run ADR-258's draws on today's searches, ordered `by` included).
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -950,4 +961,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 6, first step (fixed scale).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 7 (or slice 6's second step).

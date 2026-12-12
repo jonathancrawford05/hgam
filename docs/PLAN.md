@@ -154,6 +154,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    smooth's `by`, ADR 0004, section 66, done 2026-12-12. Slice 5 is done.)
 6. **Fixed scale** (gap 4): `bgam.fitd`'s and `gam`'s known-scale branches; `summary`, `vcov` and `predict` use
    the fixed scale. Held to mgcv fits with `scale` fixed, for quasipoisson and gaussian.
+   (First step, discrete quasipoisson `bam(scale=)`, section 68, done 2026-12-12.)
 7. **Offset with prior weights** (gap 7): `discrete.mf`'s parametric frame carrying both; held to a discrete `bam`
    fixture with both.
 8. **`select = TRUE` beside a factor `by`** (gap 5): re-run ADR-258's draws on today's searches, ordered `by`

@@ -7,6 +7,8 @@ covariates (``method="fREML", discrete=TRUE``). Anything outside that subset is 
 
 from collections.abc import Mapping, Sequence
 
+import numpy as np
+
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.api import GamFit
 from hgam.frontend.api import gam as _frontend_gam
@@ -83,6 +85,7 @@ def bam(
     knots: Mapping[str, Sequence[float]] | None = None,
     method: str = "fREML",
     discrete: bool = False,
+    scale: float = 0.0,
     nthreads: int = 1,
     kernel_all_rows: bool = False,
 ) -> GamFit:
@@ -91,6 +94,10 @@ def bam(
     Arguments as :func:`gam`. Only ``method="fREML", discrete=True`` is ported (``bgam.fitd`` on
     covariates binned as ``discrete.mf`` bins them); mgcv's default ``discrete=FALSE`` path
     (``bgam.fit``) is refused by name.
+
+    ``scale`` is mgcv's: ``0`` (the default) estimates a free scale and fixes poisson's and binomial's at 1; a
+    positive value fixes it (``bgam.fitd``'s ``scale > 0`` branch), ported for quasipoisson only. A negative
+    value (mgcv: estimate the scale even for poisson or binomial) is refused.
 
     ``nthreads`` (default 1, as in ``bam``) caps the BLAS thread pool for the length of the fit, through
     the optional extra ``hgam[threads]`` (:mod:`hgam.frontend.threads`). It maps mgcv's argument name onto
@@ -114,6 +121,11 @@ def bam(
         raise HgamValidationError(
             f"hgam.bam(): kernel_all_rows must be True or False; got {kernel_all_rows!r}."
         )
+    if not isinstance(scale, int | float) or isinstance(scale, bool) or not np.isfinite(scale) or scale < 0:
+        raise HgamNotImplementedError(
+            f"hgam.bam(): scale={scale!r} is not ported; give 0 (estimate a free scale) or a positive fixed "
+            "scale (quasipoisson only). mgcv's negative scale (estimate it for poisson or binomial) is not."
+        )
     n_threads = resolve_nthreads(nthreads)
     with blas_thread_limit(n_threads), kernel_on_every_row(kernel_all_rows):
         return _frontend_gam(
@@ -126,4 +138,5 @@ def bam(
             knots=knots,
             method="fREML",
             discrete=True,
+            scale=float(scale) if scale > 0 else None,
         )

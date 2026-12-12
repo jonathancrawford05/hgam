@@ -152,7 +152,7 @@ class GamSummary:
         lines += [
             "",
             f"n = {self.n}   total edf = {self.edf_total:.4f}",
-            f"scale est. = {self.scale:.6g}" + ("" if self.scale_estimated else "  (fixed by the family)"),
+            f"scale est. = {self.scale:.6g}" + ("" if self.scale_estimated else "  (fixed)"),
             (
                 f"REML score = {self.reml_score:.6f}"
                 if np.isfinite(self.reml_score)
@@ -277,7 +277,7 @@ def build_summary(
             f"summary(): {len(parametric_names)} parametric coefficient name(s) for {n_parametric} "
             "parametric coefficients."
         )
-    parametric = parametric_table(fit.coef_full, fit.vcov(), parametric_names, not family.dispersion_fixed)
+    parametric = parametric_table(fit.coef_full, fit.vcov(), parametric_names, fit.scale_estimated)
 
     blocks = {b["label"]: b for b in fit.design["term_blocks"]}
     offsets = {}
@@ -323,7 +323,7 @@ def build_summary(
         parametric=parametric,
         edf_total=float(fit.edf_total),
         scale=scale,
-        scale_estimated=not family.dispersion_fixed,
+        scale_estimated=fit.scale_estimated,
         reml_score=float(fit.reml_score),
         deviance=float(deviance),
         null_deviance=float(null_dev),

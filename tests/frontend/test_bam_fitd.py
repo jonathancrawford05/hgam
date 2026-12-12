@@ -203,6 +203,7 @@ class TestBamFitd:
             "epsilon",
             "structure",
             "compact",
+            "scale",
         }
 
 

@@ -141,8 +141,9 @@ def frame(n: int, companies: int = 100, treaties: int = 1000) -> dict[str, Any]:
 
 def fit(data: dict[str, Any], knots: dict[str, list[float]] | None = None) -> Any:
     """The production fit, with mgcv's default knots unless ``knots`` (``bam``'s ``knots=``, one list per
-    covariate) is given. ``hgam.bam`` has no ``scale=`` yet (PLAN 0.3 slice 6), so this raises today."""
-    return hgam.bam(  # type: ignore[call-arg]
+    covariate) is given. ``scale=`` is accepted (PLAN 0.3 slice 6); the fit still raises today, at
+    ``select=True`` beside the ordered by smooths (ADR-258)."""
+    return hgam.bam(
         FORMULA,
         data=data,
         family="quasipoisson",

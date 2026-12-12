@@ -120,18 +120,8 @@ def test_hgam_refuses_each_gap_by_name(small_frame, gap, formula, kwargs, messag
         hgam.bam(formula, small_frame, "quasipoisson", discrete=True, select=True, **kwargs)
 
 
-def test_hgam_refuses_a_fixed_scale(small_frame):
-    """Gap 4: ``hgam.bam`` has no ``scale=`` (slice 6), and the front end refuses it by name."""
-    with pytest.raises(TypeError, match="scale"):
-        hgam.bam("deaths ~ s(age, bs='cr')", small_frame, "quasipoisson", discrete=True, scale=1.25)  # type: ignore[call-arg]
-    from hgam.frontend.api import gam
-
-    with pytest.raises(HgamNotImplementedError, match="scale="):
-        gam(
-            "deaths ~ s(age, bs='cr')", small_frame, "quasipoisson", method="fREML", discrete=True, scale=1.25
-        )
-
-
 def test_the_production_fit_is_refused_today(production_frame, small_frame):
-    with pytest.raises(TypeError, match="scale"):
+    """``scale=`` is accepted since slice 6's first step; the fit now stops at ``select=True`` beside the
+    ordered by smooths (ADR-258's refusal), by name."""
+    with pytest.raises(HgamNotImplementedError, match="select=True with a factor-by smooth"):
         production_frame.fit(small_frame)

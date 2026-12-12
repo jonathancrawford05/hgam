@@ -168,8 +168,9 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    design, so at 10^5 the fit is refused by the dense-design guard; port it first. First step done 2026-12-12,
    section 71: the fit at 10^5 now runs on the compact design, 37.4 s. Second step done 2026-12-12: eta, se,
    edf and structure at 10^5 meet their gates against 58b. Third step done 2026-12-12, section 72: `recov`'s `re`
-   branch and bam's `b$R`; the `summary` rows meet every gate at tier 3; the ladder is
-   next): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
+   branch and bam's `b$R`; the `summary` rows meet every gate at tier 3. Fourth step done 2026-12-12: the ladder,
+   tier 1, one thread: 10^6 2.08x mgcv, every gate met; 9 x 10^6 key results and memory (5597 MB) met, time 2.62x, a
+   miss (finding 0006); closing it is next): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
    mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
    and version.
 

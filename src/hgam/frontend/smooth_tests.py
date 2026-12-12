@@ -123,9 +123,11 @@ def recov(
     and ``m > 0``: returns ``(Ve, Rm)``, the frequentist covariance with the terms in ``random``
     treated as random effects, and the unpenalised root of term ``m`` with those terms dropped.
 
-    ``b$R`` is ``t(mroot(X'WX))`` here, as in :func:`re_test`; ``Ve`` and ``Rm'Rm`` depend on ``R``
-    only through ``R'R = X'WX`` (``Ve = Vp (X'WX + X'WX[, r] S2^- X'WX[r, ]) Vp / sig2``), so any
-    such factor gives mgcv's values. ``S1`` and ``S2`` are the fixed and random blocks of
+    ``b$R`` is :func:`bam_r` of ``X'WX``, bam's own factor. ``Ve`` and ``Rm'Rm`` depend on ``R`` only
+    through ``R'R`` (``Ve = Vp (R'R + R'R2 S2^- R2'R) Vp / sig2``). Where ``X'WX`` is full rank that is
+    ``X'WX`` and any factor gives mgcv's values. Where it is rank deficient, ``R'R != X'WX``: the result
+    depends on ``bam_r``'s unfactored trailing block, which follows ``dpstrf``'s tie-breaking and the LAPACK
+    build (``make_fixtures.R`` section 72b). ``S1`` and ``S2`` are the fixed and random blocks of
     ``sum_j sp_j S_j``: penalties never span two terms, so this equals mgcv's assembly term by term.
     ``chol`` is NumPy's (upper factor as ``L``), and LINPACK's unpivoted QR is NumPy's Householder QR;
     ``Rm``'s rows may differ in sign, which no use of it sees.

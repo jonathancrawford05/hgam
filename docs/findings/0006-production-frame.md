@@ -126,36 +126,67 @@ n-dependent work, not the p x p algebra (which at p = 1282 is the same at both s
 is one timed fit, so the ratio carries the run-to-run spread (mgcv's 10^7 time varied 498 to 716 s across tier-3
 runners in finding 0003). The smooth-term rows are not in `compare.py` and were not compared at these rungs.
 
-## Slice 9, fifth step: the by block in the indexed accumulation (2026-12-12)
+## Slice 9, fifth step: the indexed X'WX without a per-chunk sort or copy (2026-12-12)
 
-**Profile of main at 9 x 10^6** (`production_frame.fit(frame(9000000))`, cProfile, one thread, session container;
-1460 s under the profiler, the test suite running beside it for its first quarter, so read the shares, not the
-seconds): `_indexed_cross_products` 1099 s over 29 calls, of which its own BLAS products 578 s, the sparse scatter
-into the `re` rows 306 s (200 s of it SciPy copying the transposed weighted rows to row-major, twice per block of
-rows) and the dense-row gather 178 s; `Xbd` 115 s; the rank pivot's `directions_through` 75 s; factor encoding 71 s
-(`api._strings`, a Python generator over 1.08 x 10^8 values); `r_factor` 62 s; `distinct_rows` 32 s (computed, then
-unused: more than 0.9 of rows are distinct); `_fit_chol` 19 s. The gathered dense rows held p_d = 182 columns,
-100 of them `s(company, bs="re", by=prefWO)`, whose row is `prefWO_i e_{company_i}`: an indicator scaled by one
-number.
+A cProfile of one hgam fit at 10^6 (one thread, 161.5 s under the profiler) put 106.4 s in 25 calls of
+`_indexed_cross_products`: 53.2 s its own (the dense X'WX of the 182 non-`re` columns, BLAS), 31.2 s in SciPy's
+sparse products (17,425 of them, one per chunk and `re` block), of which 19.4 s was `ravel` copying the transposed
+weighted rows into C order and about 5 s building each CSR from COO; then `_rows_t` 17.5 s, `_fit_chol` 16.3 s,
+the rank pivot's `directions_through` 15.9 s, `xbd` 8.7 s, factor encoding 7.1 s. The other phases are p x p or
+small, so the gap that grows with n is the cross products.
 
-**Change.** That block joins `CompactDesign.indexed`: the by value folds into the weights of the indexed
-accumulation (`w s^2` on its diagonal, `w s_a s_b` against the other `re` blocks, `w s z` for X'Wz, `s` in the
-scatter), so the gathered rows drop to 82 columns and the O(n p_d^2) product to about a fifth. The weighted rows
-are written row-major once per block of rows, so the scatter reads them without a copy, and the scatter matrix is
-built as CSC directly. Same products up to summation order: against the chunked dense rows at 1e-12 of the largest
-entry (`tests/test_re_numeric_by.py`), against mgcv's `XWXd` at 1e-8 (section 61c, unchanged).
+The change (`CompactDesign._indexed_cross_products`): each chunk's weighted rows are written once, rows by columns
+in C order, and serve both X'WX and the scatter; the scatter is a CSC matrix whose row indices are the index
+column itself (one entry per column, so no sort). X'WX and X'Wz equal the old ones bit for bit on the production
+design at 10^6 (`np.array_equal`); one call 3.7 to 3.1 s. mgcv's own path, NumPy `xwxd` on the same design, took
+4.7 s a call, so the chunked products stay.
 
-**Ladder after the change**, one warm-up and one timed fit each, one thread, session container, tier 1 (mgcv 1.9.1 /
-R 4.3.3, reference BLAS; mgcv run after hgam, not beside it):
+The ladder again, same setup as the fourth step (one warm-up and one timed fit each, one thread, session container,
+4 vCPU / 15 GB, tier 1, hgam at this slice's head, mgcv 1.9.1 / R 4.3.3), judged by `compare.py`:
 
-| n | hgam s, main (step 4) | hgam s, this step | mgcv s | ratio (gate 2.5) | hgam peak MB | eta max abs | se max rel | edf, share of gate |
+| n | hgam time s | mgcv time s | ratio (gate 2.5) | hgam peak MB | mgcv peak MB | eta max abs | se max rel | edf, share of gate |
 |---|---|---|---|---|---|---|---|---|
-| 10^6 | 133.4 | 85.4 | 59.85 (committed JSON) | 1.43, pass | 871 | 4.0e-12 | 2.6e-12 | 3.5e-4 |
-| 9 x 10^6 | 1083.0 | 702.8 | 627.1 (step 4: 413.7) | 1.12, pass (1.70 against step 4's mgcv time) | 5556, pass | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+| 10^6 | 120.4 (was 133.4) | 76.9 (was 64.2) | 1.57, pass | 890 | 1760 | 3.7e-12 | 2.9e-12 | 3.5e-4 |
+| 9 x 10^6 | 1022.3 (was 1083.0) | 494.7 (was 413.7) | 2.07, pass | 5570, pass | 9562 | 1.0e-8 | 5.3e-8 | 2.6e-5 |
 
-Not profiled after the change. From main's profile, the next candidates at 9 x 10^6 are `Xbd` (115 s), factor
-encoding (71 s, a Python loop), the rank pivot and `r_factor` (137 s together) and the unused `distinct_rows` (32 s).
+"All gates met" at both rungs. hgam's own time fell 10% at 10^6 and 6% at 9 x 10^6; mgcv's rose 20% at both
+between the two runs (different containers), which is most of the change in the ratio. Against the fourth step's
+mgcv times the ratios would be 1.88 and 2.47, both under the gate but the second close to it. Each side is one
+timed fit, so the ratio carries that spread (finding 0005); the 0.4 one-machine `bench` is the measurement that
+removes it.
 
-mgcv's time at 9 x 10^6 was 627.1 s in this run and 413.7 s in step 4's, on the same container class: one timed fit
-per side carries that spread. Against the faster mgcv run the ratio is 1.70, still under 2.5 and under the 2.25
-re-dispatch line. mgcv's record at 9 x 10^6 is `production_frame/mgcv_9000000.json`.
+
+## Slice 9, sixth step: the `re` by block in the indexed accumulation (2026-12-12)
+
+**Profile of 9 x 10^6, before the fifth step's scatter** (`production_frame.fit(frame(9000000))`, cProfile, one thread,
+session container; 1460 s under the profiler, with the test suite running beside it for its first quarter, so read
+the shares, not the seconds):
+- `_indexed_cross_products`: 1099 s over 29 calls. Its own BLAS products took 578 s, the sparse scatter 306 s (the
+  fifth step removed most of that) and the dense-row gather 178 s.
+- `Xbd`: 115 s.
+- The rank pivot's `directions_through`: 75 s.
+- Factor encoding: 71 s (`api._strings`, a Python generator over 1.08 x 10^8 values).
+- `r_factor`: 62 s.
+- `distinct_rows`: 32 s, computed and then unused, since more than 0.9 of rows are distinct.
+- `_fit_chol`: 19 s.
+
+The gathered dense rows held p_d = 182 columns. 100 of them were `s(company, bs="re", by=prefWO)`, whose row is
+`prefWO_i e_{company_i}`, an indicator scaled by one number.
+
+**Change.** That block joins `CompactDesign.indexed`. The by value folds into the weights of the indexed
+accumulation: `w s^2` on its diagonal, `w s_a s_b` against the other `re` blocks, `w s z` for X'Wz, and `s` as the
+scatter's entries. The gathered rows drop to 82 columns, and the O(n p_d^2) product to about a fifth. The products
+are the same up to summation order: against the chunked dense rows at 1e-12 of the largest entry
+(`tests/test_re_numeric_by.py`), and against mgcv's `XWXd` at 1e-8 (section 61c, unchanged).
+
+**Ladder** (one warm-up and one timed fit each, one thread, session container, tier 1, mgcv 1.9.1 / R 4.3.3; mgcv
+run after hgam, not beside it). Measured before merging main, on a scatter equal to the fifth step's:
+
+| n | hgam s, fifth step | hgam s, this step | mgcv s | ratio (gate 2.5) | hgam peak MB | eta max abs | se max rel | edf, share of gate |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | 120.4 | 85.4 | 59.85 (committed JSON) | 1.43, pass | 871 | 4.0e-12 | 2.6e-12 | 3.5e-4 |
+| 9 x 10^6 | 1022.3 | 702.8 | 627.1 | 1.12, pass | 5556, pass | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+mgcv's 9 x 10^6 time was 413.7 s in the fourth step's run, 494.7 s in the fifth's and 627.1 s here. Against the
+fastest, this step's ratio is 1.70: under 2.5 and under the 2.25 re-dispatch line. mgcv's record of this run is
+`production_frame/mgcv_9000000.json`.

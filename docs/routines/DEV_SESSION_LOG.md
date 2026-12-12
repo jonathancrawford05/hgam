@@ -1,10 +1,16 @@
 # Development session log
 
-## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the by block in the indexed accumulation)
+## 2026-12-12 (hundred-and-thirteenth slice): PLAN 0.3 slice 9, sixth step (the `re` by block in the indexed accumulation, PR #128)
 
-Profiled the 9 x 10^6 fit: the indexed cross products were 75% of it, 100 of their 182 gathered columns the `re` by block. That block is now indexed (its by value folded into the weights); the scatter no longer copies the weighted rows.
-Tests: 1315 + 7 skipped → 1320 + 7 skipped (+5 `tests/test_re_numeric_by.py`; two label assertions now list the by block). `make lint` clean.
-Tier 1, one thread: 10^6 85.4 s, 1.43x mgcv; 9 x 10^6 702.8 s, 1.12x mgcv (627.1 s; 1.70x against step 4's mgcv run of 413.7 s), 5556 MB; eta 1.0e-8, all key results at their gates (finding 0006). Nothing deferred.
+Overlap: this run took the same next slice as #127 (opened and merged between this run's PR list and its push); #128 was merged onto it. Profile of main at 9 x 10^6: the indexed cross products were 75% of the fit, 100 of their 182 gathered columns the `re` by block. That block is now indexed, its by value folded into the weights.
+Tests: 1319 + 7 skipped (main after #127) → 1324 + 7 skipped (+5 `tests/test_re_numeric_by.py`; two label assertions now list the by block). `make lint` clean.
+Tier 1, one thread: 10^6 85.4 s, 1.43x; 9 x 10^6 702.8 s against mgcv 627.1 s, 1.12x (1.42x against #127's mgcv run), 5556 MB, eta 1.0e-8; every gate met (finding 0006). Nothing deferred.
+
+## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the indexed X'WX's scatter)
+
+No open PR at the start. Profile at 10^6: 106 of 161 s in `_indexed_cross_products`, 31 s of it SciPy's per-chunk sparse scatter (a `ravel` copy and a COO sort each time). The weighted rows are now written once in C order and scattered through a CSC on the index; X'WX / X'Wz bit-identical; one call 3.7 to 3.1 s.
+Tests: 1315 + 7 skipped → 1319 + 7 skipped (+4: `test_indexed_products_are_the_dense_rows_products` also at an `intp` index). `make lint` clean. No fixture changed.
+Ladder, tier 1, one thread: 10^6 120.4 / 76.9 s = 1.57; 9 x 10^6 1022.3 / 494.7 s = 2.07, 5570 MB, eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of gate; all gates met. mgcv was 20% slower than in the fourth step's run; against those times 2.47 (finding 0006).
 
 ## 2026-12-12 (hundred-and-eleventh slice, same run): PLAN 0.3 slice 9, fourth step (the ladder)
 

@@ -459,21 +459,28 @@ class CompactDesign:
             rows = min(rows, max(n, 1))
             XT = self._transposed_marginals()
             buffer = np.empty((p_d, rows), dtype=np.float64)
-            # w x_i' for the block's rows, row-major, so the scatter's sparse product reads it in place.
-            wx_buffer = np.empty((rows, p_d), dtype=np.float64)
+            w_buffer = np.empty((rows, p_d), dtype=np.float64)
+            ones = np.ones(rows, dtype=np.float64)
+            indptr = np.arange(rows + 1, dtype=index.dtype)
             for start in range(0, n, rows):
                 stop = min(n, start + rows)
                 nb = stop - start
-                out = buffer if nb == rows else np.empty((p_d, nb), dtype=np.float64)
+                full = nb == rows
+                out = buffer if full else np.empty((p_d, nb), dtype=np.float64)
                 xt = self._rows_t(start, stop, XT, out, k_all, terms=others, lpip=local_t)
-                wx = wx_buffer if nb == rows else np.empty((nb, p_d), dtype=np.float64)
+                # The weighted rows, rows by columns (C order), so the sparse product below reads them in
+                # place; written once, they serve X'WX as well.
+                wx = w_buffer if full else np.empty((nb, p_d), dtype=np.float64)
                 np.multiply(xt.T, w[start:stop, None], out=wx)
                 xx_dd += wx.T @ xt.T
                 xy_d += xt @ wz[start:stop]
-                indptr = np.arange(nb + 1)
                 for j in indexed:
-                    data = np.ones(nb) if by[j] is None else by[j][start:stop]
-                    scatter = sparse.csc_matrix((data, kcol[j][start:stop], indptr), shape=(nr[j], nb))
+                    # Row r of the chunk adds its weighted row (times its by value, if any) to row
+                    # kcol[j][r] of S_j: one entry per column, so the CSC arrays are the index itself.
+                    data = ones[:nb] if by[j] is None else by[j][start:stop]
+                    scatter = sparse.csc_matrix(
+                        (data, kcol[j][start:stop], indptr[: nb + 1]), shape=(nr[j], nb)
+                    )
                     s_j[j] += scatter @ wx
 
         p_all = self.n_coef

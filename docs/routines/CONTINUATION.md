@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-12, the hundred-and-twelfth slice: PLAN 0.3 slice 9, fifth step (the `re` by block in the indexed accumulation, PR on `dev/2026-12-12-production-time`). Before that: 2026-12-12, the hundred-and-eleventh slice: PLAN 0.3 slice 9, fourth step (the ladder at 10^6 and 9 x 10^6, PR on `dev/2026-12-12-production-ladder`). Before that: 2026-12-12, the hundred-and-tenth slice: PLAN 0.3 slice 9, third step (the production `summary` rows, `recov`'s `re` branch, PR #125). Before that: 2026-12-12, the hundred-and-ninth slice: PLAN 0.3 slice 9, second step (the production fit at 10^5 held to 58b, PR #124, merged). Before that: 2026-12-12, the hundred-and-eighth slice: PLAN 0.3 slice 9, first step (a factor `by` on `cr` in the compact design, PR #123, merged; the proxy refused deleting its branch `dev/2026-12-12-factor-by-compact`). Before that: 2026-12-12, the hundred-and-seventh slice: PLAN 0.3 slice 8 (`select=True` beside a two-level factor `by` in a discrete `bam`, PR #122, merged). Before that: 2026-12-12, the hundred-and-sixth slice: PLAN 0.3 slice 7 (offset with prior weights in a discrete `bam`, PR #121, merged). Before that: 2026-12-12, the hundred-and-fifth slice: PLAN 0.3 slice 6, first step (fixed scale in a discrete quasipoisson `bam`, PR #120, merged). Before that: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (PR #119, merged). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-12, the hundred-and-thirteenth slice: PLAN 0.3 slice 9, sixth step (the `re` by block in the indexed accumulation, PR #128 on `dev/2026-12-12-production-time`; started in parallel with #127, which merged first). Before that: 2026-12-12, the hundred-and-twelfth slice: PLAN 0.3 slice 9, fifth step (the indexed X'WX's sparse scatter; the ladder passes at both rungs, PR on `dev/2026-12-12-ladder-profile`). Before that: 2026-12-12, the hundred-and-eleventh slice: PLAN 0.3 slice 9, fourth step (the ladder at 10^6 and 9 x 10^6, PR #126, merged). Before that: 2026-12-12, the hundred-and-tenth slice: PLAN 0.3 slice 9, third step (the production `summary` rows, `recov`'s `re` branch, PR #125). Before that: 2026-12-12, the hundred-and-ninth slice: PLAN 0.3 slice 9, second step (the production fit at 10^5 held to 58b, PR #124, merged). Before that: 2026-12-12, the hundred-and-eighth slice: PLAN 0.3 slice 9, first step (a factor `by` on `cr` in the compact design, PR #123, merged; the proxy refused deleting its branch `dev/2026-12-12-factor-by-compact`). Before that: 2026-12-12, the hundred-and-seventh slice: PLAN 0.3 slice 8 (`select=True` beside a two-level factor `by` in a discrete `bam`, PR #122, merged). Before that: 2026-12-12, the hundred-and-sixth slice: PLAN 0.3 slice 7 (offset with prior weights in a discrete `bam`, PR #121, merged). Before that: 2026-12-12, the hundred-and-fifth slice: PLAN 0.3 slice 6, first step (fixed scale in a discrete quasipoisson `bam`, PR #120, merged). Before that: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (PR #119, merged). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-12-quasi-score`, `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -823,23 +823,36 @@ thread, tier 1 (finding 0006, "Slice 9, fourth step"): 10^6 hgam 133.4 s / mgcv 
 3.7e-12, every gate met; 9 x 10^6 1083.0 / 413.7 s = **2.62, a miss**, 5597 / 9562 MB (memory gate met), eta 1.0e-8,
 se 5.3e-8, edf 2.6e-5 of gate. Also PR #125's review nit: the tests assert a tier-3 fixture zeroes `chol`'s rows.
 
-**Slice 9, fifth step done (2026-12-12, hundred-and-twelfth slice, PR on `dev/2026-12-12-production-time`).**
-Profiled main's 9 x 10^6 fit (finding 0006, "Slice 9, fifth step"): `_indexed_cross_products` was three quarters
-of it, and 100 of its 182 gathered dense columns were `s(company, bs="re", by=prefWO)`. That block is now
-`indexed` (`CompactDesign.indexed` accepts a `dt` 2 block whose first marginal is one `by` column); the by value
-folds into the indexed weights. The weighted rows are written row-major once per block of rows (no SciPy copy), the
-scatter built as CSC. Products equal the chunked dense rows at 1e-12 (`tests/test_re_numeric_by.py`, +5) and
-section 61c's `XWXd` at 1e-8 as before. Ladder, tier 1, one thread: 10^6 85.4 s (was 133.4), 1.43x mgcv;
-9 x 10^6 702.8 s (was 1083.0), 1.12x mgcv (627.1 s; 1.70x against step 4's mgcv run of 413.7 s); eta 1.0e-8, every key result at its gate; peak 5556 MB.
+**Slice 9, fifth step done (2026-12-12, hundred-and-twelfth slice, PR on `dev/2026-12-12-ladder-profile`).**
+Profile at 10^6 (finding 0006, "Slice 9, fifth step"): 106 of 161 s in `_indexed_cross_products`, 31 s of it SciPy's
+per-chunk scatter (a `ravel` copy and a COO-to-CSR sort each chunk). The weighted rows are now written once in C
+order and scattered through a CSC whose row indices are the index column; X'WX / X'Wz bit-identical, 3.7 to 3.1 s a
+call. NumPy `xwxd` (mgcv's path) is 4.7 s a call on this design, so not taken. Ladder, tier 1, one thread:
+10^6 120.4 / 76.9 s = 1.57; 9 x 10^6 1022.3 / 494.7 s = **2.07**, 5570 MB, eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of
+gate; "All gates met" at both. mgcv was 20% slower than in the fourth step's run (413.7 s then); against that the
+9 x 10^6 ratio would be 2.47, under the gate but close. Tests: 1319 + 7 skipped.
 
-**Next slice: 0.3 slice 9, sixth step: the smooth-term rows at 10^6 / 9 x 10^6, then `validate_gammi.py`.** The time
-gate is met at both rungs (tier 1; the milestone gate is the tier-3 `bench` run, which Jonathan dispatches). Still
-open from PLAN 0.3's definition of done: (a) the smooth-term rows are not compared at 10^6 / 9 x 10^6
-(`compare.py` does not record them: `bench_summary` would need `summary(b)$s.table` on the R side and
-`fit.summary()` on hgam's; the 10^5 rows are held by section 58b); (b) `validate_gammi.py`'s gap list empty on the
-synthetic frame; (c) Jonathan's own run, the 0.3.0 changelog and version. Further speed (not needed for the gate):
-`Xbd` 115 s, factor encoding 71 s (`api._strings`, a Python generator), the rank pivot and `r_factor` 137 s and the
-unused `distinct_rows` 32 s in main's 9 x 10^6 profile.
+**Slice 9, sixth step done (2026-12-12, hundred-and-thirteenth slice, PR #128 on `dev/2026-12-12-production-time`).**
+A scheduled run took the same "Next slice" as #127 while #127 was open and unseen (it opened and merged between
+this run's PR list and its push). The run profiled main at 9 x 10^6 and found that 100 of the 182 gathered dense
+columns were `s(company, bs="re", by=prefWO)`. That block is now `indexed`: `CompactDesign.indexed` accepts a
+`dt` 2 block whose first marginal is one `by` column, and the by value folds into the indexed weights. Merged onto
+#127's scatter. Products equal the chunked dense rows at 1e-12 (`tests/test_re_numeric_by.py`, +5) and section 61c's
+`XWXd` at 1e-8. Ladder, tier 1, one thread (measured before the merge, on a scatter equal to #127's): 10^6 85.4 s
+(1.43x mgcv's committed 59.85 s); 9 x 10^6 702.8 s against mgcv 627.1 s in the same run, 1.12x (1.42x against #127's
+494.7 s, 1.70x against step 4's 413.7 s); 5556 MB; eta 1.0e-8, every key result at its gate.
+
+**Next slice: 0.3 slice 9, seventh step: the smooth-term rows at full size.** `compare.py` does not compare
+`summary`'s smooth-term rows at 10^6 / 9 x 10^6 (PLAN 0.3 definition of done, item 3, "every key result").
+Add them to both benchmark records (`summary(b)$s.table` in `production_frame.R`, `fit.summary()` in
+`production_frame.py`) and gate them in `compare.py` as `test_re_test_recov` does at 10^5 (Chi.sq / F, Ref.df,
+p-value gates of `docs/PRIORITIES.md`; mind `chol_zeroes_trailing`: R 4.3.3, the session's tier-1 R, keeps
+`dpstrf`'s unfactored rows, so only Ref.df and non-`re` Chi.sq are comparable at tier 1). `benchmarks/compare.py`
+is not under SETTINGS condition 4 (only `oracle/compare_fixtures.py` is). Rerun the ladder
+(about 70 minutes for both rungs, both sides). If the time ratio misses again on a slower-hgam / faster-mgcv pair,
+the next n-dependent phases in main's 9 x 10^6 profile (before the sixth step) are `xbd` (115 s), factor encoding
+(71 s, `api._strings`, a Python generator), the rank pivot and `r_factor` (137 s) and the unused `distinct_rows` (32 s). After that: the 0.3.0 changelog and version, with the question to Jonathan to run
+`validate_gammi.py` (his script, not in this repository) on his data (items 4 and 5).
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on

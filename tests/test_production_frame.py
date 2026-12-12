@@ -105,12 +105,6 @@ GAPS = [  # PLAN 0.3's gap number, the formula, the bam keywords, the refusal's 
         {},
         "select=True with a factor-by smooth of 'age' and another smooth of 'age'",
     ),
-    (
-        "7 offset with prior weights",
-        "deaths ~ s(age, bs='cr') + offset(log_exposure_adj)",
-        {"weights": "exposure_adj"},
-        "an offset together with prior weights is not ported",
-    ),
 ]
 
 

@@ -842,8 +842,9 @@ class EngineGAMFit:
         scales it by ``|dmu/deta|``. The offset contributes no variance.
 
         ``newdata`` carries the same columns the fit read (numeric covariates,
-        0-indexed factor codes, and the offset column if the model has one —
-        ``predict.gam`` also requires the offset variable). ``type="link"``
+        0-indexed factor codes, and the offset column if the model has one written
+        in the formula — ``predict.gam`` also requires it; an offset given as
+        ``offset=`` is ignored here, as ``predict.gam`` ignores it). ``type="link"``
         returns ``eta = offset + X beta``; ``"response"`` applies the inverse
         link. Numeric covariates outside the training range extrapolate
         linearly, as ``mgcv``'s ``cr`` does (ADR-249); a factor code the fit did
@@ -863,7 +864,8 @@ class EngineGAMFit:
         if kept is not None:
             x_new = x_new[:, np.asarray(kept, dtype=np.intp)]
         eta = x_new @ self.coef
-        if self.model.offset_column is not None:
+        # predict.gam (mgcv.r) adds an offset written in the formula and ignores gam's offset= argument.
+        if self.model.offset_column is not None and self.model.offset_in_formula:
             if self.model.offset_column not in newdata:
                 raise HgamValidationError(
                     f"EngineGAMFit.predict: the model has offset column "

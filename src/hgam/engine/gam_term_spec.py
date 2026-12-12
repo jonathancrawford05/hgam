@@ -498,6 +498,11 @@ class ModelSpec:
         offset_column: Name of the offset column, or ``None``. See Anchor 5's table:
             the target formula uses weights with no offset; the existing polaris engine
             uses an offset. Both idioms are represented, never combined into one field.
+        offset_in_formula: ``True`` when the offset was written in the formula as ``offset(col)``,
+            ``False`` when it was given as ``gam``'s / ``bam``'s ``offset=`` argument. mgcv treats the two
+            apart in two places: ``predict.gam`` / ``predict.bamd`` add a formula offset and ignore an
+            ``offset=`` argument, and ``model.frame`` puts a formula offset before ``(weights)`` and the
+            argument after it (``discrete.mf``'s compression order, bam.r). Ignored without an offset.
         select: ``mgcv``'s ``select = TRUE`` — Marra & Wood's null-space double
             penalty (PLAN slice 7), which lets a term shrink to exactly zero under
             REML rather than only becoming smoother. ``False`` (``mgcv``'s own
@@ -514,6 +519,7 @@ class ModelSpec:
     weights_column: str | None = None
     offset_column: str | None = None
     select: bool = False
+    offset_in_formula: bool = True
 
     def __post_init__(self) -> None:
         if not self.family:

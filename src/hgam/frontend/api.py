@@ -394,8 +394,9 @@ class GamFit(EngineGAMFit):
         ``predict.bamd`` (bam.r), mgcv 1.9-4.
 
         ``newdata`` is encoded with the fitted factor coding (string levels in, offset column
-        included), unless ``encoded=True`` says it already holds the integer codes and floats
-        :meth:`EngineGAMFit.predict` takes.
+        included when the offset was written in the formula; an ``offset=`` argument is ignored, as
+        ``predict.gam`` ignores it), unless ``encoded=True`` says it already holds the integer codes
+        and floats :meth:`EngineGAMFit.predict` takes.
 
         For a fit made with ``discrete=True`` and ``discrete=True`` here (``predict.bam``'s default),
         ``predict.bamd`` runs ``discrete.mf`` on ``newdata`` itself: each smooth covariate (and numeric
@@ -449,7 +450,7 @@ class GamFit(EngineGAMFit):
             drop = np.setdiff1d(np.arange(self.design["full_width"]), np.asarray(kept, dtype=np.intp))
         design = predict_compact_design(self.model, self.term_states, data, drop=drop)
         eta = design.xb(self.coef)
-        if self.model.offset_column is not None:
+        if self.model.offset_column is not None and self.model.offset_in_formula:
             if self.model.offset_column not in data:
                 raise HgamValidationError(
                     f"predict: the model has offset column {self.model.offset_column!r}; newdata must "
@@ -1140,6 +1141,7 @@ def _build_model(
         weights_column=weights,
         offset_column=offset,
         select=select,
+        offset_in_formula=parsed.offset is not None,
     )
     return model, data, codings, smooth_meta
 
@@ -1328,7 +1330,8 @@ def gam(
         if any(t.label == b["label"] and t.basis in ("parametric", "numeric") for t in model.terms)
     )
     used = {v for t in model.terms for v in (*t.variables, t.by) if v is not None}
-    if model.offset_column is not None:
+    if model.offset_column is not None and model.offset_in_formula:
+        # predict.gam reads a formula offset from newdata; an offset= argument is ignored there.
         used.add(model.offset_column)
     numeric_columns = tuple(sorted(used - set(codings)))
     return GamFit(

@@ -136,29 +136,6 @@ def test_fitted_null_space_is_orthogonal_to_mgcvs_constraint(captured, ref, labe
     assert np.max(np.abs(want @ state.constraint[margin])) < GATE
 
 
-def test_an_offset_beside_prior_weights_is_refused_in_a_discrete_fit() -> None:
-    from hgam.errors import HgamNotImplementedError
-    from hgam.frontend.api import gam
-
-    rng = np.random.default_rng(17)
-    n = 300
-    data = {
-        "x": rng.uniform(0, 1, n),
-        "w": rng.integers(20, 200, n).astype(np.float64),
-        "lo": rng.normal(0, 0.1, n),
-    }
-    data["p"] = rng.binomial(data["w"].astype(int), 0.05) / data["w"]
-    with pytest.raises(HgamNotImplementedError, match="offset together with prior weights"):
-        gam(
-            'p ~ s(x, bs="cr", k=6) + offset(lo)',
-            data,
-            'binomial(link="cloglog")',
-            weights="w",
-            method="fREML",
-            discrete=True,
-        )
-
-
 def test_term_states_take_the_constraint_without_the_data_rows_design(captured, frame) -> None:
     """``fit_term_state`` in a constraint frame builds each cr margin's basis on ``mf0``'s rows only: the
     stored ``Z`` equals the one taken from the n x k data-rows design (main's route) bit for bit, and no cr

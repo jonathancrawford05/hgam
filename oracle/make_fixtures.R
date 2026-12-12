@@ -1860,4 +1860,37 @@ put("bam_discrete_fixed_scale", list(n = 1e4, companies = 10, treaties = 100, sc
     c(bench_summary(b68b, 1e4), list(scale = b68b$scale, s_names = rownames(st68b), s_table = unname(st68b),
       s_columns = colnames(st68b)))
   })))
+# 69. An offset beside prior weights in a discrete bam (docs/PLAN.md 0.3, slice 7; gap 7). bam builds the parametric
+# frame with model.frame(gp$pf, weights =, offset =): interpret.gam puts a formula offset last in gp$pf, so pmf.names is
+# (response, parametric variables, "offset(x)", "(weights)"); an offset= argument follows "(weights)" as "(offset)"
+# (match.call orders bam's formals). discrete.mf compresses those columns last either way, after every smooth's and
+# parametric variable's, so the order changes only their own rows of mf0, which the fit never reads: 69a and 69b give
+# the same fit (eta difference recorded, 0). predict.gam / predict.bamd add a formula offset and ignore an offset=
+# argument. Section 59's frame (10^4 rows), weights = exposure_adj, quasipoisson, discrete fREML, scale = 1.25 as the
+# production fit fixes it; key results, p.table and predict on nd63 for each.
+f69a <- deaths ~ Smoke + Pfd_NTelite_Eff + s(age, bs = "cr") + s(company, bs = "re") + offset(log_exposure_adj)
+f69b <- deaths ~ Smoke + Pfd_NTelite_Eff + s(age, bs = "cr") + s(company, bs = "re")
+b69a <- bam(f69a, family = quasipoisson, data = d59, weights = exposure_adj, method = "fREML", discrete = TRUE,
+            scale = 1.25)
+b69b <- bam(f69b, family = quasipoisson, data = d59, weights = exposure_adj, offset = log_exposure_adj,
+            method = "fREML", discrete = TRUE, scale = 1.25)
+stopifnot(isTRUE(b69a$converged), isTRUE(b69b$converged),
+  identical(b69a$dinfo$pmf.names, c("deaths", "Smoke", "Pfd_NTelite_Eff", "offset(log_exposure_adj)", "(weights)")),
+  identical(b69b$dinfo$pmf.names, c("deaths", "Smoke", "Pfd_NTelite_Eff", "(weights)", "(offset)")),
+  isTRUE(all.equal(unname(b69a$prior.weights), d59$exposure_adj)))
+fit69 <- function(b) {
+  p <- predict(b, newdata = nd63, se.fit = TRUE); pt <- summary(b)$p.table
+  c(bench_summary(b, 1e4), list(scale = b$scale, pmf_names = b$dinfo$pmf.names,
+    p_table = list(names = rownames(pt), estimate = as.numeric(pt[, 1]), se = as.numeric(pt[, 2])),
+    predict = list(first_row = 10000, n = 2000, eta = as.numeric(p$fit), se = as.numeric(p$se.fit))))
+}
+# 69c: predict.gam ignores gam's offset= too: a REML poisson gam with offset = log_exposure_adj, predict on nd63.
+g69 <- gam(deaths ~ s(age, bs = "cr"), family = poisson, data = d59, offset = log_exposure_adj, method = "REML")
+stopifnot(isTRUE(g69$converged))
+pg69 <- predict(g69, newdata = nd63, se.fit = TRUE)
+put("bam_discrete_offset_weights", list(n = 1e4, companies = 10, treaties = 100, scale_arg = 1.25,
+  formula_offset = fit69(b69a), argument_offset = fit69(b69b),
+  eta_diff = max(abs(b69a$linear.predictors - b69b$linear.predictors)),
+  gam_argument_offset = c(bench_summary(g69, 1e4),
+    list(predict = list(first_row = 10000, n = 2000, eta = as.numeric(pg69$fit), se = as.numeric(pg69$se.fit))))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

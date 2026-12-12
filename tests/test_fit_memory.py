@@ -251,13 +251,11 @@ def test_fit_owns_what_it_stores_and_leaves_the_frame_alone(discrete: bool) -> N
     """The fit does not write into the caller's columns, and ``y``, ``prior_weights`` and ``offset`` on the
     fit are its own arrays: changing the frame afterwards changes nothing in the fit."""
     frame = _frame(3000)
-    frame["o"] = np.full(3000, 0.1)
+    frame["o"] = np.linspace(0.0, 0.2, 3000)  # varying: discrete.mf refuses a one-valued column
     before = {k: np.array(v, copy=True) for k, v in frame.items()}
     formula = "p ~ s(x, bs='cr', k=6) + offset(o)"
     kw = {"method": "fREML", "discrete": True} if discrete else {"method": "REML"}
     stored = (("y", "p"), ("prior_weights", "w"), ("offset", "o"))
-    if discrete:  # discrete_model_frame refuses an offset beside prior weights
-        formula, stored = formula.replace(" + offset(o)", ""), stored[:2]
     fit = (hgam.bam if discrete else hgam.gam)(formula, data=frame, family="gaussian", weights="w", **kw)
     for k, v in frame.items():
         np.testing.assert_array_equal(v, before[k])

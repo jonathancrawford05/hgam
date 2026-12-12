@@ -9,9 +9,9 @@ for the port of mgcv's ``newton`` the gradient is relative to ``5 * score.scale`
 
 **The smooth-term tests, in part.** For a ``discrete=True`` fit (fixed scale, no pivoted
 coefficients), every fully penalised smooth (``null.space.dim == 0``, as under ``select=TRUE``) gets
-``reTest``'s ``Chi.sq`` and ``Ref.df`` (:mod:`hgam.frontend.smooth_tests`). The p-value
-(``psum.chisq``), ``testStat`` (smooths with a null space) and the ``gam()`` path are not ported;
-those entries are ``None`` and the printed report says so.
+``reTest``'s ``Ref.df``, ``Chi.sq`` and p-value (:mod:`hgam.frontend.smooth_tests`), with any other
+``re`` terms treated as random (``recov``'s ``re`` branch). ``testStat`` (smooths with a null space) and
+the ``gam()`` path are not ported; those entries are ``None`` and the printed report says so.
 
 ``deviance_explained`` follows ``mgcv``: ``(null.deviance - deviance) / null.deviance``,
 the null model being the intercept-only fit **with the offset** when there is one
@@ -187,8 +187,8 @@ class GamSummary:
         if any(t.p_value is None for t in self.smooths):
             lines.append(
                 "Smooth-term tests ('—') are reported only for fully penalised smooths of a discrete fit "
-                "with a fixed scale (reTest); testStat (terms with a null space), recov's random-effect "
-                "branch and the estimated-scale p-value are not ported."
+                "with a fixed scale (reTest); testStat (terms with a null space) and the estimated-scale "
+                "p-value are not ported."
             )
         else:
             lines.append("Ref.df, Chi.sq and p-value are reTest's (p from psum.chisq, Davies' algorithm).")
@@ -364,23 +364,31 @@ def _with_smooth_tests(
 ) -> tuple[SmoothSummary, ...]:
     """mgcv counterpart: the smooth loop of ``summary.gam`` (mgcv.r), mgcv 1.9-1: a term with
     ``null.space.dim == 0`` goes to ``reTest``. Ported only where ``X'WX`` is carried (the bam
-    path), the scale is fixed and no coefficient was pivoted out, and only for a term with no
-    random-effect smooth beside it: ``reTest`` collects every other smooth with ``$random`` set
-    (``bs="re"``, ``smooth.construct.re.smooth.spec``) and then takes ``recov``'s ``re`` branch,
-    which is not ported. Those terms keep ``None`` (PR #23 review, blocking 1)."""
+    path), the scale is fixed and no coefficient was pivoted out. ``reTest`` collects every other
+    smooth with ``$random`` set (``bs="re"``, ``smooth.construct.re.smooth.spec``) and passes them to
+    ``recov``'s ``re`` branch (:func:`hgam.frontend.smooth_tests.recov`)."""
     if fit.xwx is None or fit.vp_override is None or fit.scale_estimated or fit.pivoted_columns:
         return smooths
     sig2 = fit.estimated_scale()
     s_total = np.zeros_like(fit.xwx)
     for lam, s_j in zip(fit.lambda_, fit.design["penalty_blocks"], strict=True):
         s_total += lam * s_j
-    random = {t.label for t in fit.model.terms if t.basis == "re"}
+    random = [t.label for t in fit.model.terms if t.basis == "re"]
     out = []
     for sm in smooths:
-        if sm.null_space_dim == 0 and not (random - {sm.label}):
+        if sm.null_space_dim == 0:
             b = blocks[sm.label]
+            others = tuple(
+                slice(blocks[lab]["start"], blocks[lab]["end"]) for lab in random if lab != sm.label
+            )
             stat, rank, pval = re_test(
-                fit.coef, fit.xwx, s_total, fit.vp_override, slice(b["start"], b["end"]), sig2=sig2
+                fit.coef,
+                fit.xwx,
+                s_total,
+                fit.vp_override,
+                slice(b["start"], b["end"]),
+                sig2=sig2,
+                random=others,
             )
             sm = replace(sm, ref_df=rank, chi_sq=stat, p_value=pval)
         out.append(sm)

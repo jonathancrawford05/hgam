@@ -213,8 +213,9 @@ class GamFit(EngineGAMFit):
         The parametric table (``p.table``), per-smooth edf and ``log10(sp)``, scale, REML score
         (not for a ``discrete=True`` fit: bam's fREML score is not ported), deviance explained,
         ``n`` and the outer search's convergence report. For a ``discrete=True`` fit, fully penalised
-        smooths carry ``reTest``'s ``Chi.sq`` and ``Ref.df``; the p-value (``psum.chisq``) and
-        ``testStat`` are not ported. ``print(fit.summary())`` renders it."""
+        smooths carry ``reTest``'s ``Ref.df``, ``Chi.sq`` and p-value (``psum.chisq``), other ``re``
+        terms treated as random (``recov``); ``testStat`` is not ported. ``print(fit.summary())``
+        renders it."""
         self._refuse_t2_coefficients("summary()")
         return build_summary(self, self.formula, self.smooth_labels, self.n_parametric, self.parametric_names)
 

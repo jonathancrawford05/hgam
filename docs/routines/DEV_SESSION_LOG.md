@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-tenth slice): PLAN 0.3 slice 9, third step (the production `summary` rows, PR #125)
+
+Ported `recov`'s `re` branch (mgcv.r) for `reTest`, and bam's `b$R` (`bam_r`; rows past the rank zero, as the pinned R 4.6.1's `chol(pivot = TRUE)` returns them; R 4.3.3 kept `dpstrf`'s unfactored rows, which made mgcv's own rows move with rounding, found when the first tier-3 run failed). 58b records `summary`'s tables; new section 72 (`re_test_recov`); every other fixture byte-identical.
+Tests: 1309 + 7 skipped → 1315 + 7 skipped (+5 `tests/test_re_test_recov.py`, +1 `test_the_production_summary_against_mgcv`; `test_summary`'s "left out beside a random effect" now asserts the rows are reported). `make lint` clean.
+Tier 3 (mgcv 1.9.4): every summary row at its gate; 58b at 10^5 Chi.sq 1.1e-3 rel, p 1.05e-6 of gate, p.table 6.1e-7; 72b Chi.sq 1.6e-12, p 1.05e-10 of gate; 72a 7.0e-12 / 4.0e-11. Nothing deferred.
+
 ## 2026-12-12 (hundred-and-ninth slice, same run): PLAN 0.3 slice 9, second step (the production fit at 10^5)
 
 PR #123 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. No source change: `tests/test_production_fit.py` holds `benchmarks/production_frame.fit` at 10^5 to section 58b; no fixture changed.

@@ -125,3 +125,33 @@ their gates; the time at 9 x 10^6 does not. The ratio grows with n (2.08 to 2.62
 n-dependent work, not the p x p algebra (which at p = 1282 is the same at both sizes). Not yet profiled. Each side
 is one timed fit, so the ratio carries the run-to-run spread (mgcv's 10^7 time varied 498 to 716 s across tier-3
 runners in finding 0003). The smooth-term rows are not in `compare.py` and were not compared at these rungs.
+
+## Slice 9, fifth step: the indexed X'WX without a per-chunk sort or copy (2026-12-12)
+
+A cProfile of one hgam fit at 10^6 (one thread, 161.5 s under the profiler) put 106.4 s in 25 calls of
+`_indexed_cross_products`: 53.2 s its own (the dense X'WX of the 182 non-`re` columns, BLAS), 31.2 s in SciPy's
+sparse products (17,425 of them, one per chunk and `re` block), of which 19.4 s was `ravel` copying the transposed
+weighted rows into C order and about 5 s building each CSR from COO; then `_rows_t` 17.5 s, `_fit_chol` 16.3 s,
+the rank pivot's `directions_through` 15.9 s, `xbd` 8.7 s, factor encoding 7.1 s. The other phases are p x p or
+small, so the gap that grows with n is the cross products.
+
+The change (`CompactDesign._indexed_cross_products`): each chunk's weighted rows are written once, rows by columns
+in C order, and serve both X'WX and the scatter; the scatter is a CSC matrix whose row indices are the index
+column itself (one entry per column, so no sort). X'WX and X'Wz equal the old ones bit for bit on the production
+design at 10^6 (`np.array_equal`); one call 3.7 to 3.1 s. mgcv's own path, NumPy `xwxd` on the same design, took
+4.7 s a call, so the chunked products stay.
+
+The ladder again, same setup as the fourth step (one warm-up and one timed fit each, one thread, session container,
+4 vCPU / 15 GB, tier 1, hgam at this slice's head, mgcv 1.9.1 / R 4.3.3), judged by `compare.py`:
+
+| n | hgam time s | mgcv time s | ratio (gate 2.5) | hgam peak MB | mgcv peak MB | eta max abs | se max rel | edf, share of gate |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | 120.4 (was 133.4) | 76.9 (was 64.2) | 1.57, pass | 890 | 1760 | 3.7e-12 | 2.9e-12 | 3.5e-4 |
+| 9 x 10^6 | 1022.3 (was 1083.0) | 494.7 (was 413.7) | 2.07, pass | 5570, pass | 9562 | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+"All gates met" at both rungs. hgam's own time fell 10% at 10^6 and 6% at 9 x 10^6; mgcv's rose 20% at both
+between the two runs (different containers), which is most of the change in the ratio. Against the fourth step's
+mgcv times the ratios would be 1.88 and 2.47, both under the gate but the second close to it. Each side is one
+timed fit, so the ratio carries that spread (finding 0005); the 0.4 one-machine `bench` is the measurement that
+removes it.
+

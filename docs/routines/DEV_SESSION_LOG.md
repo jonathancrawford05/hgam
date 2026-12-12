@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the indexed X'WX's scatter)
+
+No open PR at the start. Profile at 10^6: 106 of 161 s in `_indexed_cross_products`, 31 s of it SciPy's per-chunk sparse scatter (a `ravel` copy and a COO sort each time). The weighted rows are now written once in C order and scattered through a CSC on the index; X'WX / X'Wz bit-identical; one call 3.7 to 3.1 s.
+Tests: 1315 + 7 skipped → 1319 + 7 skipped (+4: `test_indexed_products_are_the_dense_rows_products` also at an `intp` index). `make lint` clean. No fixture changed.
+Ladder, tier 1, one thread: 10^6 120.4 / 76.9 s = 1.57; 9 x 10^6 1022.3 / 494.7 s = 2.07, 5570 MB, eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of gate; all gates met. mgcv was 20% slower than in the fourth step's run; against those times 2.47 (finding 0006).
+
 ## 2026-12-12 (hundred-and-eleventh slice, same run): PLAN 0.3 slice 9, fourth step (the ladder)
 
 PR #125 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. `compare.py` gains the production frame's gates; PR #125's nit (assert a tier-3 fixture zeroes `chol`'s rows) done.

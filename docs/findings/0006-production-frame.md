@@ -107,3 +107,21 @@ The by term adds 8 to 11 s at both sizes. A profile of the 10^6 fit (32.3 s unde
 pivot search and `_fit_chol` do not grow with n, and the by block's rows are a minority of the products, so the by
 is not folded into the indexed accumulation. mgcv was not timed on this formula; slice 9's ladder compares the
 production formula against mgcv.
+
+## Slice 9, fourth step: the ladder at 10^6 and 9 x 10^6 (2026-12-12)
+
+`benchmarks/production_frame.py` and `production_frame.R` on the same frame (100 companies, 1000 treaties), one
+warm-up fit and one timed fit each (`--repeats 1`), one thread (BLAS and OpenMP), run one after the other on the
+session container (4 vCPU, 15 GB), tier 1: hgam 0.2.0 at `5e8e5d1`, mgcv 1.9.1 / R 4.3.3. Judged by
+`benchmarks/compare.py` (the production frame's gates added in this slice).
+
+| n | hgam time s | mgcv time s | ratio (gate 2.5) | hgam peak MB (gate 8192 at 9e6) | mgcv peak MB | eta max abs | se max rel | edf, share of gate |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | 133.4 | 64.2 | 2.08, pass | 817 | 1760 | 3.7e-12 | 2.9e-12 | 3.5e-4 |
+| 9 x 10^6 | 1083.0 | 413.7 | **2.62, miss** | 5597, pass | 9562 | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+Structure is exact at both rungs (10 terms, 1282 coefficients, 19 sp, full rank). The key results and memory meet
+their gates; the time at 9 x 10^6 does not. The ratio grows with n (2.08 to 2.62), so the excess is in the
+n-dependent work, not the p x p algebra (which at p = 1282 is the same at both sizes). Not yet profiled. Each side
+is one timed fit, so the ratio carries the run-to-run spread (mgcv's 10^7 time varied 498 to 716 s across tier-3
+runners in finding 0003). The smooth-term rows are not in `compare.py` and were not compared at these rungs.

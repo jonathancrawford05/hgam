@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-eleventh slice, same run): PLAN 0.3 slice 9, fourth step (the ladder)
+
+PR #125 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. `compare.py` gains the production frame's gates; PR #125's nit (assert a tier-3 fixture zeroes `chol`'s rows) done.
+Tests: 1315 + 7 skipped → 1315 + 7 skipped (the compare test gains production cases; the nit is an assertion). `make lint` clean.
+Tier 1, one thread: 10^6 2.08x mgcv, 817 MB, eta 3.7e-12, all gates; 9 x 10^6 **2.62x (miss)**, 5597 MB (gate met), eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of gate (finding 0006). Next: profile the 9 x 10^6 fit.
+
 ## 2026-12-12 (hundred-and-tenth slice): PLAN 0.3 slice 9, third step (the production `summary` rows, PR #125)
 
 Ported `recov`'s `re` branch (mgcv.r) for `reTest`, and bam's `b$R` (`bam_r`; rows past the rank zero, as the pinned R 4.6.1's `chol(pivot = TRUE)` returns them; R 4.3.3 kept `dpstrf`'s unfactored rows, which made mgcv's own rows move with rounding, found when the first tier-3 run failed). 58b records `summary`'s tables; new section 72 (`re_test_recov`); every other fixture byte-identical.

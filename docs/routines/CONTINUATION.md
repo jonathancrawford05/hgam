@@ -724,24 +724,33 @@ hgam's quasipoisson `score.scale` is not mgcv's and its newton stops early on th
 `score.scale` line; with `conv.tol` 1e-6/90 it reaches mgcv's point). `tests/test_ordered_by.py` replaces
 `test_production_frame`'s "6 ordered by" refusal case. Slice 5 is done. Tests: 1269 + 7 skipped.
 
-**Open question for Jonathan (PR #118, review of `c547a51`).** The quasipoisson REML gam miss (eta 3.0e-3, gate
-1e-3) is a key result, so it is his call: (a) accept the deferral as written (DEFERRED's `score.scale` line; the
-production path, discrete bam, meets every gate); (b) refuse a REML quasipoisson `gam` with estimated sp until the
-score is ported; (c) make that port the next slice, ahead of slice 6. Recommendation: (c), since hgam returns an
-out-of-gate fit with no warning today, and the gap is measured (with mgcv's stopping scale hgam reaches mgcv's
-point, eta 1.7e-5). Until he answers, #118 waits and the next run does nothing new.
-Jonathan answered "(b) as recommended above" (2026-12-12). Before acting on it, the PR body asks him to confirm,
-because (b) refuses every REML quasipoisson `gam` (hgam has no `sp=`), turning gate-meeting tests into refusals:
-38a/38b, the section 63 and 61b gams, and SETTINGS condition 5 then blocks auto-merge. He picks one of: (b) on #118,
-(c), or (b) as the next slice after #118 merges. Nothing pushed for it yet.
+**Decided (Jonathan, 2026-12-12, in the development session that opened #118): option (c).** #118 merges as it
+stands, and the next slice ports mgcv's quasipoisson REML score so the newton search stops where mgcv's does. The
+quasipoisson REML gam miss is a key result, so this slice comes before slice 6.
 
-**Next slice: slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
+**Next slice: quasipoisson REML score in `newton`'s `score.scale` (ahead of slice 6).** Today
+`mgcv_reml_score_offset` (`gam_reml.py`) returns 0.0 for every free-scale family, so `score_scale` in
+`gam_reml_newton.py` uses hgam's profiled score (about 9.3e3 on section 66's formula) where mgcv's `gcv.ubre` is
+about 1.0e2. The stopping test (`5 * score.scale * conv.tol`) is then about 90 times looser, and on a flat ridge
+hgam stops early: section 66's formula as a REML quasipoisson gam stops after 6 iterations, by-smooth sp 1.6e5 against
+mgcv's 1.2e7 (13 iterations), eta 3.0e-3 and se 1.2e-2 relative off mgcv (gates 1e-3, 1%). With `conv.tol` 1e-6/90,
+hgam reaches mgcv's point (eta 1.7e-5). Port from `gam.fit3` (gam.fit3.r, mgcv 1.9-4): the scale-unknown `REML`
+with quasipoisson's `ls` from `fix.family.ls` (extended quasi-likelihood: `-nobs*log(scale)/2 + sum(log(w))/2`) and
+`scale.est`. Check whether mgcv's `newton` also carries `log(scale)` as an extra coordinate for this family
+(DEFERRED's `score.scale` line). Hold it as follows:
+(1) hgam's score plus the new offset equals mgcv's `gcv.ubre` on sections 38a and 66;
+(2) a new fixture section, section 66's formula as a REML quasipoisson gam (`family = quasipoisson`, `method = "REML"`),
+meets eta / se / edf / predict at default `conv.tol`;
+(3) every existing quasipoisson REML gam (38a, 38b, 61b, 63) still meets its gates.
+Also check whether quasibinomial and Gamma have the same gap; port them only if the same `ls` code covers them, and
+otherwise add one DEFERRED line each. When it lands, remove the quasipoisson part of DEFERRED's `score.scale` line.
+After it: slice 6, first step, below.
+
+**Slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
 `gam(..., scale=)` (refused): `bgam.fitd`'s known-scale branch (bam.r: `scale > 0` fixes it, `scale.estimated`
 FALSE) for a discrete quasipoisson bam first, since that is the production path; `summary`, `vcov` and `predict` use
 the fixed scale. Fixture: section 59's frame, `bam(discrete = TRUE, scale = 1.25)` quasipoisson, key results and
-`vcov` / se; replace `test_production_frame`'s fixed-scale refusal tests. Candidate to slot in before slice 9 (not
-blocking the production path, which is bam): port mgcv's quasipoisson REML score for `newton`'s `score.scale`
-(DEFERRED), held to section 66's formula as a quasipoisson gam.
+`vcov` / se; replace `test_production_frame`'s fixed-scale refusal tests.
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -945,4 +954,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 6, first step (fixed scale).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: the quasipoisson REML score in `score.scale` (Jonathan chose (c) on #118), then 0.3 slice 6.

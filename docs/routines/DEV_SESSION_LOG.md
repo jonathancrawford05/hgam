@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-12 (overlap): the 0.3 ladder measured a second time, no pull request
+
+This scheduled run took the slice #126 merged ("fourth step: the ladder") in parallel, and its push to `dev/2026-12-12-production-ladder` was rejected. Its measurement is kept as a repeat on `claude/dazzling-fermi-txqt02` (finding 0006, "A repeat on a second container"). No pull request was opened.
+Tests: 1315 + 7 skipped on main, unchanged. `make lint` clean.
+9 x 10^6: hgam 1248.6 s / mgcv 591.5 s = 2.11, against #126's 1083.0 / 413.7 = 2.62. mgcv's time varies 43% between containers. 10^6: 1.94 (#126: 2.08). Eta, se and edf are identical to #126's.
+PRIORITIES' median-of-three rule needs one more 9 x 10^6 ratio before that rung counts as a miss.
+
 ## 2026-12-12 (hundred-and-eleventh slice, same run): PLAN 0.3 slice 9, fourth step (the ladder)
 
 PR #125 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. `compare.py` gains the production frame's gates; PR #125's nit (assert a tier-3 fixture zeroes `chol`'s rows) done.

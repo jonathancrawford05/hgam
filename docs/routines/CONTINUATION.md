@@ -829,7 +829,10 @@ with the 10^6 profile in finding 0006 ("Slice 3, second step"). The ratio grows 
 rungs, so look at the n-dependent phases first: binning and `discrete.mf` (`compress_covariates`), factor encoding,
 the gathered non-indexed rows of `cross_products` (the by-`re` block and the factor-by blocks), X beta (`Xbd`).
 Port mgcv's way for the largest one, keep results bit-identical where possible, re-measure both rungs. A rung near
-the limit (2.62) is worth one repeat of mgcv before a decision rests on it. Not yet compared at 10^6 / 9 x 10^6:
+the limit (2.62) is worth one repeat of mgcv before a decision rests on it. **Repeat done (overlapping run,
+2026-12-12, finding 0006 "A repeat on a second container"): 2.11 on another container (hgam 1248.6 s, mgcv
+591.5 s; mgcv's time varies 43% between containers).** Two ratios so far, 2.62 and 2.11. PRIORITIES' rule asks for a
+third, judged on the median. Profiling is still worth doing: the ratio rises with n on both containers. Not yet compared at 10^6 / 9 x 10^6:
 the smooth-term rows (`compare.py` does not record them; `bench_summary` would need `summary(b)$s.table` on the R
 side and `fit.summary()` on hgam's). After that: `validate_gammi.py`'s gap list on the synthetic frame, then
 Jonathan's own run (PLAN 0.3 definition of done, items 3 to 5).

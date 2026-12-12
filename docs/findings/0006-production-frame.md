@@ -125,3 +125,20 @@ their gates; the time at 9 x 10^6 does not. The ratio grows with n (2.08 to 2.62
 n-dependent work, not the p x p algebra (which at p = 1282 is the same at both sizes). Not yet profiled. Each side
 is one timed fit, so the ratio carries the run-to-run spread (mgcv's 10^7 time varied 498 to 716 s across tier-3
 runners in finding 0003). The smooth-term rows are not in `compare.py` and were not compared at these rungs.
+
+### A repeat on a second container (2026-12-12, an overlapping scheduled run)
+
+A scheduled run measured the same slice in parallel with #126, on another session container (4 vCPU, 15 GB,
+same versions, one thread, the two sides one after the other). 10^6: three timed fits each; 9 x 10^6: one. Records:
+`production_frame/{hgam,mgcv}_{1000000,9000000}_repeat.json`.
+
+| n | hgam time s | mgcv time s | ratio (gate 2.5) | hgam / mgcv peak MB | eta max abs | se max rel | edf, share of gate |
+|---|---|---|---|---|---|---|---|
+| 10^6 | 132.7 (131.8, 132.7, 145.9) | 68.4 (71.0, 68.4, 67.6) | 1.94, pass | 1159 / 1704 | 3.7e-12 | 2.9e-12 | 3.5e-4 |
+| 9 x 10^6 | 1248.6 | 591.5 | 2.11, pass | 5574 / 9562 | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+The key results are the same to every digit shown. The times are not. At 9 x 10^6 hgam took 1083 s and 1249 s on
+the two containers (+15%), and mgcv took 414 s and 592 s (+43%). So the 9 x 10^6 ratio is 2.62 on one container and
+2.11 on the other. Under PRIORITIES' rule (a rung above 2.25 is measured twice more and judged on the median of
+three ratios), the rung needs one more measurement before it is called a miss. Even so, the ratio rises from 10^6
+to 9 x 10^6 on both containers (2.08 to 2.62, and 1.94 to 2.11).

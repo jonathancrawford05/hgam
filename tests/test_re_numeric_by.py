@@ -16,6 +16,7 @@ structure exact, basis, penalty and the compact design's products 1e-8 relative,
 relative, per-term edf 0.05 or 1%.
 """
 
+import dataclasses
 import importlib.util
 import json
 import sys
@@ -34,7 +35,12 @@ from hgam.engine.gam_term_spec import TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend import bam_fit
 from hgam.frontend.discrete import discretise_frame
-from hgam.frontend.discrete_design import compact_design, predict_compact_design, predict_compact_ported
+from hgam.frontend.discrete_design import (
+    compact_design,
+    distinct_rows,
+    predict_compact_design,
+    predict_compact_ported,
+)
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
 FIXTURE = "re_numeric_by"
@@ -180,7 +186,8 @@ def test_compact_design_matches_mgcvs(setup, bam_fit_seen, margin, monkeypatch):
     np.testing.assert_array_equal(cd.k, np.asarray(ref["kd"]) - 1)
     for ours, theirs in zip(cd.lpip, ref["lpip"], strict=True):
         np.testing.assert_array_equal(ours, np.asarray(theirs) - 1)
-    assert [cd.labels[i] for i in cd.indexed] == ["s(company)"]  # the by block has two marginals
+    # the by block (two marginals) is indexed too, since 0.3 slice 9's fifth step
+    assert [cd.labels[i] for i in cd.indexed] == ["s(company)", "s(company):prefWO"]
     worst = 0.0
     for ours, theirs in zip(cd.X, ref["Xd"], strict=True):
         theirs = np.asarray(theirs, dtype=np.float64).reshape(len(theirs), -1)
@@ -196,6 +203,43 @@ def test_compact_design_matches_mgcvs(setup, bam_fit_seen, margin, monkeypatch):
     margin("re with numeric by, compact", "Xbd, max rel", d_xb, "1e-8 rel", FIXTURE)
     margin("re with numeric by, compact", "X'WX vs XWXd, max rel", d_xwx, "1e-8 rel", FIXTURE)
     assert worst < GATE and d_xb < GATE and d_xwx < GATE
+
+
+@pytest.mark.parametrize("block_rows", [None, 777])
+@pytest.mark.parametrize("reduced", [False, True])
+def test_indexed_by_products_are_the_dense_rows_products(
+    setup, bam_fit_seen, block_rows, reduced, monkeypatch
+):
+    """The by block in the indexed accumulation (0.3 slice 9, fifth step) against the same design's chunked
+    dense rows, at 1e-12 of the largest entry: every block pair, with ``drop`` (a column of the plain ``re``
+    and of the by block removed), over several blocks of rows and on the distinct-row reduction. A check
+    between two hgam routes; section 61c's ``XWXd`` holds the indexed route to mgcv above."""
+    monkeypatch.setattr(discrete_ops, "_KERNEL", None)  # the Numba kernel would shadow both paths
+    ref, _, _ = setup
+    _, seen = bam_fit_seen
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    j_re, j_by = cd.indexed
+    drop = np.array([2, int(cd.lpip[j_re][3]), int(cd.lpip[j_by][1])])
+    cd = dataclasses.replace(cd, drop=drop, rows=distinct_rows(cd.k, cd.ks) if reduced else None)
+    w = np.asarray(ref["w"])
+    z = np.linspace(-1.0, 2.0, w.size)
+    xwx, xwy = cd.cross_products(w, w * z, block_rows=block_rows)
+    chunked = dataclasses.replace(cd, indexed=())
+    xwx_c, xwy_c = chunked.cross_products(w, w * z, block_rows=block_rows)
+    assert xwx.shape == (cd.width, cd.width)
+    np.testing.assert_allclose(xwx, xwx_c, rtol=0, atol=1e-12 * np.abs(xwx_c).max())
+    np.testing.assert_allclose(xwy, xwy_c, rtol=0, atol=1e-12 * np.abs(xwy_c).max())
+
+
+def test_an_indexed_two_marginal_block_needs_a_one_column_by(setup, bam_fit_seen):
+    """A ``dt`` 2 block is indexed only when its first marginal is one column (the by)."""
+    _, seen = bam_fit_seen
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    j_by = cd.indexed[1]
+    widened = list(cd.X)
+    widened[cd.ts[j_by]] = np.hstack([widened[cd.ts[j_by]]] * 2)
+    with pytest.raises(HgamValidationError, match="indexed block"):
+        dataclasses.replace(cd, X=tuple(widened))
 
 
 def test_bam_meets_the_gates_against_mgcv(setup, bam_fit_seen, margin):
@@ -252,5 +296,5 @@ def test_discrete_predict_takes_the_compact_route_and_meets_the_gates(setup, bam
     assert float(np.max(np.abs(eta - eta0))) < 1e-12 * max(1.0, float(np.max(np.abs(eta0 - offset))))
     np.testing.assert_allclose(se, se0, rtol=1e-11)
     design = predict_compact_design(fit.model, fit.term_states, fit.encode(newdata))
-    assert [design.labels[i] for i in design.indexed] == ["s(company)"]
+    assert [design.labels[i] for i in design.indexed] == ["s(company)", "s(company):prefWO"]
     assert list(design.dt)[-1] == 2  # the by block: the by column, then the indicator

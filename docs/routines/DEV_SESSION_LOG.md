@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-thirteenth slice): PLAN 0.3 slice 9, sixth step (the `re` by block in the indexed accumulation, PR #128)
+
+Overlap: this run took the same next slice as #127 (opened and merged between this run's PR list and its push); #128 was merged onto it. Profile of main at 9 x 10^6: the indexed cross products were 75% of the fit, 100 of their 182 gathered columns the `re` by block. That block is now indexed, its by value folded into the weights.
+Tests: 1319 + 7 skipped (main after #127) → 1324 + 7 skipped (+5 `tests/test_re_numeric_by.py`; two label assertions now list the by block). `make lint` clean.
+Tier 1, one thread, merged head `6529d40`: 10^6 87.8 s, 1.47x; 9 x 10^6 620.6 s, 1.50x against the fastest mgcv run (413.7 s), 5548 MB, eta 1.0e-8; every gate met (finding 0006). Nothing deferred.
+
 ## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the indexed X'WX's scatter)
 
 No open PR at the start. Profile at 10^6: 106 of 161 s in `_indexed_cross_products`, 31 s of it SciPy's per-chunk sparse scatter (a `ravel` copy and a COO sort each time). The weighted rows are now written once in C order and scattered through a CSC on the index; X'WX / X'Wz bit-identical; one call 3.7 to 3.1 s.

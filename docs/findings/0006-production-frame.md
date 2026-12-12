@@ -155,3 +155,43 @@ mgcv times the ratios would be 1.88 and 2.47, both under the gate but the second
 timed fit, so the ratio carries that spread (finding 0005); the 0.4 one-machine `bench` is the measurement that
 removes it.
 
+
+## Slice 9, sixth step: the `re` by block in the indexed accumulation (2026-12-12)
+
+**Profile of 9 x 10^6, before the fifth step's scatter** (`production_frame.fit(frame(9000000))`, cProfile, one thread,
+session container; 1460 s under the profiler, with the test suite running beside it for its first quarter, so read
+the shares, not the seconds):
+- `_indexed_cross_products`: 1099 s over 29 calls. Its own BLAS products took 578 s, the sparse scatter 306 s (the
+  fifth step removed most of that) and the dense-row gather 178 s.
+- `Xbd`: 115 s.
+- The rank pivot's `directions_through`: 75 s.
+- Factor encoding: 71 s (`api._strings`, a Python generator over 1.08 x 10^8 values).
+- `r_factor`: 62 s.
+- `distinct_rows`: 32 s, computed and then unused, since more than 0.9 of rows are distinct.
+- `_fit_chol`: 19 s.
+
+The gathered dense rows held p_d = 182 columns. 100 of them were `s(company, bs="re", by=prefWO)`, whose row is
+`prefWO_i e_{company_i}`, an indicator scaled by one number.
+
+**Change.** That block joins `CompactDesign.indexed`. The by value folds into the weights of the indexed
+accumulation: `w s^2` on its diagonal, `w s_a s_b` against the other `re` blocks, `w s z` for X'Wz, and `s` as the
+scatter's entries. The gathered rows drop to 82 columns, and the O(n p_d^2) product to about a fifth. The products
+are the same up to summation order: against the chunked dense rows at 1e-12 of the largest entry
+(`tests/test_re_numeric_by.py`), and against mgcv's `XWXd` at 1e-8 (section 61c, unchanged).
+
+**Ladder** (one warm-up and one timed fit each, one thread, session container, tier 1, mgcv 1.9.1 / R 4.3.3; mgcv
+run after hgam, not beside it). Measured before merging main, on a scatter equal to the fifth step's:
+
+| n | hgam s, fifth step | hgam s, this step | mgcv s | ratio (gate 2.5) | hgam peak MB | eta max abs | se max rel | edf, share of gate |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | 120.4 | 85.4 | 59.85 (committed JSON) | 1.43, pass | 871 | 4.0e-12 | 2.6e-12 | 3.5e-4 |
+| 9 x 10^6 | 1022.3 | 702.8 | 627.1 | 1.12, pass | 5556, pass | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+Rerun on the merged head (`6529d40`, the fifth step's scatter loop with the by values), same setup, hgam only,
+judged by `compare.py` against the same mgcv records: 10^6 87.8 s, 866 MB; 9 x 10^6 620.6 s, 5548 MB; eta, se and
+edf as in the table, "All gates met" at both.
+
+mgcv's 9 x 10^6 time was 413.7 s in the fourth step's run, 494.7 s in the fifth's and 627.1 s here, so the ratio is
+stated against the fastest: **9 x 10^6 1.50** (620.6 / 413.7; 1.25 against 494.7 s, 0.99 against 627.1 s) and 10^6
+1.47 (87.8 / 59.85; 1.14 against the fifth step's 76.9 s). Both are under 2.5 and under the 2.25 re-dispatch line.
+mgcv's record of the 627.1 s run is `production_frame/mgcv_9000000.json`.

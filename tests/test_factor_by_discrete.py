@@ -190,4 +190,4 @@ def test_a_factor_by_on_another_basis_is_still_refused():
     rng = np.random.default_rng(1)
     data = {"x": rng.uniform(size=200), "f": rng.integers(0, 2, 200)}
     with pytest.raises(HgamNotImplementedError, match="only a factor by on cr"):
-        compact_design(ModelSpec(terms=(term,)), data, rng.poisson(1.0, 200).astype(float))
+        compact_design(ModelSpec("poisson", "log", (term,)), data, rng.poisson(1.0, 200).astype(float))

@@ -6,6 +6,7 @@ No open PR at the start. Both benchmark records carry `summary`'s s.table (`prod
 Tests: 1324 + 7 skipped → 1326 + 7 skipped (+1 `test_compare_summary_rows_hold_and_report_by_r`, +1 `test_compare_gates_the_production_summary_rows`). `make lint` clean.
 Ladder on `e4232b0`, tier 1, one thread: 10^6 84.6 / 79.5 s = 1.06; 9 x 10^6 616.6 / 548.4 s = 1.12, 5594 MB; eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of gate, Ref.df 7/7 exact, Chi.sq 8.8e-7; "All gates met" at both (finding 0006).
 Not identified at tier 1: the `re` rows' Chi.sq and the p-values (reported); `bench.yml` does not run the production frame, so no tier-3 full-size check yet.
+**Overlap:** #129 (the same step, another session) merged on main and #130 (eighth step) opened while this run worked; no PR opened. Work kept on `dev/2026-12-12-summary-rows-ladder` as an independent second ladder run.
 
 ## 2026-12-12 (hundred-and-thirteenth slice): PLAN 0.3 slice 9, sixth step (the `re` by block in the indexed accumulation, PR #128)
 

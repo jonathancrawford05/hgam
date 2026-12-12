@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-second slice): PLAN 0.3 slice 5, first step (`m` on `cr`)
+
+`s(x, bs="cr", m=...)` accepted (numeric literal or `c()`), no effect, as mgcv's cr constructor never reads `p.order` (ADR 0003); refused elsewhere. New fixture section 65 (`cr_m`), only that section run locally (append-only change).
+Tests: 1250 + 7 skipped → 1259 + 7 skipped (+10 `tests/test_cr_m.py`; −1 refusal-only "2 m on cr" case replaced by them; `test_formula`'s m refusal moved to `bs="tp"`). `make lint` clean.
+Tier 1, mgcv 1.9.1: mgcv with vs without m 0 (coef, eta, sp); hgam with vs without m bit-identical; bam eta 4.6e-14, se 6.1e-14 rel, edf 4.0e-7 of gate. Nothing deferred.
+
 ## 2026-12-12 (hundred-and-first slice, same run): PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design)
 
 Numeric parametric column compressed with the parametric frame and laid out as one `terms2tensor` margin (`dt` 1, `qc` 0) in `compact_design` and `predict_compact_design`; `x + s(x)` in a discrete fit refused by name. New fixture section 64 (`numeric_parametric_discrete`). PR #115 merged first (auto_merge, six conditions listed on the PR). Slice 4 done.

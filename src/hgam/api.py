@@ -5,6 +5,7 @@ Laplace REML (``method="REML"``), ``bam`` by ``bgam.fitd``'s performance iterati
 covariates (``method="fREML", discrete=TRUE``). Anything outside that subset is refused by name there.
 """
 
+import numbers
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -121,7 +122,10 @@ def bam(
         raise HgamValidationError(
             f"hgam.bam(): kernel_all_rows must be True or False; got {kernel_all_rows!r}."
         )
-    if not isinstance(scale, int | float) or isinstance(scale, bool) or not np.isfinite(scale) or scale < 0:
+    if not isinstance(scale, numbers.Real) or isinstance(scale, bool) or not np.isfinite(float(scale)):
+        raise HgamValidationError(f"hgam.bam(): scale must be a finite number; got {scale!r}.")
+    scale = float(scale)
+    if scale < 0:
         raise HgamNotImplementedError(
             f"hgam.bam(): scale={scale!r} is not ported; give 0 (estimate a free scale) or a positive fixed "
             "scale (quasipoisson only). mgcv's negative scale (estimate it for poisson or binomial) is not."
@@ -138,5 +142,5 @@ def bam(
             knots=knots,
             method="fREML",
             discrete=True,
-            scale=float(scale) if scale > 0 else None,
+            scale=scale if scale > 0 else None,
         )

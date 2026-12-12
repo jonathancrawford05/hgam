@@ -747,10 +747,12 @@ log(scale)`, `Sl.fitChol(..., phi.fixed = TRUE)`, no `log(phi)` coordinate, `Vp 
 / `scale_estimated` make `summary` report the scale as known and give `p.table` (z, `pnorm`). `frontend.api.gam(scale=)`
 with `method="REML"` and other families stay refused by name (DEFERRED). Section 68 (`bam_discrete_fixed_scale`, section
 66's formula on section 59's frame, `scale = 1.25`): eta 4.4e-12, se 2.7e-11 rel, edf 3.5e-4 of gate, p.table estimate
-3.5e-13 / se 5.4e-12 rel, predict.bamd 4.5e-12 / 2.7e-11 (tier 1, mgcv 1.9.1). `tests/test_fixed_scale.py` replaces
+3.5e-13 / se 5.4e-12 rel, predict.bamd 4.5e-12 / 2.7e-11 (tier 1, mgcv 1.9.1). PR #120 review (`fb7c55c`, should fix): `summary`'s smooth tests now run for a
+fixed-scale quasi fit (`reTest` at `b$sig2`, `Ve = F Vp`); 68b (`select = TRUE`, `scale = 1.25`): eta 2.6e-13, Chi.sq
+3.9e-14 rel, Ref.df exact, p-value exact. `tests/test_fixed_scale.py` replaces
 `test_production_frame::test_hgam_refuses_a_fixed_scale`. The production fit (`benchmarks/production_frame.fit`) now
 stops at `select=True` beside the ordered by smooths (ADR-258's refusal), not at `scale=`.
-Tests: 1279 + 7 skipped.
+Tests: 1282 + 7 skipped.
 
 **Next slice: 0.3 slice 6, second step, or slice 7.** Slice 6's PLAN text also names gaussian with a fixed scale
 (`bgam.fitd`'s additive branch at `phi.fixed`) and `gam`'s known-scale REML; neither is on the production path, so

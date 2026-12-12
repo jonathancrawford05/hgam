@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 
 import hgam
-from hgam.errors import HgamNotImplementedError
+from hgam.errors import HgamNotImplementedError, HgamValidationError
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
 FIXTURE = "bam_discrete_fixed_scale"
@@ -132,7 +132,83 @@ def test_refusals_name_what_is_missing(setup):
         hgam.bam(f, data, "poisson", discrete=True, scale=1.25)
     with pytest.raises(HgamNotImplementedError, match="negative scale"):
         hgam.bam(f, data, "quasipoisson", discrete=True, scale=-1.0)
+    with pytest.raises(HgamValidationError, match="finite number"):
+        hgam.bam(f, data, "quasipoisson", discrete=True, scale="1.25")  # type: ignore[arg-type]
+    # A NumPy scalar is a real number, as R's numeric is (PR #120 review nit).
+    assert hgam.bam(f, data, "quasipoisson", discrete=True, scale=np.float32(1.25)).estimated_scale() == 1.25
     from hgam.frontend.api import gam
 
     with pytest.raises(HgamNotImplementedError, match="method='REML' is not ported"):
         gam(f, data, "quasipoisson", method="REML", scale=1.25)
+
+
+SELECT_FORMULA = "deaths ~ s(age, bs='cr') + s(duration, bs='cr') + offset(log_exposure_adj)"
+
+
+@pytest.fixture(scope="module")
+def select_fit(setup):
+    ref, data, _ = setup
+    return hgam.bam(SELECT_FORMULA, data, "quasipoisson", discrete=True, select=True, scale=ref["scale_arg"])
+
+
+def test_select_fit_meets_the_gates_against_mgcv(setup, select_fit, margin):
+    """68b: ``select=TRUE`` with the fixed scale; eta, se and per-term edf."""
+    ref, data, _ = setup
+    r = ref["select"]
+    assert select_fit.converged and select_fit.estimated_scale() == r["scale"] == 1.25
+    rows = np.asarray(r["rows"]) - 1
+    _, se = select_fit.predict(data, se_fit=True)
+    d_eta = float(np.max(np.abs(np.asarray(select_fit.eta)[rows] - np.asarray(r["eta"]))))
+    d_se = float(np.max(np.abs(np.asarray(se)[rows] / np.asarray(r["se"]) - 1)))
+    d_edf = max(abs(select_fit.edf_per_term[k] - v) / max(0.05, 0.01 * abs(v)) for k, v in r["edf"].items())
+    label = "fixed scale, select bam (68b)"
+    margin(label, "eta, max abs", d_eta, "1e-3 abs", FIXTURE)
+    margin(label, "se, max rel", d_se, "1% rel", FIXTURE)
+    margin(label, "edf, fraction of gate", d_edf, "0.05 abs or 1%", FIXTURE)
+    assert d_eta < 1e-3 and d_se < 0.01 and d_edf <= 1.0
+
+
+def test_smooth_tests_use_the_fixed_scale(setup, select_fit, margin):
+    """``summary.gam`` sends a fully penalised smooth to ``reTest`` whatever ``est.disp`` is; with a fixed
+    scale ``reTest`` divides by ``b$sig2`` and takes ``psum.chisq(stat, ev)`` (mgcv.r). Gates
+    (docs/PRIORITIES.md): Ref.df exact, Chi.sq 1% relative, p-value 1e-3 absolute or 1% relative."""
+    ref, _, _ = setup
+    r = ref["select"]
+    assert r["s_columns"] == ["edf", "Ref.df", "Chi.sq", "p-value"]
+    smooths = {t.label: t for t in select_fit.summary().smooths}
+    assert list(smooths) == r["s_names"]
+    for name, (_, ref_df, chi_sq, p_value) in zip(r["s_names"], r["s_table"], strict=True):
+        t = smooths[name]
+        assert t.ref_df is not None and t.chi_sq is not None and t.p_value is not None
+        d_chi = abs(t.chi_sq / chi_sq - 1)
+        d_p = abs(t.p_value - p_value)
+        margin("fixed scale, smooth tests (68b)", "Chi.sq, max rel", d_chi, "1% rel", FIXTURE)
+        margin("fixed scale, smooth tests (68b)", "p-value, max abs", d_p, "1e-3 abs or 1%", FIXTURE)
+        assert t.ref_df == ref_df
+        assert d_chi < 0.01
+        assert d_p <= max(1e-3, 0.01 * p_value)
+    assert "('—')" not in str(select_fit.summary())
+
+
+def test_re_test_scales_ve_and_the_weights_by_sig2(select_fit):
+    """``reTest`` with ``b$sig2 = phi``: ``stat = ||Rm b||^2 / phi`` and the weights are the eigenvalues of
+    ``crossprod(Rm B) / phi`` with ``B B' = Ve = F Vp = PP X'WX PP * phi``. So the test at ``(b, PP * phi,
+    phi)`` equals the test at ``(b / sqrt(phi), PP, 1)``, p-value included; omitting either division breaks
+    it (the 68b p-values are 0 and cannot show the weights' scale)."""
+    from hgam.frontend.smooth_tests import re_test
+
+    fit = select_fit
+    phi = fit.estimated_scale()
+    assert fit.vp_override is not None and fit.xwx is not None
+    s_total = sum(lam * s_j for lam, s_j in zip(fit.lambda_, fit.design["penalty_blocks"], strict=True))
+    block = slice(fit.design["term_blocks"][0]["start"], fit.design["term_blocks"][0]["end"])
+    # A small coefficient vector puts the p-value in (0, 1), where the weights' scale shows.
+    b = fit.coef * 0.05
+    got = re_test(b, fit.xwx, s_total, fit.vp_override, block, sig2=phi)
+    want = re_test(b / np.sqrt(phi), fit.xwx, s_total, fit.vp_override / phi, block, sig2=1.0)
+    assert 1e-6 < want[2] < 1 - 1e-6
+    np.testing.assert_allclose(got[0], want[0], rtol=1e-12)
+    assert got[1] == want[1]
+    np.testing.assert_allclose(got[2], want[2], rtol=1e-8)
+    with pytest.raises(NotImplementedError, match="estimated-scale"):
+        re_test(b, fit.xwx, s_total, fit.vp_override, block, sig2=phi, scale_estimated=True)

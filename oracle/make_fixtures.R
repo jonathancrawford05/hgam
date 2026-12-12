@@ -1847,5 +1847,17 @@ put("bam_discrete_fixed_scale", list(n = 1e4, companies = 10, treaties = 100, sc
           vp_diag = as.numeric(diag(b68$Vp)), coef = as.numeric(coef(b68)))),
   p_table = list(names = rownames(pt68), estimate = as.numeric(pt68[, 1]), se = as.numeric(pt68[, 2]),
                  z = as.numeric(pt68[, 3]), p = as.numeric(pt68[, 4]), columns = colnames(pt68)),
-  bam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pb68$fit), se = as.numeric(pb68$se.fit))))
+  bam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pb68$fit), se = as.numeric(pb68$se.fit)),
+  select = local({
+    # 68b (PR #120 review): with select = TRUE every smooth is fully penalised, so summary.gam sends each to reTest
+    # whatever est.disp is; reTest divides by b$sig2 = 1.25 and uses Ve = F %*% Vp (bam.r) and psum.chisq(stat, ev)
+    # because scale.estimated is FALSE.
+    f68b <- deaths ~ s(age, bs = "cr") + s(duration, bs = "cr") + offset(log_exposure_adj)
+    b68b <- bam(f68b, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, select = TRUE,
+                scale = 1.25)
+    stopifnot(isTRUE(b68b$converged), !b68b$scale.estimated)
+    st68b <- summary(b68b)$s.table
+    c(bench_summary(b68b, 1e4), list(scale = b68b$scale, s_names = rownames(st68b), s_table = unname(st68b),
+      s_columns = colnames(st68b)))
+  })))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

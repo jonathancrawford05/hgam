@@ -173,7 +173,9 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    miss (finding 0006). Fifth step done 2026-12-12: the indexed X'WX's sparse scatter without a per-chunk sort or
    copy, bit-identical; ladder rerun, tier 1, one thread: 10^6 1.57x, 9 x 10^6 2.07x (1022 / 495 s), 5570 MB, every
    gate met. Sixth step done 2026-12-12: the `re` by block in the indexed accumulation; 10^6 1.47x, 9 x 10^6 621 s,
-   1.50x against the fastest mgcv run (414 s), every gate met): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
+   1.50x against the fastest mgcv run (414 s), every gate met. Seventh step done 2026-12-12: `compare.py` gates the
+   smooth-term rows; tier 1, 10^6 1.14x, 9 x 10^6 0.86x, Ref.df and non-`re` Chi.sq met, `re` rows reported until
+   mgcv runs in the pinned image): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
    mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
    and version.
 

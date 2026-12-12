@@ -195,3 +195,32 @@ mgcv's 9 x 10^6 time was 413.7 s in the fourth step's run, 494.7 s in the fifth'
 stated against the fastest: **9 x 10^6 1.50** (620.6 / 413.7; 1.25 against 494.7 s, 0.99 against 627.1 s) and 10^6
 1.47 (87.8 / 59.85; 1.14 against the fifth step's 76.9 s). Both are under 2.5 and under the 2.25 re-dispatch line.
 mgcv's record of the 627.1 s run is `production_frame/mgcv_9000000.json`.
+
+## Slice 9, seventh step: the smooth-term rows at 10^6 and 9 x 10^6 (2026-12-12)
+
+`production_frame.R` and `production_frame.py` now record `summary()`'s smooth-term rows (edf, Ref.df, Chi.sq,
+p-value). The R side also records which smooths are random effects, and `chol_zeroes_trailing`, section 72c's
+probe of whether this R's `chol(pivot = TRUE)` zeroes the rows `dpstrf` leaves unfactored.
+`compare.summary_rows` gates them as `tests/test_production_fit.py` does at 10^5:
+- Ref.df exact.
+- Chi.sq 1% relative.
+- The p-value gate, on every row, when mgcv's R zeroes those rows.
+- From an R that keeps them (R 4.3.3, this session's), only Ref.df and the non-`re` Chi.sq are gated. The `re`
+  rows (`reTest` on `b$R`) and the p-values are reported, not gated: mgcv's own `re` rows there follow `dpstrf`'s
+  tie-breaking (section 72).
+
+The ladder, both sides at this branch's head, one warm-up and one timed fit each, one thread, session container,
+tier 1 (mgcv 1.9.1 / R 4.3.3, which keeps the rows). mgcv ran after hgam at each rung, never beside it.
+`compare.py` reports "All gates met" at both rungs:
+
+| n | hgam s | mgcv s | ratio | hgam peak MB | eta max abs | se max rel | Ref.df (non-`re`) | Chi.sq max rel (non-`re`) | `re` Chi.sq, reported |
+|---|---|---|---|---|---|---|---|---|---|
+| 10^6 | 84.7 | 74.5 | 1.14 | 869 | 4.0e-12 | 2.6e-12 | exact | 1.2e-11 | 0.78 |
+| 9 x 10^6 | 641.1 | 746.3 | 0.86 | 5559 | 1.0e-8 | 5.3e-8 | exact | 8.8e-7 | 0.93 |
+
+The `re` rows' Chi.sq differs by 78% and 93% relative against R 4.3.3's mgcv. This is the R-version effect section 72
+records, not an hgam difference: from the pinned R 4.6.1 the same rows agree at 1.1e-3 at 10^5 (58b, tier 3).
+Comparing them at full size needs mgcv run in the pinned image. `bench.yml` runs only the large frame, not the
+production frame (see CONTINUATION). The records `production_frame/mgcv_1000000.json` and `mgcv_9000000.json` are
+replaced by this run's, which carry the rows. mgcv's 9 x 10^6 time has now been 413.7, 494.7, 627.1 and 746.3 s
+across four runs on this container class.

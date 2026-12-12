@@ -143,6 +143,16 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     # Default configuration at 3e7: the memory gate holds.
     h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0)
     assert not compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok
+    # The production frame (PLAN 0.3): within 2.5x; memory gated from 9e6 rows, not 3e7.
+    h = dict(default, frame="production")
+    assert time_ok(h, 2.4) and not time_ok(h, 2.6)
+    h = dict(default, frame="production", n=9_000_000, peak_rss_mb=9000.0)
+    assert not compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok
+    h = dict(default, frame="production", n=9_000_000, peak_rss_mb=8000.0)
+    assert compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok
+    h = dict(default, frame="production", n=1_000_000, peak_rss_mb=9000.0)
+    row = compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1]
+    assert row.ok and "gated at 9e+06" in row.gate
     # The two records must describe the same frame when both say which.
     rows = compare.key_result_rows(dict(default, frame="whole_years"), dict(ref, frame="synthetic"))
     assert not next(r for r in rows if r.quantity == "frame").ok

@@ -1,6 +1,6 @@
 # 0006: The production-shaped frame, mgcv's fit at 10^5 and 10^6
 
-Status: measurement (PLAN 0.3, slice 1, second step; 2026-12-11). Tier 1: mgcv 1.9.1, R 4.3.3, 4 vCPU / 15 GB,
+Status: measurement (PLAN 0.3, slice 1, second step, 2026-12-11; the ladder, slice 9, fourth step, 2026-12-12). Tier 1: mgcv 1.9.1, R 4.3.3, 4 vCPU / 15 GB,
 `OPENBLAS_NUM_THREADS=1`, one warm-up fit then one timed fit.
 
 ## The frame and formula
@@ -25,7 +25,8 @@ fitted with `bam(family = quasipoisson, weights = exposure_adj, discrete = TRUE,
 `scale.estimated` is FALSE at both sizes. Per-term edf at 10^6: the four parametric terms 1.0 each, `s(age)` 7.76,
 `s(age):Smoke_oS` 5.54, `s(duration)` 7.42, `s(duration):Smoke_oS` 4.96, `s(log_Face_C)` 3.83, `ti(AA,Dur)` 12.3,
 `ti(AA,log_Face_Ct)` 10.7, `s(company)` 91.4, `s(company):prefWO` 92.1, `s(company_treaty)` 750.7. The records are
-`production_frame/mgcv_100000.json` and `mgcv_1000000.json`. The 10^5 fit (without times) is fixture
+`production_frame/mgcv_100000.json` and `mgcv_1000000.json` (the latter replaced by slice 9's ladder run below,
+three timed fits). The 10^5 fit (without times) is fixture
 `production_frame_1e5`, which slice 9 holds hgam to.
 
 Time grows far less than linearly from 10^5 to 10^6 (not profiled; with p = 1282 the p-cubed work per iteration
@@ -107,3 +108,22 @@ The by term adds 8 to 11 s at both sizes. A profile of the 10^6 fit (32.3 s unde
 pivot search and `_fit_chol` do not grow with n, and the by block's rows are a minority of the products, so the by
 is not folded into the indexed accumulation. mgcv was not timed on this formula; slice 9's ladder compares the
 production formula against mgcv.
+
+## Slice 9, fourth step: the ladder at 10^6 and 9 x 10^6 against mgcv (2026-12-12)
+
+The production formula on this frame (100 companies, 1000 treaties), one warm-up fit and then timed fits in the same
+process, one thread (`OPENBLAS_NUM_THREADS=1`, `nthreads = 1`), default install (no `[fast]`). The session container
+was 4 vCPU / 15 GB. Versions: hgam 0.2.0 at `4fd9862` plus this branch, mgcv 1.9.1 on R 4.3.3. This is tier 1.
+`benchmarks/compare.py` now knows the production frame. It allows 2.5 times mgcv's time and gates memory from
+9 x 10^6 rows (docs/PRIORITIES.md, "The production specification").
+
+| n | timed fits | hgam (s) | mgcv (s) | ratio | hgam peak (MB) | mgcv peak (MB) | eta max abs | se max rel | edf, worst share of gate |
+|---|---|---|---|---|---|---|---|---|---|
+| 10^6 | 3 | 125.1 (121.6 to 128.0) | 69.8 (67.5 to 70.6) | 1.79 | 1092 | 1705 | 3.7e-12 | 2.9e-12 | 3.5e-4 |
+| 9 x 10^6 | 1 | 1105.4 | 492.2 | 2.25 | 5618 | 9562 | 1.0e-8 | 5.3e-8 | 2.6e-5 |
+
+`compare.py` reports "All gates met" at both sizes. Structure is exact: 10 labels, 1282 coefficients, 19 sp, full
+rank on both sides, both converged. Every key result is far inside its gate. The time gate holds at 2.25 of 2.5 at
+9 x 10^6. That is one timed fit, so about a tenth of headroom. The memory gate holds at 5618 of 8192 MB, while
+mgcv's own peak is 9562 MB. The ratio grows with n (1.79 to 2.25), so hgam's n-dependent work grows faster than
+mgcv's. It was not profiled here. The records are `production_frame/{hgam,mgcv}_{1000000,9000000}.json`.

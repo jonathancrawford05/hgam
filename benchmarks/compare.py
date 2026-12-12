@@ -5,7 +5,8 @@ Usage: ``python benchmarks/compare.py HGAM.json MGCV.json``
 Checks the key results (structure exact; eta 1e-3 absolute; per-term edf 0.05 absolute or 1%, whichever is
 larger; se 1% relative) and the run-time and memory gates of "Run time and memory on large data" (hgam's
 median time at most 2.5 times mgcv's on the synthetic frame and no slower on the whole-year frame or private
-data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; time
+data; within 2.5 times on the production frame; hgam's peak resident memory 8 GB or less, gated at 30 million
+rows and above (9 million on the production frame), reported below; time
 and memory are reported, not gated, for ``[fast]`` or an override). Prints a Markdown table
 (``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated term by term,
 which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of both fits is checked first (full
@@ -22,6 +23,9 @@ import numpy as np
 
 MEMORY_GATE_MB = 8 * 1024.0
 MEMORY_GATE_N = 30_000_000
+MEMORY_GATE_N_BY_FRAME = {"production": 9_000_000}
+"""Where the memory gate starts, by frame: 3e7 rows (0.2), except the production frame, gated at its own
+size, 9e6 rows (docs/PRIORITIES.md, "The production specification")."""
 
 
 @dataclass(frozen=True)
@@ -80,11 +84,12 @@ def key_result_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     return rows
 
 
-TIME_RATIO = {"synthetic": 2.5, "whole_years": 1.0, "private": 1.0}
+TIME_RATIO = {"synthetic": 2.5, "whole_years": 1.0, "private": 1.0, "production": 2.5}
 """The largest hgam / mgcv time ratio each frame may show (docs/PRIORITIES.md, revised 2026-12-11 on PR #105):
 within 2.5x on the synthetic frame, no slower on whole years. Private data (``compare_private.py``) is
 held to "no slower" too, as whole-year experience data are. A record without ``frame`` is the synthetic
-frame, as every record was before the field."""
+frame, as every record was before the field. The production frame (``production_frame.py``, PLAN 0.3) is held
+to 2.5x (docs/PRIORITIES.md, "The production specification")."""
 DEFAULT_DISTINCT_SHARE = 0.9
 
 
@@ -114,7 +119,8 @@ def run_time_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
             ratio <= limit or not default,
         )
     ]
-    gated = h["n"] >= MEMORY_GATE_N and default
+    gate_n = MEMORY_GATE_N_BY_FRAME.get(frame, MEMORY_GATE_N)
+    gated = h["n"] >= gate_n and default
     rows.append(
         Row(
             "peak_rss_mb (hgam / mgcv)",
@@ -122,7 +128,9 @@ def run_time_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
             "hgam <= 8192 MB"
             if gated
             else (
-                "reported (gated at 3e7 rows)" if default else "reported ([fast] or an override: not gated)"
+                f"reported (gated at {gate_n:.0e} rows)"
+                if default
+                else "reported ([fast] or an override: not gated)"
             ),
             h["peak_rss_mb"] <= MEMORY_GATE_MB or not gated,
         )

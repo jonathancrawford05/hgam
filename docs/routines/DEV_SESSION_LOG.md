@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-12 (overlap with PR #126): a second measurement of the production ladder, no pull request opened
+
+This scheduled run took the same slice as the session that opened PR #126, which merged at 13:25 while this run's benchmarks were going. Its push to `dev/2026-12-12-production-ladder` was rejected, so the work is kept on `dev/2026-12-12-production-ladder-repeat` and no pull request was opened. This is the repeat that #126's CONTINUATION asks for before a decision rests on the 9e6 miss.
+Tier 1, mgcv 1.9.1, one thread, same container class, run one after the other. At 10^6, three timed fits each: 125.1 / 69.8 s (1.79x), 1092 / 1705 MB. At 9e6, one timed fit each: 1105.4 / 492.2 s (**2.25x, a pass**), 5618 / 9562 MB. Key results match #126's (eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of gate).
+Across the two runs, hgam at 9e6 is 1083.0 and 1105.4 s, while mgcv is 413.7 and 492.2 s. The 2.62x / 2.25x verdict turns on mgcv's run-to-run spread (about 19%), not on hgam.
+Tests: 1315 + 7 skipped (unchanged). `make lint` clean.
+
 ## 2026-12-12 (hundred-and-tenth slice): PLAN 0.3 slice 9, third step (the production `summary` rows, PR #125)
 
 Ported `recov`'s `re` branch (mgcv.r) for `reTest`, and bam's `b$R` (`bam_r`; rows past the rank zero, as the pinned R 4.6.1's `chol(pivot = TRUE)` returns them; R 4.3.3 kept `dpstrf`'s unfactored rows, which made mgcv's own rows move with rounding, found when the first tier-3 run failed). 58b records `summary`'s tables; new section 72 (`re_test_recov`); every other fixture byte-identical.

@@ -19,7 +19,6 @@ import argparse
 import importlib.util
 import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -57,17 +56,6 @@ FORMULA = (
     " + offset(log_exposure_adj)"
 )
 """The production formula as reconstructed in ``docs/routines/CONTINUATION.md`` (0.3, slice 1)."""
-
-
-@dataclass(frozen=True)
-class OrderedFactor:
-    """R's ``factor(values, levels=, ordered=TRUE)``: ``Smoke_o``. hgam has no ordered factor type yet
-    (PLAN 0.3 slice 5); ``hgam.frontend.api._column`` refuses a column whose ``ordered`` is ``True``,
-    by name."""
-
-    values: np.ndarray
-    levels: tuple[str, ...]
-    ordered: bool = True
 
 
 def _hash(i: np.ndarray, stream: str) -> np.ndarray:
@@ -138,7 +126,7 @@ def frame(n: int, companies: int = 100, treaties: int = 1000) -> dict[str, Any]:
         "log_Face_C": face,
         "log_Face_Ct": np.clip(face, -1.0, 1.5),
         "Smoke": Factor(smoke, levels=["NS", "S"]),
-        "Smoke_o": OrderedFactor(smoke, ("NS", "S")),
+        "Smoke_o": Factor(smoke, levels=["NS", "S"], ordered=True),
         "Pfd_NTelite_Eff": z["elite"] / 15.0,
         "Pfd_NTpref_Eff": z["npref"] / 15.0,
         "Pfd_TBpref_Eff": z["tbpref"] / 15.0,
@@ -180,9 +168,7 @@ def _large_frame() -> ModuleType:
 
 def _rows(col: Any, idx: np.ndarray) -> Any:
     if isinstance(col, Factor):
-        return Factor(np.asarray(col.values)[idx], levels=col.levels)
-    if isinstance(col, OrderedFactor):
-        return OrderedFactor(col.values[idx], col.levels)
+        return Factor(np.asarray(col.values)[idx], levels=col.levels, ordered=col.ordered)
     return col[idx]
 
 

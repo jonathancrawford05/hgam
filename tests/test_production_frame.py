@@ -58,7 +58,7 @@ def test_frame_columns_match_r(production_frame, load_fixture):
     assert set(ours) == set(head)
     for name, values in head.items():
         col = ours[name]
-        if isinstance(col, Factor | production_frame.OrderedFactor):
+        if isinstance(col, Factor):
             assert list(np.asarray(col.values)) == values, name
         else:  # jsonlite writes 15 significant digits; the integer codes above are held exactly
             np.testing.assert_allclose(
@@ -105,7 +105,6 @@ GAPS = [  # PLAN 0.3's gap number, the formula, the bam keywords, the refusal's 
         {},
         "select=True with a factor-by smooth of 'age' and another smooth of 'age'",
     ),
-    ("6 ordered by", "deaths ~ s(age, by=Smoke_o, bs='cr')", {}, "column 'Smoke_o' is an ordered factor"),
     (
         "7 offset with prior weights",
         "deaths ~ s(age, bs='cr') + offset(log_exposure_adj)",

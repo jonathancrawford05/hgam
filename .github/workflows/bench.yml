@@ -1,14 +1,23 @@
 name: bench
 # The large-frame benchmark of docs/PLAN.md ("0.2: speed and large data"): the exit model on a synthetic frame of
 # n rows, fitted by mgcv (in the pinned oracle image) and by hgam, then compared against the key-result gates and
-# the run-time and memory gates of docs/PRIORITIES.md. Dispatched by hand only; never on pull requests.
+# the run-time and memory gates of docs/PRIORITIES.md. With frame = production, the production formula on the
+# production-shaped frame of docs/PLAN.md ("0.3: the production specification"; benchmarks/production_frame.R and
+# .py), whose summary() rows, the re rows included, compare.py gates against the pinned image's mgcv.
+# Dispatched by hand only; never on pull requests.
 on:
   workflow_dispatch:
     inputs:
       n:
-        description: "Rows in the synthetic frame (for example 100000, 1000000, 10000000, 30000000)"
+        description: "Rows in the frame (for example 100000, 1000000, 10000000, 30000000; production: 1000000, 9000000)"
         required: true
         default: "100000"
+      frame:
+        description: "synthetic: the exit model on large_frame (whole_years and distinct_share apply); production: the production formula on production_frame (they must be left at their defaults)"
+        type: choice
+        options: [synthetic, production]
+        required: false
+        default: synthetic
       whole_years:
         description: "Floor AttdAge and PolYear to whole years on both sides (the whole-year frame)"
         type: boolean
@@ -43,8 +52,16 @@ jobs:
       - shell: bash
         env:
           N: ${{ inputs.n }}
+          FRAME: ${{ inputs.frame }}
           WHOLE: ${{ inputs.whole_years }}
         run: |
+          [[ "$N" =~ ^[1-9][0-9]*$ ]] || { echo "n: not a positive integer: $N"; exit 1; }
+          if [ "$FRAME" = "production" ]; then
+            [ "$WHOLE" != "true" ] || { echo "whole_years: not defined for the production frame"; exit 1; }
+            Rscript benchmarks/production_frame.R "$N" mgcv.json
+            exit
+          fi
+          [ "$FRAME" = "synthetic" ] || { echo "frame: not synthetic or production: $FRAME"; exit 1; }
           if [ "$WHOLE" = "true" ]; then frame=(3 whole-years); else frame=(); fi
           Rscript benchmarks/large_frame.R "$N" mgcv.json "${frame[@]}"
       - uses: actions/upload-artifact@v4
@@ -71,9 +88,18 @@ jobs:
       - shell: bash
         env:
           N: ${{ inputs.n }}
+          FRAME: ${{ inputs.frame }}
           SHARE: ${{ inputs.distinct_share }}
           WHOLE: ${{ inputs.whole_years }}
         run: |
+          [[ "$N" =~ ^[1-9][0-9]*$ ]] || { echo "n: not a positive integer: $N"; exit 1; }
+          if [ "$FRAME" = "production" ]; then
+            [ "$WHOLE" != "true" ] || { echo "whole_years: not defined for the production frame"; exit 1; }
+            [ -z "$SHARE" ] || { echo "distinct_share: not an option of production_frame.py"; exit 1; }
+            uv run --no-sync python benchmarks/production_frame.py --n "$N" --out hgam.json
+            exit
+          fi
+          [ "$FRAME" = "synthetic" ] || { echo "frame: not synthetic or production: $FRAME"; exit 1; }
           extra=()
           if [ "$WHOLE" = "true" ]; then extra+=(--whole-years); fi
           if [ -n "$SHARE" ]; then

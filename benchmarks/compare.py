@@ -10,7 +10,8 @@ and memory are reported, not gated, for ``[fast]`` or an override). Prints a Mar
 (``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated term by term,
 which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of both fits is checked first (full
 under ``select=TRUE``, as the exit fit is in section 14). The smoothing parameters are recorded, not gated
-(not a key result).
+(not a key result). Where the records carry ``summary``'s smooth-term table (the production frame's do), its
+rows are gated too (:func:`summary_rows`).
 """
 
 import json
@@ -83,6 +84,67 @@ def key_result_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     return rows
 
 
+def summary_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
+    """The smooth-term rows of docs/PRIORITIES.md (``summary``'s s.table): Ref.df exact, Chi.sq 1% relative,
+    p-value 1e-3 absolute or 1% relative, whichever is larger. Recorded by ``production_frame.py`` /
+    ``production_frame.R`` (``summary_record`` / ``prod_summary_record``); a production record without the
+    table is a miss, other frames' records without it get no rows.
+
+    mgcv's p-values and its ``re`` rows follow the rows of ``b$R`` that ``chol(pivot = TRUE)`` leaves
+    unfactored when this R keeps them (``chol_zeroes_trailing`` false, R 4.3.3; the pinned R 4.6.1 zeroes
+    them). Then only Ref.df and the Chi.sq of the non-``re`` rows are gated and the rest is reported, as
+    ``tests/test_production_fit.py`` does at 10^5."""
+    if "s_table" not in h or "s_table" not in m:
+        if h.get("frame", "synthetic") == "production":
+            return [Row("smooth-term rows", "not recorded", "recorded on both", False)]
+        return []
+    same = h["s_names"] == m["s_names"]
+    rows = [Row("smooth-term labels", f"{len(h['s_names'])} / {len(m['s_names'])}", "exact", same)]
+    if not same:
+        return rows
+    every_row = bool(m["chol_zeroes_trailing"])
+    held = {"ref_df": [0, 0], "chi": [0.0, "", True], "p": [0.0, "", True]}
+    reported = {"chi": 0.0, "p": 0.0}
+
+    def worst(bucket: list[Any], share: float, label: str) -> None:
+        bucket[2] = bucket[2] and share <= 1.0
+        if share >= bucket[0]:
+            bucket[0], bucket[1] = share, label
+
+    for name, rnd, hr, mr in zip(m["s_names"], m["random"], h["s_table"], m["s_table"], strict=True):
+        _, h_df, h_chi, h_p = hr
+        _, m_df, m_chi, m_p = mr
+        missing = h_df is None or h_chi is None or h_p is None
+        d_chi = float("inf") if missing else abs(h_chi / m_chi - 1)
+        d_p = float("inf") if missing else abs(h_p - m_p) / max(1e-3, 0.01 * abs(m_p))
+        if every_row or not rnd:
+            held["ref_df"][0] += int(h_df == m_df)
+            held["ref_df"][1] += 1
+            worst(held["chi"], d_chi / 0.01, f"{name}: {d_chi:.2e}")
+        else:
+            reported["chi"] = max(reported["chi"], d_chi)
+        if every_row:
+            worst(held["p"], d_p, f"{name}: {d_p:.2e}")
+        else:
+            reported["p"] = max(reported["p"], d_p)
+    exact, n_held = held["ref_df"]
+    chi, chi_label, chi_ok = held["chi"]
+    p, p_label, p_ok = held["p"]
+    rows += [
+        Row("Ref.df, held rows", f"{exact} of {n_held} exact", "exact", exact == n_held),
+        Row("Chi.sq, held rows, worst share of gate", f"{chi:.2e} ({chi_label})", "1% rel", chi_ok),
+    ]
+    if every_row:
+        rows.append(Row("p-value, worst share of gate", f"{p:.2e} ({p_label})", "1e-3 abs or 1%", p_ok))
+    else:
+        note = "reported (this R keeps dpstrf's unfactored rows)"
+        rows += [
+            Row("Chi.sq, re rows, max rel", f"{reported['chi']:.2e}", note, True),
+            Row("p-value, worst share of gate", f"{reported['p']:.2e}", note, True),
+        ]
+    return rows
+
+
 TIME_RATIO = {"synthetic": 2.5, "whole_years": 1.0, "private": 1.0, "production": 2.5}
 """The largest hgam / mgcv time ratio each frame may show (docs/PRIORITIES.md, revised 2026-12-11 on PR #105):
 within 2.5x on the synthetic frame, no slower on whole years. Private data (``compare_private.py``) is
@@ -152,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         h = json.load(fh)
     with open(args[1]) as fh:
         m = json.load(fh)
-    rows = key_result_rows(h, m) + run_time_rows(h, m)
+    rows = key_result_rows(h, m) + summary_rows(h, m) + run_time_rows(h, m)
     print(f"## Large-frame benchmark, n = {h['n']}, {h.get('frame', 'synthetic')} frame\n")
     print(f"hgam {h.get('version', '?')} against mgcv {m.get('version', '?')}.\n")
     if "kernel" in h:

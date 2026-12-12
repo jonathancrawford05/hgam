@@ -6,7 +6,7 @@ Builds the synthetic frame of ``n`` rows that ``benchmarks/production_frame.R`` 
 codes, from exact integer arithmetic below 2^53, as ``large_frame`` does), with the production formula's
 columns, and fits the production formula (:data:`FORMULA`) with ``hgam.bam(..., discrete=True,
 select=True, scale=DISP_GRAIN, nthreads=1)``. It writes the JSON ``benchmarks/compare.py`` reads, as
-``large_frame.py`` does.
+``large_frame.py`` does, with ``summary()``'s smooth-term table (:func:`summary_record`).
 
 Until PLAN 0.3's slices 2 to 8 are done, hgam refuses this formula: the script then exits non-zero with the
 refusal. ``tests/test_production_frame.py`` lists each refusal by name.
@@ -173,6 +173,17 @@ def _rows(col: Any, idx: np.ndarray) -> Any:
     return col[idx]
 
 
+def summary_record(b: Any) -> dict[str, Any]:
+    """``summary()``'s smooth-term table of the fit ``b``, as ``production_frame.R``'s ``prod_summary_record``
+    writes mgcv's: the labels and, per row, ``[edf, Ref.df, Chi.sq, p-value]`` (``None`` where hgam reports
+    none). ``benchmarks/compare.py`` gates it (slice 9, seventh step)."""
+    rows = b.summary().smooths
+    return {
+        "s_names": [r.label for r in rows],
+        "s_table": [[r.edf, r.ref_df, r.chi_sq, r.p_value] for r in rows],
+    }
+
+
 def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) -> dict[str, Any]:
     """Time the production fit on the ``n``-row frame and record it as ``large_frame.run_data`` does."""
     lf = _large_frame()
@@ -181,6 +192,7 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
     rows = lf.sample_rows(n)
     at = {k: _rows(v, rows - 1) for k, v in data.items()}
     _, se = b.predict(at, se_fit=True)
+    peak = lf.peak_rss_mb()  # the fits' and predict's peak, before summary
     return {
         "side": "hgam",
         "version": hgam.__version__,
@@ -190,7 +202,7 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
         "treaties": treaties,
         "time_s": float(np.median(times)),
         "times_s": times,
-        "peak_rss_mb": lf.peak_rss_mb(),
+        "peak_rss_mb": peak,
         "converged": bool(b.converged),
         "labels": list(b.smooth_labels),
         "n_coef": int(b.coef.size),
@@ -201,7 +213,7 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
         "rows": [int(r) for r in rows],
         "eta": [float(v) for v in np.asarray(b.eta)[rows - 1]],
         "se": [float(v) for v in se],
-    }
+    } | summary_record(b)
 
 
 def main(argv: list[str] | None = None) -> int:

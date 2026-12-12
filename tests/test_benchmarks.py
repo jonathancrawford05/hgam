@@ -154,6 +154,40 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     assert not next(r for r in rows if r.quantity == "frame").ok
 
 
+def test_compare_summary_rows_hold_and_report_by_r(compare):
+    """``summary_rows`` (slice 9, seventh step): every row is gated when the reference R zeroes ``chol``'s
+    unfactored rows; otherwise the non-``re`` rows' Ref.df and Chi.sq are, and the rest is reported (as
+    ``tests/test_production_fit.py`` holds 58b). A production
+    record without the table is a miss; other frames' records without it give no rows."""
+    m = {
+        "s_names": ["s(x)", "s(g)"],
+        "random": [False, True],
+        "s_table": [[3.0, 8, 100.0, 1e-6], [5.0, 9, 50.0, 0.2]],
+        "chol_zeroes_trailing": True,
+    }
+    h = {"s_names": ["s(x)", "s(g)"], "s_table": [[3.0, 8, 100.5, 1e-6], [5.0, 9, 50.2, 0.2015]]}
+    assert all(r.ok for r in compare.summary_rows(h, m))
+    for row, col, value in ((0, 1, 7), (0, 2, 102.0), (1, 3, 0.21), (1, 2, 52.0)):
+        bad = {**h, "s_table": [list(r) for r in h["s_table"]]}
+        bad["s_table"][row][col] = value
+        assert not all(r.ok for r in compare.summary_rows(bad, m)), (row, col)
+    keeps = {**m, "chol_zeroes_trailing": False}
+    for row, col, value, ok in (
+        (1, 3, 0.9, True),
+        (1, 2, 80.0, True),
+        (0, 1, 7, False),
+        (0, 2, 102.0, False),
+    ):
+        bad = {**h, "s_table": [list(r) for r in h["s_table"]]}
+        bad["s_table"][row][col] = value
+        assert all(r.ok for r in compare.summary_rows(bad, keeps)) is ok, (row, col)
+    none = {**h, "s_table": [[3.0, None, None, None], h["s_table"][1]]}
+    assert not all(r.ok for r in compare.summary_rows(none, m))
+    assert not compare.summary_rows({**h, "s_names": ["s(x)", "s(z)"]}, m)[0].ok
+    assert not compare.summary_rows({"frame": "production"}, m)[0].ok
+    assert compare.summary_rows({"frame": "synthetic"}, m) == []
+
+
 # benchmarks/compare_private.py (docs/PLAN.md 0.2, slice 8): its reader and fit of a CSV against mgcv's reader
 # and fit of the same frame (make_fixtures.R section 57, benchmarks/compare_private.R).
 

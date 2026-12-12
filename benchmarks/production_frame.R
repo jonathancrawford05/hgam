@@ -2,7 +2,8 @@
 # Usage: Rscript benchmarks/production_frame.R N FILE [REPEATS] [COMPANIES] [TREATIES]
 # Builds the frame benchmarks/production_frame.py builds (the same integer codes: exact integer arithmetic in doubles
 # below 2^53, as large_frame.R), fits the production formula with bam(discrete = TRUE, select = TRUE,
-# scale = disp_grain, nthreads = 1), and writes the JSON large_frame.R writes (bench_summary). The formula is
+# scale = disp_grain, nthreads = 1), and writes the JSON large_frame.R writes (bench_summary) with summary's smooth-term
+# table (prod_summary_record). The formula is
 # reconstructed from PLAN 0.3's gap table (Jonathan's exact text is not in the repository); k values are mgcv's
 # defaults. oracle/make_fixtures.R (section 58) sources this file after large_frame.R for prod_frame_integers,
 # prod_frame and prod_fit; the main block runs only under Rscript.
@@ -77,6 +78,24 @@ prod_fit <- function(d, formula = prod_formula, knots = NULL) {
       discrete = TRUE, select = TRUE, scale = disp_grain, nthreads = 1)
 }
 
+# Whether this R's chol(pivot = TRUE) zeroes the rows LAPACK's dpstrf leaves unfactored, on make_fixtures.R section
+# 72c's rank-3 case (R 4.6.1 does, R 4.3.3 does not). Where it does not, mgcv's b$R carries those rows, and the
+# p-values and the re rows of summary(b)$s.table follow them (tests/test_production_fit.py), so benchmarks/compare.py
+# holds only Ref.df and the non-re Chi.sq.
+prod_chol_zeroes_trailing <- function() {
+  all(suppressWarnings(chol(crossprod(matrix(c(3, 1, 4, 2, 6, 5, 9, 7, 9, 8, 4, 6, 3, 3, 8, 9, 5, 0), 3)),
+                            pivot = TRUE))[4:6, ] == 0)
+}
+
+# summary.gam's smooth-term table of the fit b (slice 9, seventh step: the smooth-term rows of docs/PRIORITIES.md at
+# full size), with which rows are random effects (reTest passes the others to recov's re branch).
+prod_summary_record <- function(b) {
+  st <- summary(b)$s.table
+  list(s_names = rownames(st), s_columns = colnames(st), s_table = unname(st),
+       random = unname(sapply(b$smooth, function(s) isTRUE(s$random))),
+       chol_zeroes_trailing = prod_chol_zeroes_trailing())
+}
+
 prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
   d <- prod_frame(n, companies, treaties)
   b <- prod_fit(d)  # warm-up
@@ -85,8 +104,10 @@ prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
     gc()
     times[r] <- system.time(b <- prod_fit(d))[["elapsed"]]
   }
-  c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
-                              frame = "production", companies = companies, treaties = treaties))
+  peak <- peak_rss_mb()  # the fits' peak, before summary
+  c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak,
+                              frame = "production", companies = companies, treaties = treaties),
+    prod_summary_record(b))
 }
 
 if (sys.nframe() == 0L) {

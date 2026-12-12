@@ -119,3 +119,25 @@ def test_the_production_summary_against_mgcv(setup, margin):
     margin("production fit, 10^5", "Chi.sq, max rel (reported rows)", reported["chi"], "reported", FIXTURE)
     margin("production fit, 10^5", "p-value, fraction of gate (reported)", reported["p"], "reported", FIXTURE)
     assert held["chi"] < 0.01 and held["p"] <= 1.0
+
+
+def test_compare_gates_the_production_summary_rows(setup, margin):
+    """Slice 9, seventh step: ``benchmarks/compare.py``'s ``summary_rows`` on ``production_frame.py``'s
+    ``summary_record`` of the 10^5 fit against 58b (which carries every field ``production_frame.R``'s
+    ``prod_summary_record`` writes) passes, and holds what ``test_the_production_summary_against_mgcv`` holds:
+    every row from a zeroing R, Ref.df and non-``re`` Chi.sq otherwise."""
+    ref, _, fit, _ = setup
+    spec = importlib.util.spec_from_file_location("bench_compare_summary", BENCH / "compare.py")
+    assert spec is not None and spec.loader is not None
+    compare = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = compare
+    spec.loader.exec_module(compare)
+    pf = sys.modules["bench_production_frame_fit"]
+    h = dict(pf.summary_record(fit), frame="production")
+    rows = compare.summary_rows(h, ref)
+    assert all(r.ok for r in rows), compare.table(rows)
+    quantities = [r.quantity for r in rows]
+    held = sum(1 for rnd in ref["random"] if ref["chol_zeroes_trailing"] or not rnd)
+    assert rows[1].value == f"{held} of {held} exact"
+    assert ("Chi.sq, re rows, max rel" in quantities) is not bool(ref["chol_zeroes_trailing"])
+    assert compare.main  # the table the ladder prints carries these rows (compare.main adds summary_rows)

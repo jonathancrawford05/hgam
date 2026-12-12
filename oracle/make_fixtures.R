@@ -1665,9 +1665,17 @@ put("production_frame_integers", list(i = i58, codes = prod_frame_integers(as.nu
   head = lapply(prod_frame(20), function(col) if (is.factor(col)) as.character(col) else col)))
 b58 <- prod_fit(prod_frame(1e5))
 stopifnot(isTRUE(b58$converged), !b58$scale.estimated)
+s58 <- summary(b58)
 put("production_frame_1e5", c(bench_summary(b58, 1e5),
   list(scale = b58$scale, scale_estimated = b58$scale.estimated, formula = paste(deparse(prod_formula), collapse = ""),
-       disp_grain = disp_grain, companies = 100, treaties = 1000)))
+       disp_grain = disp_grain, companies = 100, treaties = 1000,
+       # slice 9, third step: summary.gam's tables. Every smooth is fully penalised (select = TRUE), so each row is
+       # reTest's, with the re terms other than itself treated as random (recov's re branch). xwx_rank: the rank
+       # chol(X'WX, pivot = TRUE) reports, below p because company_treaty is nested in company (section 72).
+       random = unname(sapply(b58$smooth, function(s) isTRUE(s$random))), xwx_rank = attr(b58$R, "rank"),
+       s_names = rownames(s58$s.table), s_columns = colnames(s58$s.table), s_table = unname(s58$s.table),
+       p_table = list(names = rownames(s58$p.table), columns = colnames(s58$p.table),
+                      estimate = unname(s58$p.table[, 1]), se = unname(s58$p.table[, 2])))))
 d58 <- prod_frame(1e4, 10, 100)
 sm58 <- function(...) smoothCon(s(age, bs = "cr", ...), d58, absorb.cons = TRUE)[[1]]
 cr_m <- sm58(m = 1); cr_0 <- sm58()
@@ -1939,4 +1947,48 @@ compact71 <- function(f) {
 f71b <- deaths ~ Smoke + s(age, by = Smoke, bs = "cr") + s(duration, bs = "cr") + offset(log_exposure_adj)
 put("factor_by_discrete", list(n = 1e4, companies = 10, treaties = 100,
   ordered = compact71(f66), unordered = compact71(f71b)))
+# 72. summary.gam's smooth-term tests beside random effects (docs/PLAN.md 0.3, slice 9, third step): reTest (mgcv.r)
+# passes every other smooth with $random set (bs = "re") to recov's re branch, which reads b$R. bam sets
+# b$R <- chol(X'WX, pivot = TRUE) with its columns unpivoted (bgam.fitd, bam.r); where X'WX has rank r < p, LAPACK's
+# dpstrf stops at r and its trailing p - r rows are left unfactored, and mgcv keeps them. 72a: one re term (X'WX has
+# rank p - 1: the company indicator sums to the intercept), so that trailing block is one small diagonal entry; section
+# 59's frame, the by smooths of the production formula, quasipoisson, scale fixed at disp_grain, select = TRUE. 72b:
+# the production formula on section 59's frame (10 companies, 100 treaties, so company_treaty is nested in company and
+# X'WX has rank p - 11). Records its tables and, for three draws, reTest with b$R rebuilt from X'WX times
+# (1 + 1e-15 E), E symmetric standard normal: how far mgcv's own rows move under rounding-size changes to X'WX.
+f72a <- deaths ~ Smoke + s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr", m = 1) + s(duration, bs = "cr") +
+  s(duration, by = Smoke_o, bs = "cr", m = 1) + ti(AA, log_Face_Ct, bs = "cr") + s(company, bs = "re") +
+  offset(log_exposure_adj)
+summary72 <- function(b) {
+  s <- summary(b)
+  list(labels = sapply(b$smooth, function(m) m$label), random = unname(sapply(b$smooth, function(m) isTRUE(m$random))),
+       xwx_rank = attr(b$R, "rank"), n_coef = length(coef(b)), edf = bench_edf(b), s_names = rownames(s$s.table),
+       s_table = unname(s$s.table), p_table = list(names = rownames(s$p.table), estimate = unname(s$p.table[, 1]),
+                                                    se = unname(s$p.table[, 2])))
+}
+b72a <- prod_fit(d59, f72a)
+b72b <- prod_fit(d59)
+stopifnot(isTRUE(b72a$converged), isTRUE(b72b$converged), attr(b72a$R, "rank") == length(coef(b72a)) - 1)
+G72b <- bam(prod_formula, family = quasipoisson, weights = exposure_adj, data = d59, method = "fREML", discrete = TRUE,
+            select = TRUE, scale = disp_grain, nthreads = 1, fit = FALSE)
+xwx72b <- xwxd_of(G72b, unname(b72b$weights))
+stopifnot(max(abs(crossprod(b72b$R) - xwx72b)) > 1)  # the unfactored trailing block
+set.seed(72)
+perturbed72 <- lapply(1:3, function(r) {
+  E <- matrix(rnorm(length(xwx72b)), nrow(xwx72b)); E <- (E + t(E)) / 2
+  R <- suppressWarnings(chol(xwx72b * (1 + 1e-15 * E), pivot = TRUE)); R[, attr(R, "pivot")] <- R
+  b <- b72b; b$R <- R
+  t(sapply(seq_along(b$smooth), function(i) unlist(mgcv:::reTest(b, i))))[, c("stat", "pval", "rank")]
+})
+# 72c: bam's b$R on its own: chol(A, pivot = TRUE) with its columns unpivoted, for a 6 x 6 A of rank 6 and of rank 3
+# (A = crossprod(M), M integer valued), so the trailing block mgcv keeps is held exactly.
+bam_r72 <- function(A) { R <- suppressWarnings(chol(A, pivot = TRUE)); R[, attr(R, "pivot")] <- R; list(a = A, r = R,
+  rank = attr(R, "rank")) }
+M72 <- matrix(c(3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3, 3, 8, 3, 2, 7, 9, 5, 0,
+                2, 8, 8), 6)
+put("re_test_recov", list(bam_r = list(full = bam_r72(crossprod(M72)), deficient = bam_r72(crossprod(M72[1:3, ]))),
+  n = 1e4, companies = 10, treaties = 100, scale_arg = disp_grain,
+  one_re = summary72(b72a), production = c(summary72(b72b),
+    list(perturbed = lapply(perturbed72, function(m) list(stat = unname(m[, 1]), pval = unname(m[, 2]),
+                                                         rank = unname(m[, 3])))))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

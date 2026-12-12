@@ -89,9 +89,10 @@ def test_the_text_report_names_what_it_omits_and_what_it_found() -> None:
     assert "Smooth-term tests ('—') are reported only for" in text and "Pr(>|z|)" not in text
 
 
-def test_smooth_tests_are_left_out_beside_a_random_effect() -> None:
-    """reTest takes recov's random-effect branch for any smooth with a bs="re" term beside it (not
-    ported): those rows stay None. The re term alone has no other random smooth, so it is tested."""
+def test_smooth_tests_are_reported_beside_a_random_effect() -> None:
+    """reTest takes recov's random-effect branch for any smooth with a bs="re" term beside it: that row
+    is tested too (held to mgcv in tests/test_re_test_recov.py, section 72). The re term alone has no
+    other random smooth, so it takes the plain branch."""
     import hgam
 
     rng = np.random.default_rng(23)
@@ -110,5 +111,6 @@ def test_smooth_tests_are_left_out_beside_a_random_effect() -> None:
     )
     rows = {t.label: t for t in fit.summary().smooths}
     assert rows["s(x)"].null_space_dim == 0
-    assert rows["s(x)"].chi_sq is None and rows["s(x)"].ref_df is None
-    assert rows["s(g)"].chi_sq is not None and rows["s(g)"].ref_df is not None
+    for label in ("s(x)", "s(g)"):
+        assert rows[label].chi_sq is not None and rows[label].ref_df is not None
+        assert rows[label].p_value is not None

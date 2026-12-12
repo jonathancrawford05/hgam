@@ -195,3 +195,25 @@ mgcv's 9 x 10^6 time was 413.7 s in the fourth step's run, 494.7 s in the fifth'
 stated against the fastest: **9 x 10^6 1.50** (620.6 / 413.7; 1.25 against 494.7 s, 0.99 against 627.1 s) and 10^6
 1.47 (87.8 / 59.85; 1.14 against the fifth step's 76.9 s). Both are under 2.5 and under the 2.25 re-dispatch line.
 mgcv's record of the 627.1 s run is `production_frame/mgcv_9000000.json`.
+
+## Slice 9, seventh step: the smooth-term rows at full size (2026-12-12)
+
+`production_frame.R` (`prod_summary_record`) and `production_frame.py` (`summary_record`) now record `summary`'s
+smooth-term table, and `compare.py`'s `summary_rows` gates it as `tests/test_production_fit.py` does at 10^5:
+Ref.df exact, Chi.sq 1% relative, p-value 1e-3 absolute or 1%. Where mgcv's R keeps the rows `chol(pivot = TRUE)`
+leaves unfactored (`chol_zeroes_trailing` false: R 4.3.3, this container), mgcv's p-values and `re` rows follow
+those rows, so only Ref.df and the Chi.sq of the seven non-`re` rows are gated and the rest is reported. A
+production record without the table is a miss. Both sides take the peak memory before `summary`.
+
+**Ladder** on `e4232b0` (one warm-up and one timed fit each, one thread, session container, tier 1, mgcv 1.9.1 / R
+4.3.3; mgcv then hgam at each rung, never side by side). Records in `production_frame/step7/`.
+
+| n | hgam s | mgcv s | ratio (gate 2.5) | hgam / mgcv peak MB | eta max abs | se max rel | edf, share of gate | Ref.df (7 held) | Chi.sq held, max rel | `re` Chi.sq, reported |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10^6 | 84.6 | 79.5 | 1.06, pass | 887 / 1705 | 4.0e-12 | 2.6e-12 | 3.5e-4 | exact | 1.2e-11 | 0.78 |
+| 9 x 10^6 | 616.6 | 548.4 | 1.12, pass | 5594 / 9562, pass | 1.0e-8 | 5.3e-8 | 2.6e-5 | exact | 8.8e-7 | 0.93 |
+
+`compare.py`: "All gates met" at both rungs. Against the fastest mgcv 9 x 10^6 run (413.7 s, fourth step) the
+ratio is 1.49. The `re` rows and the p-values are not identified at tier 1 (at 10^5, where the pinned R 4.6.1
+zeroes the rows, every row meets its gate: section 58b, tier 3). The full-size rows are held to tier 3 only when
+the ladder runs in the pinned image; `bench.yml` does not run the production frame.

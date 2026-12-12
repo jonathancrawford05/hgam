@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-fourteenth slice): PLAN 0.3 slice 9, seventh step (the smooth-term rows at full size)
+
+No open PR at the start. Both benchmark records carry `summary`'s s.table (`prod_summary_record` / `summary_record`); `compare.py`'s `summary_rows` gates Ref.df, Chi.sq and p as `test_production_fit` does at 10^5 (only Ref.df and non-`re` Chi.sq where R keeps `dpstrf`'s rows). No fixture changed.
+Tests: 1324 + 7 skipped → 1326 + 7 skipped (+1 `test_compare_summary_rows_hold_and_report_by_r`, +1 `test_compare_gates_the_production_summary_rows`). `make lint` clean.
+Ladder on `e4232b0`, tier 1, one thread: 10^6 84.6 / 79.5 s = 1.06; 9 x 10^6 616.6 / 548.4 s = 1.12, 5594 MB; eta 1.0e-8, se 5.3e-8, edf 2.6e-5 of gate, Ref.df 7/7 exact, Chi.sq 8.8e-7; "All gates met" at both (finding 0006).
+Not identified at tier 1: the `re` rows' Chi.sq and the p-values (reported); `bench.yml` does not run the production frame, so no tier-3 full-size check yet.
+
 ## 2026-12-12 (hundred-and-thirteenth slice): PLAN 0.3 slice 9, sixth step (the `re` by block in the indexed accumulation, PR #128)
 
 Overlap: this run took the same next slice as #127 (opened and merged between this run's PR list and its push); #128 was merged onto it. Profile of main at 9 x 10^6: the indexed cross products were 75% of the fit, 100 of their 182 gathered columns the `re` by block. That block is now indexed, its by value folded into the weights.

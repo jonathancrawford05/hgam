@@ -49,6 +49,7 @@ SUPPORTED_BASES: tuple[str, ...] = (
     "fs",
     "re",
     "parametric",
+    "numeric",
     "raw",
 )
 """The basis kinds PLAN §3 puts in scope, plus ``"raw"``.
@@ -75,7 +76,10 @@ factor main effect or interaction (capability ladder rung L4,
 dummy coding (one main-effect variable) or the outer product of each named
 variable's own dummy columns, first-named variable fastest (two or more
 variables — an interaction); there is no penalty at all — see
-:mod:`hgam.engine.gam_basis_parametric`. ``"raw"`` is not one of ``mgcv``'s
+:mod:`hgam.engine.gam_basis_parametric`. ``"numeric"`` — a bare numeric column of the formula
+(``deaths ~ Smoke + Pfd_NTelite_Eff + ...``): one unpenalized column of the parametric model matrix, the
+value itself (``model.matrix`` in ``gam.setup``, mgcv.r, mgcv 1.9-4); one variable, no ``k``, knots, ``by``
+or level count. ``"raw"`` is not one of ``mgcv``'s
 basis classes: it names a term whose design and penalty are supplied directly, the
 existing tensor MI surface's own route through ``paraPen`` (ADR-189 decision 1). A
 ``"raw"`` term carries no ``k`` and no knots — the caller supplies the matrices, not a
@@ -375,6 +379,19 @@ class TermSpec:
                     f"TermSpec {self.label!r} is basis='parametric' with "
                     f"levels={self.levels!r} — every named factor needs at "
                     f"least 2 levels."
+                )
+        elif self.basis == "numeric":
+            # A bare numeric column: model.matrix's column is the value itself (gam.setup, mgcv.r). One
+            # variable; nothing else of a smooth's recipe applies, so setting any of it is refused.
+            if len(self.variables) != 1:
+                raise HgamValidationError(
+                    f"TermSpec {self.label!r} is basis='numeric' with variables {self.variables}; a "
+                    "numeric parametric term names exactly one column (interactions are not ported)."
+                )
+            if self.k or self.knots is not None or self.by is not None or self.factor:
+                raise HgamValidationError(
+                    f"TermSpec {self.label!r} is basis='numeric' and must not carry k, knots, by or "
+                    "factor=True: it is one unpenalized column, the value itself."
                 )
         elif len(self.k) != len(self.variables):
             raise HgamValidationError(

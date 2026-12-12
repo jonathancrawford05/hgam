@@ -466,11 +466,15 @@ def parametric_coefficient_names(
 ) -> tuple[str, ...]:
     """The names R's ``model.matrix`` gives the parametric block under ``contr.treatment``:
     ``(Intercept)``, then per factor term its non-reference levels pasted to the variable name
-    (``FaceSizeHigh``), and per interaction ``a:b`` the products, first-named variable fastest
+    (``FaceSizeHigh``), per numeric term the column's name (``Pfd_NTelite_Eff``), and per interaction
+    ``a:b`` the products, first-named variable fastest
     (``FaceSizeHigh:SmokeS``), as :func:`~hgam.engine.gam_basis_parametric.parametric_design`
     orders the columns."""
     names = ["(Intercept)"]
     for term in terms:
+        if term.basis == "numeric":
+            names.append(term.variables[0])  # model.matrix names a numeric column by the column
+            continue
         if term.basis != "parametric":
             continue
         combos: list[list[str]] = [[]]
@@ -832,14 +836,30 @@ def _build_model(
     smooth_meta: list[tuple[str, int]] = []
     parametric_vars = [t for t in parsed.terms if isinstance(t, ParametricCall)]
     mains = {t.variables[0] for t in parametric_vars if len(t.variables) == 1}
+    # R's terms() orders the parametric terms by degree, keeping the written order within one degree, and
+    # model.matrix lays the columns out in that order (gam.setup, mgcv.r): main effects, factor or numeric, as
+    # written, then the interactions.
+    parametric_vars.sort(key=lambda t: len(t.variables))
     for pt in parametric_vars:
+        if len(pt.variables) == 1 and not _is_factor(_column(df, pt.variables[0])):
+            if _column(df, pt.variables[0]).dtype.kind == "b":
+                raise HgamNotImplementedError(
+                    f"gam(): the bare term {pt.text!r} is a logical column (dtype bool); R's model.matrix "
+                    f"codes it as one column {pt.text}TRUE, which is not ported. Convert it to strings for a "
+                    "factor, or to 0/1 numbers."
+                )
+            # mgcv counterpart: model.matrix in gam.setup (mgcv.r), mgcv 1.9-4: a bare numeric column is one
+            # unpenalized column of the parametric block, the value itself.
+            need_numeric(pt.variables[0], pt.text)
+            parametric.append(TermSpec(label=pt.text, variables=pt.variables, basis="numeric"))
+            continue
         for v in pt.variables:
             if not _is_factor(_column(df, v)):
                 raise HgamNotImplementedError(
-                    f"gam(): the bare term {pt.text!r} is a numeric column ({v!r}, dtype "
-                    f"{_dtype_name(_column(df, v))}); parametric numeric terms are not in the verified "
-                    f"subset — only factor main effects and a:b ({_COVERAGE} §2.1 parametric "
-                    'row). Model it with s(x, bs="cr") or convert it to strings if it is a factor.'
+                    f"gam(): the interaction {pt.text!r} names a numeric column ({v!r}, dtype "
+                    f"{_dtype_name(_column(df, v))}); a numeric main effect is ported, an interaction with "
+                    f"a numeric column is not — only factor interactions a:b ({_COVERAGE} §2.1 parametric "
+                    "row)."
                 )
         coding = [need_factor(v) for v in pt.variables]
         if len(pt.variables) == 2 and not set(pt.variables) <= mains:
@@ -1082,6 +1102,13 @@ def _build_model(
             "or ti margin in the formula uses. "
             "mgcv ignores such entries; hgam refuses rather than ignore an argument."
         )
+    if not smooth:
+        # gam.setup (mgcv.r) with no smooth leaves no smoothing parameter, and gam fits the parametric
+        # model by gam.fit3 without an outer search; that path is not ported.
+        raise HgamNotImplementedError(
+            "gam(): the formula has no smooth term; mgcv fits a purely parametric model without a smoothing "
+            "parameter search, which is not ported. Add a smooth or fit it as a GLM elsewhere."
+        )
     if select and not allow_unverified_select:
         _refuse_select_with_bare_and_factor_by(smooth)
     if weights is not None:
@@ -1276,7 +1303,7 @@ def gam(
     nsdf = 1 + sum(
         b["end"] - b["start"]
         for b in fit.design["term_blocks"]
-        if any(t.label == b["label"] and t.basis == "parametric" for t in model.terms)
+        if any(t.label == b["label"] and t.basis in ("parametric", "numeric") for t in model.terms)
     )
     used = {v for t in model.terms for v in (*t.variables, t.by) if v is not None}
     if model.offset_column is not None:

@@ -196,11 +196,12 @@ def fit_term_state(term: TermSpec, data: Mapping[str, np.ndarray]) -> TermState:
         group = _codes(data, factor_name, term.n_levels, term)
         built = fs_basis(x, group, term.n_levels, knots, frame=fs_frame(term))
         return TermState(term=term, knots=(knots,), fs_p=built.p_mat)
-    if term.basis in ("re", "parametric"):
+    if term.basis in ("re", "parametric", "numeric"):
         return TermState(term=term)
     raise HgamValidationError(
         f"fit_term_state: TermSpec {term.label!r} has basis={term.basis!r}, which "
-        "predict does not support — only 'cr', 'tp', 'ti', 'te', 't2', 'sz', 'fs', 're' and 'parametric'."
+        "predict does not support — only 'cr', 'tp', 'ti', 'te', 't2', 'sz', 'fs', 're', 'parametric' "
+        "and 'numeric'."
     )
 
 
@@ -312,6 +313,9 @@ def predict_term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.
         assert term.levels is not None
         groups = tuple(_codes(data, v, n, term) for v, n in zip(term.variables, term.levels, strict=True))
         return parametric_design(groups, term.levels)
+    if term.basis == "numeric":
+        # model.matrix (predict.gam, mgcv.r): the column is newdata's value itself.
+        return np.asarray(_column(data, term.variables[0], term), dtype=np.float64).reshape(-1, 1)
     raise HgamValidationError(
         f"predict_term_design: TermSpec {term.label!r} has basis={term.basis!r}, "
         "which predict does not support."

@@ -300,7 +300,7 @@ def test_by_and_factor_together_are_refused() -> None:
 
 def test_every_supported_basis_constructs_a_minimal_term() -> None:
     for basis in SUPPORTED_BASES:
-        if basis == "raw":
+        if basis in ("raw", "numeric"):
             TermSpec(label=f"term-{basis}", variables=("x",), basis=basis)
         elif basis == "sz":
             TermSpec(label=f"term-{basis}", variables=("id", "x"), basis=basis, k=(8,))

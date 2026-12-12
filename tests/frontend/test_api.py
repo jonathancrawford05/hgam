@@ -213,7 +213,7 @@ def test_unsupported_families_are_refused(frame: Frame, family: str) -> None:
 
 
 def test_dtype_and_null_guards(frame: Frame) -> None:
-    with pytest.raises(HgamNotImplementedError, match="numeric column"):
+    with pytest.raises(HgamNotImplementedError, match="no smooth term"):
         gam("y ~ x", frame, "gaussian")
     with pytest.raises(HgamValidationError, match="as a number"):
         gam('y ~ s(g, bs="cr", k=4)', frame, "gaussian")
@@ -263,7 +263,7 @@ def test_factor_levels_follow_r_rules(frame: Frame) -> None:
         )
     with pytest.raises(HgamValidationError, match="at least 2"):
         gam('y ~ g + s(x, bs="cr", k=6)', _with(frame, g=np.array(["only"] * len(frame["x"]))), "gaussian")
-    with pytest.raises(HgamNotImplementedError, match="numeric column"):
+    with pytest.raises(HgamNotImplementedError, match="logical column"):
         gam('y ~ g + s(x, bs="cr", k=6)', _with(frame, g=frame["x"] > 5), "gaussian")
 
 

@@ -43,6 +43,7 @@ __all__ = [
     "build_python_cr_by_factor_term",
     "build_python_cr_term",
     "build_python_parametric_term",
+    "build_python_numeric_term",
     "build_python_cc_term",
     "cc_term_basis",
     "build_python_ps_term",
@@ -780,6 +781,24 @@ def build_python_parametric_term(groups: tuple[np.ndarray, ...], term: TermSpec)
         rank=(),
         knots=None,
     )
+
+
+def build_python_numeric_term(x: np.ndarray, term: TermSpec) -> TermExtract:
+    """mgcv counterpart: ``model.matrix`` for a bare numeric term in ``gam.setup`` (mgcv.r), mgcv 1.9-4.
+
+    A numeric main effect of the formula is one unpenalized column of the parametric model matrix, the
+    value itself: no centring, no penalty, no constraint. Built from ``x`` (the column) and ``term`` alone.
+
+    Args:
+        x: The numeric column, ``(n,)``.
+        term: Must have ``basis="numeric"``.
+    """
+    if term.basis != "numeric":
+        raise HgamValidationError(
+            f"build_python_numeric_term only handles basis='numeric'; {term.label!r} is basis={term.basis!r}."
+        )
+    design = np.asarray(x, dtype=np.float64).reshape(-1, 1)
+    return TermExtract(label=term.label, index_start=0, index_end=1, design=design, s=(), rank=(), knots=None)
 
 
 def build_python_cr_by_factor_term(x: np.ndarray, group: np.ndarray, term: TermSpec) -> TermExtract:

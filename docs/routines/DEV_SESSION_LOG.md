@@ -4,6 +4,7 @@
 
 PR #127 merged first (auto_merge, six conditions listed on the PR; its review's timing note checked and finding 0006 corrected: 0 to 10% a warm call). `production_frame.R` / `.py` record `summary`'s tables and `compare.summary_rows` gates them as 58b's test does.
 Tests: 1319 + 7 skipped → 1321 + 7 skipped (+1 `test_compare_summary_rows_follow_the_gates`, +1 `test_compare_holds_the_benchmark_summary_record_to_58b`). `make lint` clean. No fixture changed.
+**Overlap with #128** (another session's "sixth step": the `re` by block in the indexed accumulation, opened 16:55 UTC while this slice measured): work kept on `dev/2026-12-12-production-stable`, no pull request opened. Its `compare.py` summary gate and docs need rebasing onto #128 once that merges.
 Ladder, tier 1, one thread: 10^6 1.55x, 9 x 10^6 953 / 441 s = 2.16x, 5554 MB; every gated row met (p.table 3.9e-11 / 1.8e-9, non-`re` Chi.sq 8.7e-7, Ref.df exact). With `b$R`'s trailing rows zeroed (the pinned R's `chol`, emulated), every smooth row meets its gate at both rungs (Chi.sq 8.7e-7, p 1.2e-9 of gate).
 
 ## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the indexed X'WX's scatter)

@@ -730,6 +730,10 @@ production path, discrete bam, meets every gate); (b) refuse a REML quasipoisson
 score is ported; (c) make that port the next slice, ahead of slice 6. Recommendation: (c), since hgam returns an
 out-of-gate fit with no warning today, and the gap is measured (with mgcv's stopping scale hgam reaches mgcv's
 point, eta 1.7e-5). Until he answers, #118 waits and the next run does nothing new.
+Jonathan answered "(b) as recommended above" (2026-12-12). Before acting on it, the PR body asks him to confirm,
+because (b) refuses every REML quasipoisson `gam` (hgam has no `sp=`), turning gate-meeting tests into refusals:
+38a/38b, the section 63 and 61b gams, and SETTINGS condition 5 then blocks auto-merge. He picks one of: (b) on #118,
+(c), or (b) as the next slice after #118 merges. Nothing pushed for it yet.
 
 **Next slice: slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
 `gam(..., scale=)` (refused): `bgam.fitd`'s known-scale branch (bam.r: `scale > 0` fixes it, `scale.estimated`

@@ -224,3 +224,14 @@ Comparing them at full size needs mgcv run in the pinned image. `bench.yml` runs
 production frame (see CONTINUATION). The records `production_frame/mgcv_1000000.json` and `mgcv_9000000.json` are
 replaced by this run's, which carry the rows. mgcv's 9 x 10^6 time has now been 413.7, 494.7, 627.1 and 746.3 s
 across four runs on this container class.
+
+## Slice 9, eighth step: the production frame in `bench.yml` (2026-12-12)
+
+`bench.yml` takes a `frame` input (`synthetic`, the default, or `production`). With `production` the mgcv job runs
+`Rscript benchmarks/production_frame.R N mgcv.json` in the pinned image, the hgam job
+`production_frame.py --n N --out hgam.json`, and the compare job `compare.py` as before, which gates the `re`
+rows when the mgcv record's `chol_zeroes_trailing` is true (the pinned R 4.6.1). `whole_years` and `distinct_share`
+are refused with the production frame (neither script takes them), and `n` must be a positive integer. The chain,
+run locally at 10^5 with one repeat (tier 1, mgcv 1.9.1 on R 4.3.3): 29.9 / 43.6 s = 0.68, eta 5.2e-6, se 6.7e-6
+relative, non-`re` Chi.sq 8.6e-5, "All gates met", exit 0. Jonathan dispatches the full-size rungs (10^6 and
+9 x 10^6) once the pull request is merged; those runs decide the `re` rows at full size.

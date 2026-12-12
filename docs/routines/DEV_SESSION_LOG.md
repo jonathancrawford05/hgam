@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-fifteenth slice): PLAN 0.3 slice 9, eighth step (the production frame in `bench.yml`)
+
+No open PR at the start. `bench.yml` gains `frame: production` (runs `production_frame.R` / `.py`; `compare.py` unchanged gates the `re` rows in the pinned R); conflicting inputs fail the job. Changes `.github/`, so it waits for Jonathan's merge.
+Tests: 1325 + 7 skipped → 1325 + 7 skipped (workflow and docs only). `make lint` clean. No fixture changed.
+The chain locally at 10^5, tier 1 (mgcv 1.9.1, R 4.3.3): 0.68x, eta 5.2e-6, all gates met, exit 0. Next: Jonathan dispatches 10^6 and 9 x 10^6; then the 0.3.0 release.
+
 ## 2026-12-12 (hundred-and-fourteenth slice, same run): PLAN 0.3 slice 9, seventh step (the smooth-term rows at full size)
 
 #128 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. The production benchmark records carry `summary()`'s smooth-term rows, and `compare.py` gates them (`summary_rows`). #128's nits done.

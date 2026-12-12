@@ -119,3 +119,24 @@ def test_the_production_summary_against_mgcv(setup, margin):
     margin("production fit, 10^5", "Chi.sq, max rel (reported rows)", reported["chi"], "reported", FIXTURE)
     margin("production fit, 10^5", "p-value, fraction of gate (reported)", reported["p"], "reported", FIXTURE)
     assert held["chi"] < 0.01 and held["p"] <= 1.0
+
+
+def test_compare_holds_the_benchmark_summary_record_to_58b(setup):
+    """``production_frame.summary_record`` (what ``run`` writes) against 58b through ``compare.summary_rows``
+    (slice 9, sixth step): the record has the shape ``production_frame.R``'s ``prod_summary`` gives mgcv's,
+    and every row ``compare.py`` gates at 10^5 passes."""
+    ref, _, fit, _ = setup
+    pf = sys.modules["bench_production_frame_fit"]
+    spec = importlib.util.spec_from_file_location("bench_compare_production", BENCH / "compare.py")
+    assert spec is not None and spec.loader is not None
+    compare = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(compare)
+    rows = compare.summary_rows(pf.summary_record(fit), ref)
+    assert [r.quantity for r in rows][:4] == [
+        "p.table names",
+        "p.table estimate, max abs",
+        "p.table se, max rel",
+        "smooth-term rows",
+    ]
+    assert all(r.ok for r in rows), [r for r in rows if not r.ok]
+    assert any(("every row" in r.quantity) is bool(ref["chol_zeroes_trailing"]) for r in rows[4:])

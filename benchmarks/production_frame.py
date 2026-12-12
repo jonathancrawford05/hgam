@@ -201,6 +201,23 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
         "rows": [int(r) for r in rows],
         "eta": [float(v) for v in np.asarray(b.eta)[rows - 1]],
         "se": [float(v) for v in se],
+        **summary_record(b),
+    }
+
+
+def summary_record(b: Any) -> dict[str, Any]:
+    """``summary``'s tables as ``production_frame.R``'s ``prod_summary`` records ``summary.gam``'s, for
+    ``benchmarks/compare.py``'s :func:`summary_rows`: each smooth row ``[edf, Ref.df, Chi.sq, p-value]`` and
+    the p.table's names, estimates and standard errors."""
+    summary = b.summary()
+    return {
+        "s_names": [t.label for t in summary.smooths],
+        "s_table": [[t.edf, t.ref_df, t.chi_sq, t.p_value] for t in summary.smooths],
+        "p_table": {
+            "names": [r.name for r in summary.parametric],
+            "estimate": [r.estimate for r in summary.parametric],
+            "se": [r.std_error for r in summary.parametric],
+        },
     }
 
 

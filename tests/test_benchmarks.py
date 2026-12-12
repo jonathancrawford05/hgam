@@ -154,6 +154,41 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     assert not next(r for r in rows if r.quantity == "frame").ok
 
 
+def test_compare_summary_rows_follow_the_gates(compare, load_fixture):
+    """``compare.summary_rows`` (0.3 slice 9, sixth step) on section 58b's ``summary`` tables against
+    themselves, then perturbed: Chi.sq past 1% on a non-``re`` row and a changed Ref.df miss; an ``re`` row's
+    Chi.sq and every p-value are reported, not gated, where mgcv's R keeps ``dpstrf``'s unfactored rows, and
+    gated where it zeroes them; records without the tables (the other frames) give no rows."""
+    m = load_fixture("production_frame_1e5")
+    m = {k: m[k] for k in ("s_names", "s_table", "p_table", "random", "chol_zeroes_trailing")}
+
+    def rows(h_table, zeroes, **p_table):
+        h = dict(m, s_table=h_table, p_table=dict(m["p_table"], **p_table))
+        return compare.summary_rows(h, dict(m, chol_zeroes_trailing=zeroes))
+
+    def scaled(i, col, factor):
+        table = [list(r) for r in m["s_table"]]
+        table[i][col] = table[i][col] * factor
+        return table
+
+    fixed = m["random"].index(False)
+    rnd = m["random"].index(True)
+    for zeroes in (False, True):
+        assert all(r.ok for r in rows(m["s_table"], zeroes))
+        assert not all(r.ok for r in rows(scaled(fixed, 2, 1.02), zeroes))
+        assert not all(r.ok for r in rows(scaled(fixed, 1, 2.0), zeroes))
+        assert not all(r.ok for r in rows(m["s_table"], zeroes, se=[2 * v for v in m["p_table"]["se"]]))
+    # An re row's Chi.sq 50% off: reported from an R that keeps the rows, a miss from one that zeroes them.
+    assert all(r.ok for r in rows(scaled(rnd, 2, 1.5), False))
+    assert not all(r.ok for r in rows(scaled(rnd, 2, 1.5), True))
+    # A p-value off by 0.1: reported, or a miss.
+    table = [list(r) for r in m["s_table"]]
+    table[fixed][3] = table[fixed][3] + 0.1
+    assert all(r.ok for r in rows(table, False))
+    assert not all(r.ok for r in rows(table, True))
+    assert compare.summary_rows({}, m) == [] and compare.summary_rows(m, {}) == []
+
+
 # benchmarks/compare_private.py (docs/PLAN.md 0.2, slice 8): its reader and fit of a CSV against mgcv's reader
 # and fit of the same frame (make_fixtures.R section 57, benchmarks/compare_private.R).
 

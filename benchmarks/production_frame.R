@@ -77,6 +77,19 @@ prod_fit <- function(d, formula = prod_formula, knots = NULL) {
       discrete = TRUE, select = TRUE, scale = disp_grain, nthreads = 1)
 }
 
+# summary.gam's tables, recorded as make_fixtures.R section 58b records them, so benchmarks/compare.py can hold
+# the smooth-term rows at every rung (PLAN 0.3 slice 9, sixth step). random: which smooths reTest treats as
+# random; chol_zeroes_trailing: whether this R's chol(pivot = TRUE) zeroes the rows dpstrf leaves unfactored
+# (section 72c's rank-3 case; R 4.3.3 keeps them, the pinned R 4.6.1 zeroes them).
+prod_summary <- function(b) {
+  s <- summary(b)
+  list(random = unname(sapply(b$smooth, function(m) isTRUE(m$random))), xwx_rank = attr(b$R, "rank"),
+       chol_zeroes_trailing = all(suppressWarnings(chol(crossprod(matrix(c(3, 1, 4, 2, 6, 5, 9, 7, 9, 8, 4, 6, 3, 3, 8,
+         9, 5, 0), 3)), pivot = TRUE))[4:6, ] == 0),
+       s_names = rownames(s$s.table), s_table = unname(s$s.table),
+       p_table = list(names = rownames(s$p.table), estimate = unname(s$p.table[, 1]), se = unname(s$p.table[, 2])))
+}
+
 prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
   d <- prod_frame(n, companies, treaties)
   b <- prod_fit(d)  # warm-up
@@ -85,7 +98,7 @@ prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
     gc()
     times[r] <- system.time(b <- prod_fit(d))[["elapsed"]]
   }
-  c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
+  c(bench_summary(b, n), prod_summary(b), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
                               frame = "production", companies = companies, treaties = treaties))
 }
 

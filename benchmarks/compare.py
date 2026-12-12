@@ -3,8 +3,9 @@
 Usage: ``python benchmarks/compare.py HGAM.json MGCV.json``
 
 Checks the key results (structure exact; eta 1e-3 absolute; per-term edf 0.05 absolute or 1%, whichever is
-larger; se 1% relative) and the run-time and memory gates of "Run time and memory on large data" (hgam's
-median time at most 2.5 times mgcv's on the synthetic frame and no slower on the whole-year frame or private
+larger; se 1% relative; ``summary``'s rows where both records carry them, :func:`summary_rows`) and the
+run-time and memory gates of "Run time and memory on large data" (hgam's median time at most 2.5 times
+mgcv's on the synthetic frame and no slower on the whole-year frame or private
 data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; time
 and memory are reported, not gated, for ``[fast]`` or an override). Prints a Markdown table
 (``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated term by term,
@@ -83,6 +84,54 @@ def key_result_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     return rows
 
 
+def summary_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
+    """``summary.gam``'s tables, where both records carry them (the production frame, PLAN 0.3 slice 9, sixth
+    step), at the gates of docs/PRIORITIES.md: p.table estimate 1e-3 absolute and se 1% relative; per smooth
+    row Ref.df exact, Chi.sq 1% relative, p-value 1e-3 absolute or 1% relative, whichever is larger.
+
+    As ``tests/test_production_fit.py`` holds section 58b: where mgcv's R keeps the rows
+    ``chol(pivot = TRUE)`` leaves unfactored (``chol_zeroes_trailing`` false, R 4.3.3), mgcv's p-values and
+    its ``re`` rows follow those rows, so only Ref.df and Chi.sq of the non-``re`` rows are gated and the rest
+    is reported. An R that zeroes them (the pinned R 4.6.1) has every row gated."""
+    if "s_table" not in h or "s_table" not in m:
+        return []
+    hp, mp = h["p_table"], m["p_table"]
+    rows = [Row("p.table names", f"{len(hp['names'])}", "exact", hp["names"] == mp["names"])]
+    if hp["names"] == mp["names"]:
+        est = float(np.max(np.abs(np.asarray(hp["estimate"]) - np.asarray(mp["estimate"]))))
+        se = float(np.max(np.abs(np.asarray(hp["se"]) / np.asarray(mp["se"]) - 1.0)))
+        rows.append(Row("p.table estimate, max abs", f"{est:.2e}", "1e-3 abs", est <= 1e-3))
+        rows.append(Row("p.table se, max rel", f"{se:.2e}", "1% rel", se <= 1e-2))
+    same = h["s_names"] == m["s_names"]
+    rows.append(Row("smooth-term rows", f"{len(h['s_names'])} / {len(m['s_names'])}", "same labels", same))
+    if not same:
+        return rows
+    every_row = bool(m["chol_zeroes_trailing"])
+    held = {"chi": 0.0, "p": 0.0}
+    reported = {"chi": 0.0, "p": 0.0}
+    ref_df_ok, n_held = True, 0
+    for rnd, hr, mr in zip(m["random"], h["s_table"], m["s_table"], strict=True):
+        d_chi = abs(float(hr[2]) / float(mr[2]) - 1.0)
+        d_p = abs(float(hr[3]) - float(mr[3])) / max(1e-3, 0.01 * abs(float(mr[3])))
+        if every_row or not rnd:
+            ref_df_ok = ref_df_ok and float(hr[1]) == float(mr[1])
+            held["chi"] = max(held["chi"], d_chi)
+            n_held += 1
+        else:
+            reported["chi"] = max(reported["chi"], d_chi)
+        bucket = held if every_row else reported
+        bucket["p"] = max(bucket["p"], d_p)
+    scope = "every row" if every_row else f"{n_held} non-re rows (mgcv's R keeps dpstrf's unfactored rows)"
+    rows.append(Row(f"Ref.df, {scope}", "equal" if ref_df_ok else "differs", "exact", ref_df_ok))
+    rows.append(Row(f"Chi.sq, max rel, {scope}", f"{held['chi']:.2e}", "1% rel", held["chi"] <= 1e-2))
+    if every_row:
+        rows.append(Row("p-value, worst share of gate", f"{held['p']:.2e}", "<= 1", held["p"] <= 1.0))
+    else:
+        rows.append(Row("Chi.sq, max rel, re rows", f"{reported['chi']:.2e}", "reported", True))
+        rows.append(Row("p-value, worst share of gate", f"{reported['p']:.2e}", "reported", True))
+    return rows
+
+
 TIME_RATIO = {"synthetic": 2.5, "whole_years": 1.0, "private": 1.0, "production": 2.5}
 """The largest hgam / mgcv time ratio each frame may show (docs/PRIORITIES.md, revised 2026-12-11 on PR #105):
 within 2.5x on the synthetic frame, no slower on whole years. Private data (``compare_private.py``) is
@@ -152,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
         h = json.load(fh)
     with open(args[1]) as fh:
         m = json.load(fh)
-    rows = key_result_rows(h, m) + run_time_rows(h, m)
+    rows = key_result_rows(h, m) + summary_rows(h, m) + run_time_rows(h, m)
     print(f"## Large-frame benchmark, n = {h['n']}, {h.get('frame', 'synthetic')} frame\n")
     print(f"hgam {h.get('version', '?')} against mgcv {m.get('version', '?')}.\n")
     if "kernel" in h:

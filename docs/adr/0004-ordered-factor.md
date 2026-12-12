@@ -20,7 +20,8 @@ are NumPy and SciPy only, so a pandas `Categorical(ordered=True)` cannot be the 
   dependency.
 - As a smooth's factor `by`, an ordered `Factor` expands as `smoothCon` does: one by-smooth per level but the
   first (after `drop.unused.levels`, as `model.frame` drops them before `smoothCon` sees the factor). A one-level
-  ordered factor keeps its only level, as mgcv's `length(lev) > 1` test does.
+  factor (ordered or not) is refused earlier with `HgamValidationError` ("factor ... has 1 level(s); mgcv needs at
+  least 2"), so the `len(levels) > 1` guard that mirrors mgcv's `length(lev) > 1` is not reached.
 - Anywhere else (a parametric term, the factor of `re`, `fs` or `sz`) an ordered `Factor` is refused by name: R
   codes it with `contr.poly`, which is not ported.
 - An ordered categorical from another library (an object whose `ordered` or `dtype.ordered` is `True`) stays

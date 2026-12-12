@@ -724,6 +724,13 @@ hgam's quasipoisson `score.scale` is not mgcv's and its newton stops early on th
 `score.scale` line; with `conv.tol` 1e-6/90 it reaches mgcv's point). `tests/test_ordered_by.py` replaces
 `test_production_frame`'s "6 ordered by" refusal case. Slice 5 is done. Tests: 1269 + 7 skipped.
 
+**Open question for Jonathan (PR #118, review of `c547a51`).** The quasipoisson REML gam miss (eta 3.0e-3, gate
+1e-3) is a key result, so it is his call: (a) accept the deferral as written (DEFERRED's `score.scale` line; the
+production path, discrete bam, meets every gate); (b) refuse a REML quasipoisson `gam` with estimated sp until the
+score is ported; (c) make that port the next slice, ahead of slice 6. Recommendation: (c), since hgam returns an
+out-of-gate fit with no warning today, and the gap is measured (with mgcv's stopping scale hgam reaches mgcv's
+point, eta 1.7e-5). Until he answers, #118 waits and the next run does nothing new.
+
 **Next slice: slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
 `gam(..., scale=)` (refused): `bgam.fitd`'s known-scale branch (bam.r: `scale > 0` fixes it, `scale.estimated`
 FALSE) for a discrete quasipoisson bam first, since that is the production path; `summary`, `vcov` and `predict` use

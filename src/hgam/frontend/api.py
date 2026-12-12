@@ -127,13 +127,19 @@ def r_factor_levels(values: Sequence[str], collation: Literal["C", "en_US"] | No
 
 @dataclass(frozen=True)
 class Factor:
-    """A factor column with a stated level order: R's ``factor(values, levels=levels)``.
+    """A factor column with a stated level order: R's ``factor(values, levels=levels)``, or with
+    ``ordered=True`` R's ``factor(values, levels=levels, ordered=TRUE)``.
 
     A plain string array is also a factor, with levels sorted as R sorts them
-    (:func:`r_factor_levels`); use this type only to fix the order yourself."""
+    (:func:`r_factor_levels`); use this type only to fix the order yourself, or to mark a factor
+    ordered. An ordered factor is ported only as a smooth's ``by`` (ADR 0004): ``smoothCon``'s
+    factor-``by`` branch (smooth.r, mgcv 1.9-4) makes no smooth for its first level. Anywhere else
+    (a parametric term, a ``re``, ``fs`` or ``sz`` factor) R codes it with ``contr.poly``, which is not
+    ported, so it is refused by name."""
 
     values: Sequence[str] | np.ndarray
     levels: Sequence[str]
+    ordered: bool = False
 
 
 Column = np.ndarray | Factor
@@ -494,12 +500,12 @@ def _column(df: Mapping[str, object], name: str) -> Column:
         getattr(col, "ordered", False) is True
         or getattr(getattr(col, "dtype", None), "ordered", False) is True
     ):
-        # An ordered categorical (pandas' Categorical(ordered=True)) is R's ordered factor: model.matrix
-        # codes it with contr.poly, and smoothCon's factor-by branch (smooth.r, mgcv 1.9-4) drops its first
-        # level's smooth. Neither is ported, and np.asarray would silently make it an unordered factor.
+        # An ordered categorical (pandas' Categorical(ordered=True)) is R's ordered factor; np.asarray would
+        # silently make it an unordered factor. Only hgam's own Factor(..., ordered=True) is read as one.
         raise HgamNotImplementedError(
-            f"gam(): column {name!r} is an ordered factor; ordered factors (contr.poly coding, and the "
-            "reference level an ordered by variable drops in smoothCon) are not ported. Pass it unordered."
+            f"gam(): column {name!r} is an ordered categorical of another library; pass it as "
+            "hgam.frontend.api.Factor(values, levels, ordered=True) (an ordered factor is ported as a "
+            "smooth's by= only)."
         )
     arr = np.asarray(col)
     if arr.ndim != 1:
@@ -825,7 +831,15 @@ def _build_model(
             )
         data[name] = _numeric(df, name)
 
-    def need_factor(name: str) -> _FactorCoding:
+    def need_factor(name: str, where: str, *, ordered_by: bool = False) -> _FactorCoding:
+        col = _column(df, name)
+        if isinstance(col, Factor) and col.ordered and not ordered_by:
+            # R codes an ordered factor with contr.poly (model.matrix, and the re / fs / sz constructors'
+            # model.matrix calls); only smoothCon's factor-by branch is ported for it (ADR 0004).
+            raise HgamNotImplementedError(
+                f"gam(): {where} uses the ordered factor {name!r}; an ordered factor is ported only as a "
+                "smooth's by= (R codes it with contr.poly elsewhere, which is not ported). Pass it unordered."
+            )
         if name not in codings:
             codings[name] = _factor_coding(df, name)
             data[name] = codings[name].encode(_column(df, name), name)
@@ -861,7 +875,7 @@ def _build_model(
                     f"a numeric column is not — only factor interactions a:b ({_COVERAGE} §2.1 parametric "
                     "row)."
                 )
-        coding = [need_factor(v) for v in pt.variables]
+        coding = [need_factor(v, pt.text) for v in pt.variables]
         if len(pt.variables) == 2 and not set(pt.variables) <= mains:
             raise HgamNotImplementedError(
                 f"gam(): the interaction {pt.text} needs both main effects "
@@ -914,7 +928,7 @@ def _build_model(
                     f"{factor_name!r} is not a factor column."
                 )
             need_numeric(smoothed, call.text)
-            levels = need_factor(factor_name).levels
+            levels = need_factor(factor_name, call.text).levels
             # select=True: smoothCon's null.space.penalty need.full branch (smooth.r, mgcv 1.9-4) appends U U'
             # for the null space of the summed per-level penalties; the engine's null_space_penalty builds it.
             smooth.append(
@@ -948,7 +962,7 @@ def _build_model(
             factor_name = call.variables[is_factor.index(True)]
             smoothed = call.variables[is_factor.index(False)]
             need_numeric(smoothed, call.text)
-            levels = need_factor(factor_name).levels
+            levels = need_factor(factor_name, call.text).levels
             smooth.append(
                 TermSpec(
                     label=call.text,
@@ -964,7 +978,7 @@ def _build_model(
             smooth_meta.append((call.text, call.k * len(levels)))
         elif call.basis == "re":
             refuse_knots(call.variable, call.text)
-            levels = need_factor(call.variable).levels
+            levels = need_factor(call.variable, call.text).levels
             re_label = call.text
             if call.by is not None:
                 # smoothCon (smooth.r), numeric by: the indicator's rows times the by values, labelled
@@ -1065,7 +1079,11 @@ def _build_model(
                 smooth_meta.append((call.text, call.k))
             elif _is_factor(_column(df, call.by)):
                 # smoothCon (smooth.r) expands by= alike for every basis; ts is tp and cs is cr, shrunk.
-                levels = need_factor(call.by).levels
+                levels = need_factor(call.by, call.text, ordered_by=True).levels
+                by_col = _column(df, call.by)
+                # smoothCon: "if (is.ordered(by)&&length(lev)>1) lev <- lev[-1]", no smooth for the first
+                # (reference) level of an ordered by; the rest keep their level index and label.
+                first = 1 if isinstance(by_col, Factor) and by_col.ordered and len(levels) > 1 else 0
                 for spec in factor_by_terms(
                     base_label=call.text,
                     variable=call.variable,
@@ -1076,7 +1094,7 @@ def _build_model(
                     level_labels=tuple(f"{call.by}{lv}" for lv in levels),
                     basis=by_basis,
                     shrink=by_shrink,
-                ):
+                )[first:]:
                     smooth.append(spec)
                     smooth_meta.append((spec.label, call.k))
             else:

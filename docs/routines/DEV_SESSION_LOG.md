@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-third slice, same run): PLAN 0.3 slice 5, second step (ordered factor `by`)
+
+`Factor(..., ordered=True)` (ADR 0004); as a smooth's `by` no smooth for the first level (`smoothCon`), refused elsewhere by name. New fixture section 66 (`ordered_by`), only that section run locally. PR #117 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. Slice 5 done.
+Tests: 1259 + 7 skipped → 1269 + 7 skipped (+11 `tests/test_ordered_by.py`; −1 refusal-only "6 ordered by" case replaced by them). `make lint` clean.
+Tier 1, mgcv 1.9.1: poisson REML gam eta 7.7e-12, se 2.3e-11, edf 1.2e-9 of gate; discrete quasipoisson bam eta 2.0e-11, se 2.0e-11, edf 2.4e-7 of gate; predicts alike.
+Deferred: a quasipoisson REML gam of the same formula misses (eta 3.0e-3) because hgam's quasipoisson `score.scale` is not mgcv's (DEFERRED; the gam fixture is poisson).
+
 ## 2026-12-12 (hundred-and-second slice): PLAN 0.3 slice 5, first step (`m` on `cr`)
 
 `s(x, bs="cr", m=...)` accepted (numeric literal or `c()`), no effect, as mgcv's cr constructor never reads `p.order` (ADR 0003); refused elsewhere. New fixture section 65 (`cr_m`), only that section run locally (append-only change).

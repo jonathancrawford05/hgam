@@ -1801,4 +1801,25 @@ put("cr_m", list(n = 1e4, companies = 10, treaties = 100,
   diff_without_m = list(coef = max(abs(coef(b65) - coef(b65_0))),
                         eta = max(abs(b65$linear.predictors - b65_0$linear.predictors)),
                         sp = max(abs(b65$sp - b65_0$sp)))))
+# 66. An ordered factor by (docs/PLAN.md 0.3, slice 5, second step; ADR 0004): smoothCon's factor-by branch (smooth.r)
+# makes no smooth for an ordered by's first level ("if (is.ordered(by)&&length(lev)>1) lev <- lev[-1]"), so
+# s(age, by = Smoke_o) is one smooth, s(age):Smoke_oS, with its sum-to-zero constraint, beside the bare s(age). Section
+# 59's frame (10^4 rows, 10 companies, 100 treaties): a REML poisson gam and a discrete fREML quasipoisson bam (the
+# production path) of the same formula; the key results and predict on rows 10001 to 12000 (nd63) for each. The gam is
+# poisson because a quasipoisson REML gam of this formula sits on a flat ridge in the by smooth's sp, where hgam's
+# newton stops early: its quasipoisson score.scale is not mgcv's (docs/DEFERRED.md).
+f66 <- deaths ~ Smoke + s(age, bs = "cr") + s(age, by = Smoke_o, bs = "cr", m = 1) + s(duration, bs = "cr") +
+  offset(log_exposure_adj)
+stopifnot(is.ordered(d59$Smoke_o), identical(levels(d59$Smoke_o), c("NS", "S")))
+g66 <- gam(f66, family = poisson, data = d59, method = "REML")
+b66 <- bam(f66, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE)
+stopifnot(isTRUE(g66$converged), isTRUE(b66$converged), length(g66$smooth) == 3, g66$smooth[[2]]$by.level == "S")
+pg66 <- predict(g66, newdata = nd63, se.fit = TRUE)
+pb66 <- predict(b66, newdata = nd63, se.fit = TRUE)
+put("ordered_by", list(n = 1e4, companies = 10, treaties = 100,
+  term_coef = sapply(g66$smooth, function(s) s$last.para - s$first.para + 1),
+  gam = c(bench_summary(g66, 1e4), list(scale = g66$scale)),
+  gam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pg66$fit), se = as.numeric(pg66$se.fit)),
+  bam = c(bench_summary(b66, 1e4), list(scale = b66$scale)),
+  bam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pb66$fit), se = as.numeric(pb66$se.fit))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

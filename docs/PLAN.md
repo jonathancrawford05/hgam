@@ -150,6 +150,8 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
 4. **Numeric parametric terms** (gap 1), in `gam` and the compact design (`terms2tensor`'s numeric margins) (first step, `gam` and its predict held to section 63, terms ordered by degree held to section 63b, done 2026-12-12; second step, the compact design and `predict.bamd` held to section 64, done 2026-12-12. Slice 4 is done).
 5. **Ordered factor `by`** (gap 6) and **`m` on `cr`** (gap 2): `smoothCon`'s ordered branch; `m` accepted on `cr`
    because mgcv's `cr` constructor never reads it (an ADR records that, with the fixture showing equal fits).
+   (First step, `m` on `cr`, ADR 0003, section 65, done 2026-12-12; second step, `Factor(..., ordered=True)` as a
+   smooth's `by`, ADR 0004, section 66, done 2026-12-12. Slice 5 is done.)
 6. **Fixed scale** (gap 4): `bgam.fitd`'s and `gam`'s known-scale branches; `summary`, `vcov` and `predict` use
    the fixed scale. Held to mgcv fits with `scale` fixed, for quasipoisson and gaussian.
 7. **Offset with prior weights** (gap 7): `discrete.mf`'s parametric frame carrying both; held to a discrete `bam`

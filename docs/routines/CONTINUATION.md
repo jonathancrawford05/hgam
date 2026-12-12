@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`). Before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`). Before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -711,16 +711,46 @@ quasipoisson with `m = 1` on `s(age)` and `m = c(3, 2)` on `s(duration)`): mgcv'
 rel, edf 4.0e-7 of gate (tier 1, mgcv 1.9.1). `tests/test_cr_m.py` replaces `test_production_frame`'s "2 m on cr"
 refusal case; `test_formula`'s `m=` refusal case now uses `bs="tp"`. Tests: 1259 + 7 skipped.
 
-**Next slice: slice 5, second step: the ordered factor `by` (gap 6).** `smoothCon`'s ordered branch (smooth.r): for
-an ordered factor `by`, no smooth for the first level; one by-smooth per other level, labelled `s(age):Smoke_oS`,
-with its constraint (58c: 9 coefficients at k = 10). Needs the API decision first: hgam has no ordered factor type
-(the benchmark's `OrderedFactor` dataclass, refused by `_column`). Options: (a) a public `hgam.OrderedFactor` (or
-`Factor(..., ordered=True)`), (b) accept pandas `Categorical(ordered=True)` only behind an optional extra. Recommend
-(a) `Factor(..., ordered=True)`, a flag on the existing type: no new dependency, mirrors R's `factor(ordered=)`.
-This is an API choice a later session might reopen, so it gets an ADR. Fixture: 58c's `ordered_by` fit (labels,
-coefficient counts) plus a new section holding eta / se / edf of `deaths ~ Smoke + s(age, bs="cr") + s(age,
-by=Smoke_o, bs="cr", m=1) + offset(...)` in `gam` and `bam(discrete = TRUE)`; replace the "6 ordered by" refusal
-case.
+**Slice 5, second step done (2026-12-12, hundred-and-third slice, same run, PR on `dev/2026-12-12-ordered-by`).**
+`Factor(values, levels, ordered=True)` is hgam's ordered factor (ADR 0004). As a smooth's factor `by` it expands as
+`smoothCon` does: no smooth for the first level (after unused levels are dropped), one per other level, labelled
+`s(age):Smoke_oS`. Anywhere else (parametric term, `re` / `fs` / `sz` factor) it is refused by name (`contr.poly`
+not ported); another library's ordered categorical stays refused. `benchmarks/production_frame.py` uses it for
+`Smoke_o` (its `OrderedFactor` dataclass is gone). Section 66 (`ordered_by`, section 59's frame, `Smoke + s(age) +
+s(age, by=Smoke_o, m=1) + s(duration) + offset`): REML poisson gam eta 7.7e-12, se 2.3e-11, edf 1.2e-9 of gate,
+predict 7.7e-12 / 2.3e-11; discrete quasipoisson bam eta 2.0e-11, se 2.0e-11, edf 2.4e-7 of gate, predict 2.0e-11 /
+2.0e-11 (tier 1, mgcv 1.9.1). The gam is poisson because a quasipoisson REML gam of this formula misses (eta 3.0e-3):
+hgam's quasipoisson `score.scale` is not mgcv's and its newton stops early on the by smooth's flat ridge (DEFERRED,
+`score.scale` line; with `conv.tol` 1e-6/90 it reaches mgcv's point). `tests/test_ordered_by.py` replaces
+`test_production_frame`'s "6 ordered by" refusal case. Slice 5 is done. Tests: 1269 + 7 skipped.
+
+**Decided (Jonathan, 2026-12-12, in the development session that opened #118): option (c).** #118 merges as it
+stands, and the next slice ports mgcv's quasipoisson REML score so the newton search stops where mgcv's does. The
+quasipoisson REML gam miss is a key result, so this slice comes before slice 6.
+
+**Next slice: quasipoisson REML score in `newton`'s `score.scale` (ahead of slice 6).** Today
+`mgcv_reml_score_offset` (`gam_reml.py`) returns 0.0 for every free-scale family, so `score_scale` in
+`gam_reml_newton.py` uses hgam's profiled score (about 9.3e3 on section 66's formula) where mgcv's `gcv.ubre` is
+about 1.0e2. The stopping test (`5 * score.scale * conv.tol`) is then about 90 times looser, and on a flat ridge
+hgam stops early: section 66's formula as a REML quasipoisson gam stops after 6 iterations, by-smooth sp 1.6e5 against
+mgcv's 1.2e7 (13 iterations), eta 3.0e-3 and se 1.2e-2 relative off mgcv (gates 1e-3, 1%). With `conv.tol` 1e-6/90,
+hgam reaches mgcv's point (eta 1.7e-5). Port from `gam.fit3` (gam.fit3.r, mgcv 1.9-4): the scale-unknown `REML`
+with quasipoisson's `ls` from `fix.family.ls` (extended quasi-likelihood: `-nobs*log(scale)/2 + sum(log(w))/2`) and
+`scale.est`. Check whether mgcv's `newton` also carries `log(scale)` as an extra coordinate for this family
+(DEFERRED's `score.scale` line). Hold it as follows:
+(1) hgam's score plus the new offset equals mgcv's `gcv.ubre` on sections 38a and 66;
+(2) a new fixture section, section 66's formula as a REML quasipoisson gam (`family = quasipoisson`, `method = "REML"`),
+meets eta / se / edf / predict at default `conv.tol`;
+(3) every existing quasipoisson REML gam (38a, 38b, 61b, 63) still meets its gates.
+Also check whether quasibinomial and Gamma have the same gap; port them only if the same `ls` code covers them, and
+otherwise add one DEFERRED line each. When it lands, remove the quasipoisson part of DEFERRED's `score.scale` line.
+After it: slice 6, first step, below.
+
+**Slice 6, first step: fixed scale (gap 4).** `hgam.bam(..., scale=)` (today a `TypeError`) and
+`gam(..., scale=)` (refused): `bgam.fitd`'s known-scale branch (bam.r: `scale > 0` fixes it, `scale.estimated`
+FALSE) for a discrete quasipoisson bam first, since that is the production path; `summary`, `vcov` and `predict` use
+the fixed scale. Fixture: section 59's frame, `bam(discrete = TRUE, scale = 1.25)` quasipoisson, key results and
+`vcov` / se; replace `test_production_frame`'s fixed-scale refusal tests.
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on
@@ -924,4 +954,4 @@ The CHANGELOG speed sentence is qualified (`e30f965`). Waiting for Jonathan's de
 
 **Final ladder (2026-12-11, `016fd24`): every gate met.** Synthetic 1.09 / 0.47 / 1.24 at 10^5 / 10^6 / 10^7. At 3 x 10^7, hgam alone: 1082 s, 7807 MB. Whole years at 10^7: 0.17. CHANGELOG updated from it. Jonathan merges #105 and tags `v0.2.0`. After the tag, 0.2 is done: read `docs/PLAN.md` for the next milestone (finding 0004's threads and finding 0005's one-machine gate are listed for 0.3) and write its first slice here before starting it.
 
-**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: 0.3 slice 5, second step (ordered factor `by`).
+**Next slice.** 0.2 is done (`v0.2.0`). The next slice is under "Next slice" above: the quasipoisson REML score in `score.scale` (Jonathan chose (c) on #118), then 0.3 slice 6.

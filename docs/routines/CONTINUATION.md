@@ -680,7 +680,7 @@ column is a `TermSpec(basis="numeric")`: one unpenalised column, the value itsel
 mgcv.r), built by `build_python_numeric_term` and predicted by `predict_term_design`; named by the column in
 `parametric_coefficient_names` and counted in `nsdf`. The front end sorts parametric terms by degree, keeping the
 written order within one (R's `terms`), so `A + A:B + x + B` gives `(Intercept), Ab, x, Bq, Br, Ab:Bq, Ab:Br` (checked
-in R). Refused by name: a numeric column in an interaction, a logical (bool) column (`gTRUE` coding), a formula
+in R and held to section 63b, `numeric_parametric_order`: names and model matrix exact, eta 8.4e-12). Refused by name: a numeric column in an interaction, a logical (bool) column (`gTRUE` coding), a formula
 with no smooth (was an IndexError; mgcv fits it without an sp search), and `bam(discrete=True)` with a numeric term
 (`discrete._smooth_groups`: "the numeric parametric term ... is not discretised"). Section 63
 (`numeric_parametric`, section 59's frame, `Pfd_NTelite_Eff + Smoke + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age) +

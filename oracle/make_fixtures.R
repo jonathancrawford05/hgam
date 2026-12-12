@@ -1760,4 +1760,14 @@ put("numeric_parametric", list(n = 1e4, companies = 10, treaties = 100,
   coef = unname(coef(g63)),
   gam = c(bench_summary(g63, 1e4), list(scale = g63$scale)),
   predict = list(first_row = 10000, n = 2000, eta = as.numeric(p63$fit), se = as.numeric(p63$se.fit))))
+# 63b. Term order (R's terms: main effects in written order, numeric or factor, then interactions): an interaction
+# written before a main effect. A small seeded Poisson gam; the parametric names and model matrix rows.
+set.seed(63); n <- 200
+d63b <- data.frame(A = factor(c("a", "b")[sample(2, n, TRUE)]), B = factor(c("p", "q", "r")[sample(3, n, TRUE)]),
+                   x = rnorm(n), z = runif(n))
+d63b$y <- rpois(n, exp(0.3 * d63b$x + 0.5 * d63b$z))
+g63b <- gam(y ~ A + A:B + x + B + s(z, bs = "cr", k = 5), family = poisson, data = d63b, method = "REML")
+put("numeric_parametric_order", list(data = list(A = as.character(d63b$A), B = as.character(d63b$B), x = d63b$x,
+  z = d63b$z, y = d63b$y), names = names(coef(g63b))[1:g63b$nsdf],
+  X_para = unname(model.matrix(g63b)[, 1:g63b$nsdf]), eta = unname(g63b$linear.predictors)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

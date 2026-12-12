@@ -141,20 +141,20 @@ def test_numeric_term_is_the_column_itself():
         TermSpec(label="x", variables=("x",), basis="numeric", k=(5,))
 
 
-def test_terms_of_one_degree_keep_the_written_order_and_interactions_follow():
-    """R's ``terms``: main effects as written (numeric or factor), then interactions, whatever the written
-    order of the interaction."""
-    rng = np.random.default_rng(63)
-    n = 200
-    data = {
-        "A": np.array(["a", "b"])[rng.integers(0, 2, n)],
-        "B": np.array(["p", "q", "r"])[rng.integers(0, 3, n)],
-        "x": rng.normal(size=n),
-        "z": rng.uniform(0, 1, n),
-    }
-    data["y"] = rng.poisson(np.exp(0.3 * data["x"] + 0.5 * data["z"]))
+def test_terms_of_one_degree_keep_the_written_order_and_interactions_follow(load_fixture, margin):
+    """Section 63b: R's ``terms`` puts main effects in written order (numeric or factor), then interactions,
+    whatever the written order. ``y ~ A + A:B + x + B``: names and model matrix exact, eta at its gate."""
+    ref = load_fixture("numeric_parametric_order")
+    data = {k: np.asarray(v) for k, v in ref["data"].items()}
     fit = hgam.gam("y ~ A + A:B + x + B + s(z, bs='cr', k=5)", data, "poisson", method="REML")
-    assert fit.parametric_names == ("(Intercept)", "Ab", "x", "Bq", "Br", "Ab:Bq", "Ab:Br")
+    assert list(fit.parametric_names) == ref["names"]
+    x_ref = np.asarray(ref["X_para"], dtype=np.float64)
+    x = np.asarray(fit.design["x"], dtype=np.float64)[:, : x_ref.shape[1]]
+    d_x = float(np.max(np.abs(x - x_ref)) / np.max(np.abs(x_ref)))
+    d_eta = float(np.max(np.abs(np.asarray(fit.eta) - np.asarray(ref["eta"]))))
+    margin("numeric parametric order", "model matrix, max rel", d_x, "1e-8 rel", "numeric_parametric_order")
+    margin("numeric parametric order", "eta, max abs", d_eta, "1e-3 abs", "numeric_parametric_order")
+    assert d_x < 1e-8 and d_eta < 1e-3
 
 
 def test_a_numeric_column_in_an_interaction_is_refused(setup):

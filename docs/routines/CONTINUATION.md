@@ -1,6 +1,6 @@
 # Continuation
 
-Last updated: 2026-12-12, the hundred-and-sixth slice: PLAN 0.3 slice 7 (offset with prior weights in a discrete `bam`, PR on `dev/2026-12-12-offset-weights`). Before that: 2026-12-12, the hundred-and-fifth slice: PLAN 0.3 slice 6, first step (fixed scale in a discrete quasipoisson `bam`, PR #120, merged). Before that: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (PR #119, merged). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
+Last updated: 2026-12-12, the hundred-and-seventh slice: PLAN 0.3 slice 8 (`select=True` beside a two-level factor `by` in a discrete `bam`, PR on `dev/2026-12-12-select-by-draws`). Before that: 2026-12-12, the hundred-and-sixth slice: PLAN 0.3 slice 7 (offset with prior weights in a discrete `bam`, PR #121, merged). Before that: 2026-12-12, the hundred-and-fifth slice: PLAN 0.3 slice 6, first step (fixed scale in a discrete quasipoisson `bam`, PR #120, merged). Before that: 2026-12-12, the hundred-and-fourth slice: the quasipoisson REML score in `newton`'s `score.scale` (PR #119, merged). Before that: 2026-12-12, the hundred-and-third slice: PLAN 0.3 slice 5, second step (ordered factor `by`, PR #118, merged); before that: 2026-12-12, the hundred-and-second slice: PLAN 0.3 slice 5, first step (`m` on `cr`, PR #117, merged); before that: 2026-12-12, the hundred-and-first slice: PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design, PR #116, merged); before that: 2026-12-12, the hundredth slice: PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`, PR #115, merged); before that: 2026-12-11, the ninety-ninth slice: PLAN 0.3 slice 3, second step (discrete `predict` with a numeric `by` on `re`, PR #114, merged); before that: 2026-12-11, the ninety-eighth slice: PLAN 0.3 slice 3, first step (numeric `by` on `re`, PR #113, merged); before that: 2026-12-11, the ninety-seventh slice: PLAN 0.3 slice 2, third step (`predict` with `re`); before that: 2026-12-11, the ninety-sixth slice: PLAN 0.3 slice 2, second step (indexed X'WX for `re`, PR #111, merged); before that: 2026-12-11, the ninety-fifth slice: PLAN 0.3 slice 2, first step (`re` in the compact design); before that: 2026-12-11, the ninety-fourth slice (the production-shaped frame, PR #109); before that: 2026-12-11, the ninety-third slice (the dense-design guard); before that: 2026-12-11, 0.3 planned (Jonathan's "slice 7": the production specification); before that: 2026-12-06, the ninety-first slice: PLAN 0.2 slice 8, second step (0.2.0 release prep).
 Branches of merged PRs `dev/2026-12-12-quasi-score`, `dev/2026-12-05-diagxvxd`, `dev/2026-12-05-chunked-predict`, `dev/2026-12-05-term-state-memory`, `dev/2026-12-06-fit-memory-step2`, `dev/2026-12-06-fit-memory-step3`, `dev/2026-12-06-gate-rss` and `dev/2026-12-06-compare-private` could not be deleted (the
 session's proxy refuses branch deletion), so Jonathan may delete them. Read `docs/PRIORITIES.md` before choosing work.
 
@@ -771,17 +771,31 @@ predict.gam: eta 1.2e-10, se 4.0e-10 rel (tier 1, mgcv 1.9.1). `tests/test_offse
 `test_fit_memory`'s discrete case now keeps its offset (with a varying column: a one-valued column is refused by
 `discrete.mf`'s padding). Tests: 1290 + 7 skipped.
 
-**Next slice: 0.3 slice 8 (gap 5), `select = TRUE` beside a factor `by`.** The production fit now stops only at
-ADR-258's refusal (`_refuse_select_with_bare_and_factor_by`, `src/hgam/frontend/api.py`; `allow_unverified_select`
-skips it): `s(age)` beside `s(age, by=Smoke_o)`. ADR-258's 120 draws were run in polaris-re
-(`gam/formula_conformance.py`), not here, so step 1 is to write the draws into this repo. Use a `make_fixtures.R`
-section with a seeded set of frames shaped like the production terms (`s(x)` + `s(x, by=f)` with a factor and with an
-ordered `by`, `select = TRUE`). Fit each draw with `bam(discrete = TRUE)` (`bgam.fitd`) and, separately, with a REML
-`gam` (`newton`), and record mgcv's key results per draw. Then hold hgam (with `allow_unverified_select=True`) to
-every draw at the gates. If no draw misses, lift the refusal for the path(s) that pass (bam first: production uses
-bam). If one does, keep the refusal with the numbers, and that is a question for Jonathan. Keep the draw count small
-enough for the fixture runtime (for example 20 per path). Slice 6's second step (gaussian fixed scale, `gam`'s
-known-scale REML) is not on the production path and waits.
+**Slice 8 done (2026-12-12, hundred-and-seventh slice, same run, PR on `dev/2026-12-12-select-by-draws`).**
+`_refuse_select_with_bare_and_factor_by` takes `discrete=`. In a discrete fit it accepts section 70's setting only
+(ADR 0005, narrowed on the PR #122 review): one bare `cr` smooth beside one `cr` smooth whose factor `by` has two
+levels, ordered or not; default `k`, no `cs`; the factor's main effect present (or a factor with equal codes);
+quasipoisson. Section 70
+(`select_factor_by_draws`) has 20 draws, each a 5000-row window of `prod_frame(1e5, 10, 100)`, of `deaths ~ Smoke +
+s(age) + s(age, by=f, m=1) + s(duration) + s(duration, by=f, m=1) + offset`, quasipoisson, weights, `scale =
+1.25`, for f = `Smoke_o` and f = `Smoke`. All 40 draws meet every gate. Ordered: eta 2.8e-9, se 2.0e-8, edf 2.7e-4
+of the gate. Unordered: eta 2.3e-5, se 4.5e-9, edf 3.2e-3 (tier 1, mgcv 1.9.1). These stay refused: REML `gam`,
+more levels, a second `by`, `ti`, non-`cr` or `cs`, another `k`, no main effect, another family. `tests/test_select_factor_by_draws.py` replaces
+`test_production_frame`'s gap-5 case and `test_the_production_fit_is_refused_today`. The new
+`test_the_production_fit_runs` checks that the production formula fits on a 3000-row frame (labels equal 58b's).
+Tests: 1294 + 7 skipped at the first push; 1300 + 7 skipped after the review follow-up (+6: five refusal cases and the acceptance case; the
+n_sp check is an assertion).
+
+**Next slice: 0.3 slice 9, first step: a factor `by` on `cr` in the compact design.** Measured this run: the
+production fit at 10^5 (`benchmarks/production_frame.fit(frame(100000))`) is refused by `_refuse_large_dense_design`.
+`compact_design` does not port `s(age):Smoke_oS` ("has a by variable on a 'cr' term; only a numeric by on cr or re
+is ported"), and the dense fallback would be 100000 x 1282, 0.955 GiB, above the 256 MiB budget. PLAN 0.3's gap
+table missed this. Port bam.r's layout for a factor-`by` smooth in the compact design. mgcv's `smoothCon` turns a
+factor `by` level into a by variable that is 1 on that level and 0 elsewhere, and discrete bam treats it as a by
+column (`dt` 2, as for the numeric `by`), so it should follow the numeric-by layout with the level's indicator as
+the by column. Read `discrete.mf` / `gam.setup` in bam.r for how the indicator is indexed. Hold it to an
+`xbd_inputs` fixture on section 66's formula (Xd, kd, ts, dt, qc, Xbd, XWXd), then predict.bamd. After that: the
+production fit at 10^5 against 58b at every gate, then the ladder (PLAN slice 9).
 
 **The formula.** Jonathan on PR #109 (2026-12-11): `Smoke_o` is the `by` on `age` and `duration`; default `k`
 suffices, as long as custom knots can be given (both scripts' fit functions take `knots`; hgam takes `knots=` on

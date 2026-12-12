@@ -94,6 +94,8 @@ def test_the_production_summary_against_mgcv(setup, margin):
     assert d_est < 1e-3 and d_pse < 0.01
     assert ref["xwx_rank"] < ref["n_coef"]
     every_row = bool(ref["chol_zeroes_trailing"])
+    # The merge-deciding tier must zero the rows, or these gates would quietly become "reported".
+    assert ref["chol_zeroes_trailing"] or ref["meta"]["tier"] != 3
     rows = {t.label: t for t in s.smooths}
     assert list(rows) == ref["s_names"]
     held = {"chi": 0.0, "p": 0.0}

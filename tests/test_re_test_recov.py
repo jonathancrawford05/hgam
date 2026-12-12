@@ -153,6 +153,8 @@ def test_production_rows_meet_their_gate(ref, data, pf, margin):
     keeps the unfactored rows, Ref.df and Chi.sq of the non-``re`` rows at their gates, the rest reported."""
     r = ref["production"]
     every_row = bool(ref["chol_zeroes_trailing"])
+    # The merge-deciding tier must zero the rows, or these gates would quietly become "reported".
+    assert ref["chol_zeroes_trailing"] or ref["meta"]["tier"] != 3
     fit = pf.fit(data)
     rows = _rows(fit)
     assert list(rows) == r["s_names"]

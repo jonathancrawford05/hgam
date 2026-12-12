@@ -155,9 +155,9 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
 
 
 def test_compare_summary_rows(compare):
-    """The production records' smooth-term rows (0.3 slice 9, seventh step): Ref.df exact, Chi.sq 1% and the
-    p-value gate on every row when mgcv's R zeroes chol's trailing rows; otherwise the re rows and the p-values
-    are reported, not gated (as tests/test_production_fit.py does at 10^5)."""
+    """The production records' smooth-term rows (0.3 slice 9, seventh step): Ref.df exact, Chi.sq 1% and
+    the p-value gate on every row when mgcv's R zeroes chol's trailing rows; otherwise the re rows and the
+    p-values are reported, not gated (as tests/test_production_fit.py does at 10^5)."""
     m = {
         "s_names": ["s(age)", "s(company)"],
         "s_table": [[3.1, 9.0, 120.0, 1e-6], [40.2, 99.0, 500.0, 0.2]],

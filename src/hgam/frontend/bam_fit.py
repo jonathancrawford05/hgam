@@ -66,7 +66,9 @@ it) with the same penalties, from ``mf0``. ``tests/test_discrete_xwxd.py`` and
 ``tests/test_discrete_rank_pivot.py`` hold the compact route to it."""
 
 
-def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray) -> EngineGAMFit:
+def fit_engine_bam(
+    model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarray, *, scale: float | None = None
+) -> EngineGAMFit:
     """Fit ``model`` by the ``bgam.fitd`` performance iteration.
 
     Args:
@@ -74,6 +76,8 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
             terms ``cr`` / ``tp`` / ``ti`` / ``sz`` / ``re`` / parametric (``select`` as set on the model).
         data: covariate arrays keyed by name, plus the weights/offset columns if named.
         y: the response.
+        scale: ``bam``'s ``scale > 0``, a fixed scale (:func:`~hgam.frontend.bam_fitd.bam_fitd`; quasipoisson
+            only). ``None`` is ``bam``'s default ``scale = 0``.
 
     Raises:
         HgamValidationError: an unsupported family, term basis or a structurally
@@ -164,6 +168,7 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         offset=offset,
         prior_weights=weights,
         compact=compact,
+        **({} if scale is None else {"scale": scale}),
     )
     if binned_late:
         data = binned_frame(model, raw, index)
@@ -207,6 +212,7 @@ def fit_engine_bam(model: ModelSpec, data: Mapping[str, np.ndarray], y: np.ndarr
         outer_hess=res.hess,
         fit_method="fREML-discrete",
         scale_override=None if family.dispersion_fixed else res.scale,
+        scale_fixed=scale is not None,
     )
 
 

@@ -1833,4 +1833,31 @@ put("ordered_by_quasipoisson_reml", list(n = 1e4, companies = 10, treaties = 100
   gam = c(bench_summary(g67, 1e4), list(scale = g67$scale, reml = as.numeric(g67$gcv.ubre),
           outer_iter = g67$outer.info$iter)),
   gam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pg67$fit), se = as.numeric(pg67$se.fit))))
+# 68. A fixed scale (docs/PLAN.md 0.3, slice 6, first step; gap 4): bam(..., scale = 1.25) for quasipoisson. bam sets
+# scale <- 1.25 (> 0), fix.family.var gives quasipoisson family$scale = -1, so bgam.fitd (bam.r) keeps it: log.phi <-
+# log(scale), Sl.fitChol(..., phi.fixed = TRUE), Vp = PP * scale, scale.estimated FALSE, and summary.gam's p.table
+# uses z and pnorm. Section 66's formula on section 59's frame (10^4 rows), discrete fREML; key results, the Vp
+# diagonal, p.table and predict on nd63. The scale 1.25 is the production fit's DISP_GRAIN.
+b68 <- bam(f66, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, scale = 1.25)
+stopifnot(isTRUE(b68$converged), !b68$scale.estimated, b68$scale == 1.25, b68$sig2 == 1.25)
+pb68 <- predict(b68, newdata = nd63, se.fit = TRUE)
+pt68 <- summary(b68)$p.table
+put("bam_discrete_fixed_scale", list(n = 1e4, companies = 10, treaties = 100, scale_arg = 1.25,
+  bam = c(bench_summary(b68, 1e4), list(scale = b68$scale, sig2 = b68$sig2, scale_estimated = b68$scale.estimated,
+          vp_diag = as.numeric(diag(b68$Vp)), coef = as.numeric(coef(b68)))),
+  p_table = list(names = rownames(pt68), estimate = as.numeric(pt68[, 1]), se = as.numeric(pt68[, 2]),
+                 z = as.numeric(pt68[, 3]), p = as.numeric(pt68[, 4]), columns = colnames(pt68)),
+  bam_predict = list(first_row = 10000, n = 2000, eta = as.numeric(pb68$fit), se = as.numeric(pb68$se.fit)),
+  select = local({
+    # 68b (PR #120 review): with select = TRUE every smooth is fully penalised, so summary.gam sends each to reTest
+    # whatever est.disp is; reTest divides by b$sig2 = 1.25 and uses Ve = F %*% Vp (bam.r) and psum.chisq(stat, ev)
+    # because scale.estimated is FALSE.
+    f68b <- deaths ~ s(age, bs = "cr") + s(duration, bs = "cr") + offset(log_exposure_adj)
+    b68b <- bam(f68b, family = quasipoisson, data = d59, method = "fREML", discrete = TRUE, select = TRUE,
+                scale = 1.25)
+    stopifnot(isTRUE(b68b$converged), !b68b$scale.estimated)
+    st68b <- summary(b68b)$s.table
+    c(bench_summary(b68b, 1e4), list(scale = b68b$scale, s_names = rownames(st68b), s_table = unname(st68b),
+      s_columns = colnames(st68b)))
+  })))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

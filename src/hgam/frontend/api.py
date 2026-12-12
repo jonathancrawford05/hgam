@@ -1237,8 +1237,11 @@ def gam(
             with a factor-``by`` smooth beside another smooth of its covariate, so the fit runs
             although ~1 draw in 7 disagrees with ``mgcv`` (outer-search plateau). For measuring
             that limitation; never for results anyone relies on.
-        scale: a fixed dispersion. **Refused:** it is verified only inside the
-            conformance module (ADR-236/237), not through the production fitter.
+        scale: ``bam``'s ``scale > 0``, a fixed dispersion: accepted with ``method="fREML",
+            discrete=True`` for quasipoisson (``bgam.fitd``'s known-scale branch, ``make_fixtures.R`` section
+            68); ``summary``, ``vcov`` and ``predict`` use it. ``None`` (mgcv's ``scale = 0``) estimates a
+            free scale. Refused with ``method="REML"`` (``gam``'s known-scale REML is not ported) and for
+            other families.
         method, discrete: ``method="REML"`` (the default) is the exact Laplace REML search.
             ``method="fREML", discrete=True`` is ``bam(method="fREML", discrete=TRUE)``'s
             performance iteration (``hgam.frontend.bam_fitd``, ADR-260 amendments 2-4) on the
@@ -1267,11 +1270,11 @@ def gam(
         whose ``predict`` encodes new data with the fitted factor coding). The smoothing parameters come
         from the deterministic Newton REML search; its one option is ``control``'s ``conv.tol``.
     """
-    if scale is not None:
+    if scale is not None and not discrete:
         raise HgamNotImplementedError(
-            "gam(): scale= (a fixed dispersion) is not supported — it is verified only in "
-            f"the conformance module, not through fit_engine_gam ({_COVERAGE} §2.3, "
-            "ADR-236/237; production wiring is ladder slice 7c)."
+            "gam(): scale= (a fixed dispersion) with method='REML' is not ported (gam's known-scale REML for "
+            "a free-scale family); it is ported for method='fREML', discrete=True (bgam.fitd's scale > 0 "
+            "branch, quasipoisson)."
         )
     if (method, discrete) not in (("REML", False), ("fREML", True)):
         raise HgamNotImplementedError(
@@ -1307,7 +1310,8 @@ def gam(
             )
         y = y / denominator
     if discrete:
-        fit = fit_engine_bam(model, arrays, y)
+        # scale is passed only when fixed, so a caller's stand-in for fit_engine_bam keeps its signature.
+        fit = fit_engine_bam(model, arrays, y, **({} if scale is None else {"scale": scale}))
     else:
         fit = fit_engine_gam(model, arrays, y, conv_tol=conv_tol, warn_stacklevel=3)
     if not fit.converged:

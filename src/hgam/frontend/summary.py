@@ -152,7 +152,7 @@ class GamSummary:
         lines += [
             "",
             f"n = {self.n}   total edf = {self.edf_total:.4f}",
-            f"scale est. = {self.scale:.6g}" + ("" if self.scale_estimated else "  (fixed by the family)"),
+            f"scale est. = {self.scale:.6g}" + ("" if self.scale_estimated else "  (fixed)"),
             (
                 f"REML score = {self.reml_score:.6f}"
                 if np.isfinite(self.reml_score)
@@ -277,7 +277,7 @@ def build_summary(
             f"summary(): {len(parametric_names)} parametric coefficient name(s) for {n_parametric} "
             "parametric coefficients."
         )
-    parametric = parametric_table(fit.coef_full, fit.vcov(), parametric_names, not family.dispersion_fixed)
+    parametric = parametric_table(fit.coef_full, fit.vcov(), parametric_names, fit.scale_estimated)
 
     blocks = {b["label"]: b for b in fit.design["term_blocks"]}
     offsets = {}
@@ -323,7 +323,7 @@ def build_summary(
         parametric=parametric,
         edf_total=float(fit.edf_total),
         scale=scale,
-        scale_estimated=not family.dispersion_fixed,
+        scale_estimated=fit.scale_estimated,
         reml_score=float(fit.reml_score),
         deviance=float(deviance),
         null_deviance=float(null_dev),
@@ -368,8 +368,9 @@ def _with_smooth_tests(
     random-effect smooth beside it: ``reTest`` collects every other smooth with ``$random`` set
     (``bs="re"``, ``smooth.construct.re.smooth.spec``) and then takes ``recov``'s ``re`` branch,
     which is not ported. Those terms keep ``None`` (PR #23 review, blocking 1)."""
-    if fit.xwx is None or fit.vp_override is None or not family.dispersion_fixed or fit.pivoted_columns:
+    if fit.xwx is None or fit.vp_override is None or fit.scale_estimated or fit.pivoted_columns:
         return smooths
+    sig2 = fit.estimated_scale()
     s_total = np.zeros_like(fit.xwx)
     for lam, s_j in zip(fit.lambda_, fit.design["penalty_blocks"], strict=True):
         s_total += lam * s_j
@@ -379,7 +380,7 @@ def _with_smooth_tests(
         if sm.null_space_dim == 0 and not (random - {sm.label}):
             b = blocks[sm.label]
             stat, rank, pval = re_test(
-                fit.coef, fit.xwx, s_total, fit.vp_override, slice(b["start"], b["end"])
+                fit.coef, fit.xwx, s_total, fit.vp_override, slice(b["start"], b["end"]), sig2=sig2
             )
             sm = replace(sm, ref_df=rank, chi_sq=stat, p_value=pval)
         out.append(sm)

@@ -76,26 +76,33 @@ def re_test(
     vp: np.ndarray,
     block: slice,
     sig2: float = 1.0,
+    scale_estimated: bool = False,
 ) -> tuple[float, int, float]:
     """mgcv counterpart: ``reTest(b, m)`` (mgcv.r), mgcv 1.9-4 (unchanged from 1.9-1), with no
     random-effect terms beside ``m``: returns ``(stat, rank, pval)``, ``summary.gam``'s ``Chi.sq``,
     ``Ref.df`` and p-value. For a fixed scale ``pval = psum.chisq(stat, ev)``; the estimated-scale
-    branch (``psum.chisq(0, c(ev, -stat/k), ...)``) is refused with ``sig2 != 1``.
+    branch (``psum.chisq(0, c(ev, -stat/k), ...)``) is not ported and is refused (``scale_estimated``).
 
     Args:
         coef: all coefficients (``coef(b)``).
         xwx: ``X'WX`` at the fit's final working weights (``crossprod(b$R)``); ``R`` is taken as
             ``t(mroot(xwx))``, any factor with ``R'R = X'WX`` giving the same statistic and rank.
         s_total: ``sum_j sp_j S_j`` over every smooth, full size.
-        vp: the Bayesian covariance ``Vp``; ``Ve = Vp X'WX Vp`` (``b$Ve`` for a fixed scale).
+        vp: the Bayesian covariance ``Vp = PP * sig2``; ``Ve = F Vp = Vp X'WX Vp / sig2`` (``bam``'s
+            ``object$Ve <- F %*% object$Vp`` with ``F = PP X'WX``, bam.r).
         block: term ``m``'s coefficients (``first.para:last.para``).
-        sig2: the scale (1 for the fixed-scale families ported).
+        sig2: ``b$sig2``: 1 for poisson and binomial, the caller's value for a fixed quasi scale.
+        scale_estimated: ``b$scale.estimated``; ``True`` is refused (that p-value is not ported).
     """
-    if sig2 != 1.0:
-        raise NotImplementedError("re_test: an estimated scale (sig2 != 1) is not ported.")
+    if scale_estimated:
+        raise NotImplementedError(
+            "re_test: the estimated-scale p-value (psum.chisq with -stat/k) is not ported."
+        )
+    if not (np.isfinite(sig2) and sig2 > 0.0):
+        raise HgamValidationError(f"re_test: sig2 must be finite and positive, got {sig2!r}.")
     r = mroot(xwx).T
     rm = _recov_rm(r, s_total, block)
-    ve = vp @ xwx @ vp
+    ve = vp @ xwx @ vp / sig2
     ve = (ve + ve.T) / 2.0
     b_mat = mroot(ve[block, block])
     d = rm @ coef[block]

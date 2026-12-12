@@ -29,6 +29,7 @@ __all__ = [
     "discrete_index",
     "discrete_model_frame",
     "discretise_frame",
+    "parametric_terms",
 ]
 
 _DISCRETE_SEED = 8547  # discrete.mf's temp.seed(8547), bam.r
@@ -255,11 +256,7 @@ def _smooth_groups(term: TermSpec) -> list[tuple[str, ...]]:
     if term.basis == "parametric":
         return []
     if term.basis == "numeric":
-        raise HgamNotImplementedError(
-            f"discrete_model_frame: the numeric parametric term {term.label!r} is not discretised; bam.r's "
-            "terms2tensor margin for a numeric main effect (its binned values) is not ported. Fit it with "
-            "gam() or bam(discrete=False)."
-        )
+        return []  # compressed with the parametric frame (discrete.mf's names.pmf loop)
     if term.basis not in ("cr", "cc", "tp", "ps", "ti", "te", "t2", "sz", "fs", "re"):
         raise HgamNotImplementedError(
             f"discrete_model_frame: {term.basis!r} terms are not discretised "
@@ -296,6 +293,33 @@ def _new_groups(model: ModelSpec) -> list[tuple[str, ...]]:
                     f"{prev[0]!r}; mgcv stops: 'bam can not discretize with this nesting structure'."
                 )
     return out
+
+
+def parametric_terms(model: ModelSpec) -> list[TermSpec]:
+    """The parametric terms, factor and numeric, in R's ``terms`` order: by degree, then as written (the
+    order of ``discrete.mf``'s ``names.pmf`` loop, bam.r)."""
+    return sorted(
+        (t for t in model.terms if t.basis in ("parametric", "numeric")), key=lambda t: len(t.variables)
+    )
+
+
+def _binned_groups(model: ModelSpec) -> list[tuple[str, ...]]:
+    """:func:`_new_groups`, then each numeric parametric column no smooth compressed: ``discrete.mf``
+    compresses it alone (``compress.df(mfp[i], m = mi)``, bam.r) unless ``rec$vnames`` already holds it."""
+    groups = _new_groups(model)
+    done = {v for g in groups for v in g}
+    for term in parametric_terms(model):
+        if term.basis != "numeric":
+            continue
+        if term.variables[0] in done:
+            raise HgamNotImplementedError(
+                f"discrete_model_frame: the numeric parametric term {term.label!r} is also a smooth's "
+                "covariate; discrete.mf reuses the smooth's compression for it (rec$vnames, bam.r), which "
+                "is not held to a fixture yet. Fit it with gam() or bam(discrete=False)."
+            )
+        groups.append(term.variables)
+        done.add(term.variables[0])
+    return groups
 
 
 def _factor_names(model: ModelSpec) -> frozenset[str]:
@@ -349,7 +373,8 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     factors = _factor_names(model)
     groups = _new_groups(model)
     done = {v for g in groups for v in g}
-    parametric = sorted((t for t in model.terms if t.basis == "parametric"), key=lambda t: len(t.variables))
+    _binned_groups(model)  # refuses a numeric parametric term that is also a smooth's covariate
+    parametric = parametric_terms(model)
     pmf: dict[str, np.ndarray] = {"(response)": np.asarray(response, dtype=np.float64)}
     for term in parametric:
         for name in term.variables:
@@ -436,7 +461,7 @@ def binned_frame(
     """
     factors = _factor_names(model)
     out = dict(data)
-    for group in _new_groups(model):
+    for group in _binned_groups(model):
         for name in group:
             if name in factors or (only is not None and name not in only):
                 continue
@@ -466,7 +491,7 @@ def discretise_frame(model: ModelSpec, data: Mapping[str, np.ndarray]) -> dict[s
     """
     factors = _factor_names(model)
     out = dict(data)
-    for group in _new_groups(model):
+    for group in _binned_groups(model):
         if all(n in factors for n in group):
             continue
         compressed = compress_covariates(

@@ -4,7 +4,7 @@
 
 Overlap: this run took the same next slice as #127 (opened and merged between this run's PR list and its push); #128 was merged onto it. Profile of main at 9 x 10^6: the indexed cross products were 75% of the fit, 100 of their 182 gathered columns the `re` by block. That block is now indexed, its by value folded into the weights.
 Tests: 1319 + 7 skipped (main after #127) → 1324 + 7 skipped (+5 `tests/test_re_numeric_by.py`; two label assertions now list the by block). `make lint` clean.
-Tier 1, one thread: 10^6 85.4 s, 1.43x; 9 x 10^6 702.8 s against mgcv 627.1 s, 1.12x (1.42x against #127's mgcv run), 5556 MB, eta 1.0e-8; every gate met (finding 0006). Nothing deferred.
+Tier 1, one thread, merged head `6529d40`: 10^6 87.8 s, 1.47x; 9 x 10^6 620.6 s, 1.50x against the fastest mgcv run (413.7 s), 5548 MB, eta 1.0e-8; every gate met (finding 0006). Nothing deferred.
 
 ## 2026-12-12 (hundred-and-twelfth slice): PLAN 0.3 slice 9, fifth step (the indexed X'WX's scatter)
 

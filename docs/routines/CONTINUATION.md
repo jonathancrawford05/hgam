@@ -838,9 +838,10 @@ this run's PR list and its push). The run profiled main at 9 x 10^6 and found th
 columns were `s(company, bs="re", by=prefWO)`. That block is now `indexed`: `CompactDesign.indexed` accepts a
 `dt` 2 block whose first marginal is one `by` column, and the by value folds into the indexed weights. Merged onto
 #127's scatter. Products equal the chunked dense rows at 1e-12 (`tests/test_re_numeric_by.py`, +5) and section 61c's
-`XWXd` at 1e-8. Ladder, tier 1, one thread (measured before the merge, on a scatter equal to #127's): 10^6 85.4 s
-(1.43x mgcv's committed 59.85 s); 9 x 10^6 702.8 s against mgcv 627.1 s in the same run, 1.12x (1.42x against #127's
-494.7 s, 1.70x against step 4's 413.7 s); 5556 MB; eta 1.0e-8, every key result at its gate.
+`XWXd` at 1e-8. Ladder on the merged head (`6529d40`), tier 1, one thread: 10^6 87.8 s, 1.47x mgcv's committed
+59.85 s; 9 x 10^6 620.6 s, **1.50x against the fastest mgcv run** (413.7 s, step 4; 0.99x against this run's 627.1 s);
+5548 MB; eta 1.0e-8, every key result at its gate. PR #128's review of `8ef7b0f` (merge conflict, baselines, ratio
+against the fastest mgcv) is answered under "Review follow-up".
 
 **Next slice: 0.3 slice 9, seventh step: the smooth-term rows at full size.** `compare.py` does not compare
 `summary`'s smooth-term rows at 10^6 / 9 x 10^6 (PLAN 0.3 definition of done, item 3, "every key result").

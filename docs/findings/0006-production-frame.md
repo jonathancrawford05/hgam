@@ -187,6 +187,11 @@ run after hgam, not beside it). Measured before merging main, on a scatter equal
 | 10^6 | 120.4 | 85.4 | 59.85 (committed JSON) | 1.43, pass | 871 | 4.0e-12 | 2.6e-12 | 3.5e-4 |
 | 9 x 10^6 | 1022.3 | 702.8 | 627.1 | 1.12, pass | 5556, pass | 1.0e-8 | 5.3e-8 | 2.6e-5 |
 
-mgcv's 9 x 10^6 time was 413.7 s in the fourth step's run, 494.7 s in the fifth's and 627.1 s here. Against the
-fastest, this step's ratio is 1.70: under 2.5 and under the 2.25 re-dispatch line. mgcv's record of this run is
-`production_frame/mgcv_9000000.json`.
+Rerun on the merged head (`6529d40`, the fifth step's scatter loop with the by values), same setup, hgam only,
+judged by `compare.py` against the same mgcv records: 10^6 87.8 s, 866 MB; 9 x 10^6 620.6 s, 5548 MB; eta, se and
+edf as in the table, "All gates met" at both.
+
+mgcv's 9 x 10^6 time was 413.7 s in the fourth step's run, 494.7 s in the fifth's and 627.1 s here, so the ratio is
+stated against the fastest: **9 x 10^6 1.50** (620.6 / 413.7; 1.25 against 494.7 s, 0.99 against 627.1 s) and 10^6
+1.47 (87.8 / 59.85; 1.14 against the fifth step's 76.9 s). Both are under 2.5 and under the 2.25 re-dispatch line.
+mgcv's record of the 627.1 s run is `production_frame/mgcv_9000000.json`.

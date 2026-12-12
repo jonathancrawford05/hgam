@@ -154,6 +154,37 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     assert not next(r for r in rows if r.quantity == "frame").ok
 
 
+def test_compare_summary_rows(compare):
+    """The production records' smooth-term rows (0.3 slice 9, seventh step): Ref.df exact, Chi.sq 1% and
+    the p-value gate on every row when mgcv's R zeroes chol's trailing rows; otherwise the re rows and the
+    p-values are reported, not gated (as tests/test_production_fit.py does at 10^5)."""
+    m = {
+        "s_names": ["s(age)", "s(company)"],
+        "s_table": [[3.1, 9.0, 120.0, 1e-6], [40.2, 99.0, 500.0, 0.2]],
+        "random": [False, True],
+        "chol_zeroes_trailing": True,
+    }
+    h = dict(m, s_table=[[3.1, 9.0, 120.6, 1.0e-6], [40.2, 99.0, 504.0, 0.2015]])
+    assert compare.summary_rows({}, m) == []  # records without the rows (the other frames)
+    assert all(r.ok for r in compare.summary_rows(h, m))
+    # Chi.sq beyond 1% on a non-re row, Ref.df off by one, or a p-value beyond its gate: a miss.
+    for bad in (
+        [[3.1, 9.0, 122.0, 1e-6], [40.2, 99.0, 500.0, 0.2]],
+        [[3.1, 8.0, 120.0, 1e-6], [40.2, 99.0, 500.0, 0.2]],
+        [[3.1, 9.0, 120.0, 1e-6], [40.2, 99.0, 500.0, 0.21]],
+    ):
+        assert not all(r.ok for r in compare.summary_rows(dict(h, s_table=bad), m)), bad
+    # From an R that keeps the trailing rows: the re row's Chi.sq and every p-value are reported only.
+    m_old = dict(m, chol_zeroes_trailing=False)
+    loose = [[3.1, 9.0, 120.0, 1e-6], [40.2, 98.0, 700.0, 0.5]]
+    rows = compare.summary_rows(dict(h, s_table=loose), m_old)
+    assert all(r.ok for r in rows) and any(r.gate == "reported" for r in rows)
+    assert not all(
+        r.ok for r in compare.summary_rows(dict(h, s_table=[[3.1, 9.0, 130.0, 1e-6], loose[1]]), m_old)
+    )
+    assert not compare.summary_rows(dict(h, s_names=["s(age)", "s(treaty)"]), m)[0].ok
+
+
 # benchmarks/compare_private.py (docs/PLAN.md 0.2, slice 8): its reader and fit of a CSV against mgcv's reader
 # and fit of the same frame (make_fixtures.R section 57, benchmarks/compare_private.R).
 

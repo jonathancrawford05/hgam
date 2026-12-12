@@ -186,7 +186,7 @@ def test_compact_design_matches_mgcvs(setup, bam_fit_seen, margin, monkeypatch):
     np.testing.assert_array_equal(cd.k, np.asarray(ref["kd"]) - 1)
     for ours, theirs in zip(cd.lpip, ref["lpip"], strict=True):
         np.testing.assert_array_equal(ours, np.asarray(theirs) - 1)
-    # the by block (two marginals) is indexed too, since 0.3 slice 9's fifth step
+    # the by block (two marginals) is indexed too, since 0.3 slice 9's sixth step
     assert [cd.labels[i] for i in cd.indexed] == ["s(company)", "s(company):prefWO"]
     worst = 0.0
     for ours, theirs in zip(cd.X, ref["Xd"], strict=True):
@@ -210,7 +210,7 @@ def test_compact_design_matches_mgcvs(setup, bam_fit_seen, margin, monkeypatch):
 def test_indexed_by_products_are_the_dense_rows_products(
     setup, bam_fit_seen, block_rows, reduced, monkeypatch
 ):
-    """The by block in the indexed accumulation (0.3 slice 9, fifth step) against the same design's chunked
+    """The by block in the indexed accumulation (0.3 slice 9, sixth step) against the same design's chunked
     dense rows, at 1e-12 of the largest entry: every block pair, with ``drop`` (a column of the plain ``re``
     and of the by block removed), over several blocks of rows and on the distinct-row reduction. A check
     between two hgam routes; section 61c's ``XWXd`` holds the indexed route to mgcv above."""

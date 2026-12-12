@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-fourteenth slice, same run): PLAN 0.3 slice 9, seventh step (the smooth-term rows at full size)
+
+#128 merged first (auto_merge, six conditions listed on the PR); the proxy refused deleting its branch. The production benchmark records carry `summary()`'s smooth-term rows, and `compare.py` gates them (`summary_rows`). #128's nits done.
+Tests: 1324 + 7 skipped → 1325 + 7 skipped (+1 `test_compare_summary_rows`). `make lint` clean. No fixture changed.
+Tier 1, one thread, both sides: 10^6 1.14x, 9 x 10^6 0.86x (641 / 746 s), 5559 MB; Ref.df exact, non-`re` Chi.sq 8.8e-7; `re` rows reported only (R 4.3.3 keeps chol's trailing rows). Next: the production frame in `bench.yml`, to gate the `re` rows in the pinned image.
+
 ## 2026-12-12 (hundred-and-thirteenth slice): PLAN 0.3 slice 9, sixth step (the `re` by block in the indexed accumulation, PR #128)
 
 Overlap: this run took the same next slice as #127 (opened and merged between this run's PR list and its push); #128 was merged onto it. Profile of main at 9 x 10^6: the indexed cross products were 75% of the fit, 100 of their 182 gathered columns the `re` by block. That block is now indexed, its by value folded into the weights.

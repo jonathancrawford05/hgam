@@ -85,8 +85,16 @@ prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
     gc()
     times[r] <- system.time(b <- prod_fit(d))[["elapsed"]]
   }
+  s <- summary(b)
   c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
-                              frame = "production", companies = companies, treaties = treaties))
+                              frame = "production", companies = companies, treaties = treaties),
+    # summary()'s smooth-term rows (edf, Ref.df, Chi.sq, p-value), which smooths are random effects, and whether
+    # this R's chol(pivot = TRUE) zeroes the rows dpstrf leaves unfactored (make_fixtures.R section 72c): only then
+    # are the re rows (reTest on b$R) comparable, so compare.py gates them only then.
+    list(s_names = rownames(s$s.table), s_table = unname(s$s.table),
+         random = unname(sapply(b$smooth, function(sm) isTRUE(sm$random))),
+         chol_zeroes_trailing = all(suppressWarnings(chol(crossprod(matrix(c(3, 1, 4, 2, 6, 5, 9, 7, 9, 8, 4, 6, 3,
+           3, 8, 9, 5, 0), 3)), pivot = TRUE))[4:6, ] == 0)))
 }
 
 if (sys.nframe() == 0L) {

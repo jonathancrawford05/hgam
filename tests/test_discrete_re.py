@@ -177,15 +177,20 @@ def test_re_blocks_are_indexed(two_re):
 
 @pytest.mark.parametrize("block_rows", [None, 777])
 @pytest.mark.parametrize("reduced", [False, True])
-def test_indexed_products_are_the_dense_rows_products(two_re, block_rows, reduced, monkeypatch):
+@pytest.mark.parametrize("index_dtype", [np.int32, np.intp])
+def test_indexed_products_are_the_dense_rows_products(two_re, block_rows, reduced, index_dtype, monkeypatch):
     """The indexed accumulation (0.3 slice 2, second step) against the same design's chunked dense rows, at
     1e-12 of the largest entry: every block pair, with ``drop`` (a column of each kind removed), over
-    several blocks of rows and on the distinct-row reduction."""
+    several blocks of rows and on the distinct-row reduction, with ``k`` in either index type
+    ``stack_index`` gives (the sparse scatter takes the index as its CSC row indices)."""
     monkeypatch.setattr(discrete_ops, "_KERNEL", None)  # the Numba kernel would shadow both paths
     ref, _, _, seen = two_re
     cd = compact_design(seen["model"], seen["data"], seen["y"])
+    k = cd.k.astype(index_dtype)
+    k.flags.writeable = False
     drop = np.array([2, int(cd.lpip[cd.indexed[0]][3]), int(cd.lpip[cd.indexed[1]][0])])
-    cd = dataclasses.replace(cd, drop=drop, rows=distinct_rows(cd.k, cd.ks) if reduced else None)
+    cd = dataclasses.replace(cd, k=k, drop=drop, rows=distinct_rows(k, cd.ks) if reduced else None)
+    assert cd.k.dtype == index_dtype
     w, z = np.asarray(ref["w"]), np.asarray(ref["z"])
     xwx, xwy = cd.cross_products(w, w * z, block_rows=block_rows)
     chunked = dataclasses.replace(cd, indexed=())

@@ -1770,4 +1770,20 @@ g63b <- gam(y ~ A + A:B + x + B + s(z, bs = "cr", k = 5), family = poisson, data
 put("numeric_parametric_order", list(data = list(A = as.character(d63b$A), B = as.character(d63b$B), x = d63b$x,
   z = d63b$z, y = d63b$y), names = names(coef(g63b))[1:g63b$nsdf],
   X_para = unname(model.matrix(g63b)[, 1:g63b$nsdf]), eta = unname(g63b$linear.predictors)))
+# 64. Numeric parametric terms in bam(discrete = TRUE)'s compact design (docs/PLAN.md 0.3, slice 4, second step):
+# discrete.mf compresses each numeric column of the parametric frame alone (compress.df(mfp[i], m = mi), bam.r) and
+# terms2tensor makes it one margin, model.matrix(~ x)[, -1] on mf0 (dt 1, qc 0). Section 63's formula and frame.
+# Records bam(..., fit = FALSE)'s compact design, Xbd at the fit's coefficients, XWXd and XWyd at the fit's weights,
+# the fit's key results, and predict.bamd on rows 10001 to 12000 (nd63).
+b64 <- bam(f63, family = quasipoisson, data = d63, method = "fREML", discrete = TRUE)
+G64 <- bam(f63, family = quasipoisson, data = d63, method = "fREML", discrete = TRUE, fit = FALSE)
+stopifnot(isTRUE(b64$converged), is.null(G64$drop), all(G64$qc == 0))
+w64 <- unname(b64$weights)
+z64 <- unname(b64$linear.predictors - b64$offset + (b64$y - b64$fitted.values) / b64$family$mu.eta(b64$linear.predictors))
+stopifnot(isTRUE(all.equal(xbd_of(G64, coef(b64)) + d63$log_exposure_adj, unname(b64$linear.predictors))))
+p64 <- predict(b64, newdata = nd63, se.fit = TRUE)
+put("numeric_parametric_discrete", c(xbd_inputs(G64), list(n = 1e4, companies = 10, treaties = 100,
+  beta = unname(coef(b64)), xb = xbd_of(G64, coef(b64)), w = w64, xwx = xwxd_of(G64, w64), xwy = xwyd_of(G64, w64, z64),
+  bam = c(bench_summary(b64, 1e4), list(scale = b64$scale)),
+  predict = list(first_row = 10000, n = 2000, eta = as.numeric(p64$fit), se = as.numeric(p64$se.fit)))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

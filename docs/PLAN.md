@@ -95,7 +95,7 @@ record these as fixtures, the `cr` / `m` equality above all, since it skips a po
 | # | Production term | hgam today | mgcv | Work |
 |---|---|---|---|---|
 | 0 | any term `compact_design` does not port, in `bam(discrete = TRUE)` | dense n x p fallback, out of memory | indexed marginals | `re` in the compact design; refuse instead of a dense design past a memory budget |
-| 1 | `Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff` (numeric slopes) | `gam` ported (section 63); discrete refused (step 2) | `model.matrix` columns; in discrete bam a numeric parametric margin | port, `gam` and compact design |
+| 1 | `Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff` (numeric slopes) | ported: `gam` (section 63), discrete `bam` (section 64) | `model.matrix` columns; in discrete bam a numeric parametric margin | port, `gam` and compact design |
 | 2 | `s(x, by = Smoke_o, m = 1)` on `cr` | `m=` refused | `cr` ignores `m`: the fit with `m = 1` equals the default to 0 in eta | accept `m` on `cr` exactly as mgcv does (ADR: mgcv ignores it); on `tp`, `m = 1` changes the fit (eta 4.9e-2) and is a separate port, needed only if production uses `tp` |
 | 3 | `s(company, bs = "re", by = prefWO)` | `by=` on `re` refused | `X` times the numeric `by`, label `s(company):prefWO` | port, `gam` and compact design |
 | 4 | `bam(scale = disp_grain)`, quasipoisson | `scale=` refused | fixed scale: `scale.estimated` FALSE, the fREML criterion at known phi | port `bgam.fitd`'s `scale > 0` branch and `gam`'s known-scale REML; `summary`, `vcov`, `predict` use it |
@@ -147,7 +147,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    `mgcv:::XWXd` on a fixture with two `re` terms, and to the dense path at 1e-12. Measure one fit with p of about
    1200 at 10^6.
 3. **Numeric `by` on `re`** (gap 3), in `gam` and the compact design (first step, `gam`, the dense predict and the compact design held to section 61, done 2026-12-11; second step, `predict.bamd` on the compact design held to section 62 and measured at 10^5 / 10^6 (finding 0006), done 2026-12-11. Slice 3 is done).
-4. **Numeric parametric terms** (gap 1), in `gam` and the compact design (`terms2tensor`'s numeric margins) (first step, `gam` and its predict held to section 63, terms ordered by degree held to section 63b, done 2026-12-12).
+4. **Numeric parametric terms** (gap 1), in `gam` and the compact design (`terms2tensor`'s numeric margins) (first step, `gam` and its predict held to section 63, terms ordered by degree held to section 63b, done 2026-12-12; second step, the compact design and `predict.bamd` held to section 64, done 2026-12-12. Slice 4 is done).
 5. **Ordered factor `by`** (gap 6) and **`m` on `cr`** (gap 2): `smoothCon`'s ordered branch; `m` accepted on `cr`
    because mgcv's `cr` constructor never reads it (an ADR records that, with the fixture showing equal fits).
 6. **Fixed scale** (gap 4): `bgam.fitd`'s and `gam`'s known-scale branches; `summary`, `vcov` and `predict` use

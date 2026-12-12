@@ -1,4 +1,4 @@
-"""Numeric parametric terms: a bare numeric column in the formula (docs/PLAN.md 0.3, slice 4, first step).
+"""Numeric parametric terms: a bare numeric column in the formula (docs/PLAN.md 0.3, slice 4).
 
 mgcv counterpart: ``model.matrix`` in ``gam.setup`` (mgcv.r, mgcv 1.9-4). A numeric main effect is one
 unpenalized column of the parametric block, the value itself, named by the column. R's ``terms`` keeps main
@@ -10,8 +10,13 @@ sits between their columns.
 Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(company, bs="re") + offset(log_exposure_adj)``:
 the coefficient names, the parametric model matrix's first 20 rows, ``summary.gam``'s ``p.table``, the key
 results, and predict on rows 10001 to 12000. Gates (docs/PRIORITIES.md): structure exact, the model matrix
-1e-8 relative, eta 1e-3 absolute, se 1% relative, per-term edf 0.05 or 1%. The discrete design (bam.r's
-``terms2tensor``) is the second step; until then ``bam(discrete=True)`` refuses the term by name.
+1e-8 relative, eta 1e-3 absolute, se 1% relative, per-term edf 0.05 or 1%.
+
+Section 64 (``numeric_parametric_discrete``, the second step) records the same formula through
+``bam(discrete = TRUE)``: ``discrete.mf`` compresses each numeric column of the parametric frame alone
+(``compress.df(mfp[i], m = mi)``, bam.r) and ``terms2tensor`` makes it one margin,
+``model.matrix(~ x)[, -1]`` on ``mf0`` (``dt`` 1, ``qc`` 0). Held there: the compact design's structure exact,
+``Xd``, ``Xbd`` and ``XWXd`` at 1e-8, the fit's key results, and ``predict.bamd`` on rows 10001 to 12000.
 """
 
 import importlib.util
@@ -23,10 +28,16 @@ import numpy as np
 import pytest
 
 import hgam
+import hgam.engine.discrete_ops as discrete_ops
+import hgam.engine.gam_model as gam_model
 import hgam.frontend.api as api
+from hgam.engine.gam_model import EngineGAMFit
 from hgam.engine.gam_term_build import build_python_numeric_term
 from hgam.engine.gam_term_spec import TermSpec
 from hgam.errors import HgamNotImplementedError, HgamValidationError
+from hgam.frontend import bam_fit
+from hgam.frontend.discrete import discretise_frame
+from hgam.frontend.discrete_design import compact_design, predict_compact_design, predict_compact_ported
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
 FIXTURE = "numeric_parametric"
@@ -168,10 +179,138 @@ def test_a_numeric_column_in_an_interaction_is_refused(setup):
         )
 
 
-def test_discrete_bam_refuses_the_numeric_term_by_name(setup):
-    """The compact design's numeric margin is the second step of slice 4."""
+DISCRETE = "numeric_parametric_discrete"
+GATE = 1e-8
+
+
+def _rel(a: np.ndarray, b: np.ndarray) -> float:
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    return float(np.max(np.abs(a - b)) / np.max(np.abs(b)))
+
+
+def _newdata(pf, ref, p) -> dict:
+    first, n = int(p["first_row"]), int(p["n"])
+    full = pf.frame(first + n, int(ref["companies"]), int(ref["treaties"]))
+    del full["Smoke_o"]
+    rows = np.arange(first, first + n)
+    return {
+        k: (api.Factor(np.asarray(v.values)[rows], levels=v.levels) if isinstance(v, api.Factor) else v[rows])
+        for k, v in full.items()
+    }
+
+
+@pytest.fixture(scope="module")
+def discrete_ref():
+    from conftest import FIXTURES
+
+    with (FIXTURES / f"{DISCRETE}.json").open() as fh:
+        return json.load(fh)
+
+
+@pytest.fixture(scope="module")
+def bam_fit_seen(setup):
+    """Section 64's fit through ``hgam.bam``, with what ``fit_engine_bam`` received."""
     _, _, data = setup
-    with pytest.raises(
-        HgamNotImplementedError, match="numeric parametric term 'Pfd_NTelite_Eff' is not discretised"
-    ):
-        hgam.bam("deaths ~ Smoke + Pfd_NTelite_Eff + s(age, bs='cr')", data, "quasipoisson", discrete=True)
+    seen: dict[str, object] = {}
+    original, original_compact = api.fit_engine_bam, bam_fit._compact_or_none
+
+    def capture(model, arrays, y):
+        seen.update(model=model, data=arrays, y=y)
+        return original(model, arrays, y)
+
+    def capture_compact(*args):
+        seen["compact"] = original_compact(*args)
+        return seen["compact"]
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(api, "fit_engine_bam", capture)
+        mp.setattr(bam_fit, "_compact_or_none", capture_compact)
+        fit = hgam.bam(FORMULA, data, "quasipoisson", discrete=True)
+    return fit, seen
+
+
+def test_compact_design_matches_mgcvs(discrete_ref, bam_fit_seen, margin, monkeypatch):
+    """Section 64: the compact design's structure exact, ``Xd``, ``Xbd`` and ``XWXd`` at 1e-8."""
+    monkeypatch.setattr(discrete_ops, "_KERNEL", None)
+    ref = discrete_ref
+    _, seen = bam_fit_seen
+    design, refusal = seen["compact"]
+    assert design is not None and refusal is None  # the fit took the compact route
+    cd = compact_design(seen["model"], seen["data"], seen["y"])
+    assert cd.labels == tuple(ref["term_labels"])
+    assert list(cd.ts) == [t - 1 for t in ref["ts"]]
+    assert list(cd.dt) == ref["dt"]
+    assert list(cd.qc) == ref["qc"]
+    np.testing.assert_array_equal(cd.ks, np.asarray(ref["ks"]) - 1)
+    np.testing.assert_array_equal(cd.k, np.asarray(ref["kd"]) - 1)
+    for ours, theirs in zip(cd.lpip, ref["lpip"], strict=True):
+        np.testing.assert_array_equal(ours, np.asarray(theirs) - 1)
+    worst = 0.0
+    for ours, theirs in zip(cd.X, ref["Xd"], strict=True):
+        theirs = np.asarray(theirs, dtype=np.float64).reshape(len(theirs), -1)
+        assert ours.shape == theirs.shape
+        worst = max(worst, _rel(ours, theirs))
+    d_xb = _rel(cd.xb(np.asarray(ref["beta"])), ref["xb"])
+    w = np.asarray(ref["w"])
+    p = cd.n_coef
+    xwx, _ = cd.cross_products(w, w)
+    d_xwx = _rel(xwx, np.asarray(ref["xwx"], dtype=np.float64).reshape(p, p))
+    margin("numeric parametric, compact", "Xd, max rel over marginals", worst, "1e-8 rel", DISCRETE)
+    margin("numeric parametric, compact", "Xbd, max rel", d_xb, "1e-8 rel", DISCRETE)
+    margin("numeric parametric, compact", "X'WX vs XWXd, max rel", d_xwx, "1e-8 rel", DISCRETE)
+    assert worst < GATE and d_xb < GATE and d_xwx < GATE
+
+
+def test_bam_meets_the_gates_against_mgcv(setup, discrete_ref, bam_fit_seen, margin):
+    """Section 64: the discrete fit's structure, eta, se and per-term edf."""
+    _, _, data = setup
+    r = discrete_ref["bam"]
+    fit, _ = bam_fit_seen
+    assert fit.converged
+    assert list(fit.smooth_labels) == r["labels"]
+    assert fit.coef.size == r["n_coef"]
+    assert fit.log_lambda.size == r["n_sp"]
+    rows = np.asarray(r["rows"]) - 1
+    _, se = fit.predict(data, se_fit=True)
+    d_eta = float(np.max(np.abs(np.asarray(fit.eta)[rows] - np.asarray(r["eta"]))))
+    d_se = float(np.max(np.abs(np.asarray(se)[rows] / np.asarray(r["se"]) - 1)))
+    d_edf = max(abs(fit.edf_per_term[k] - v) / max(0.05, 0.01 * abs(v)) for k, v in r["edf"].items())
+    margin("numeric parametric, bam", "eta, max abs", d_eta, "1e-3 abs", DISCRETE)
+    margin("numeric parametric, bam", "se, max rel", d_se, "1% rel", DISCRETE)
+    margin("numeric parametric, bam", "edf, fraction of gate", d_edf, "0.05 abs or 1%", DISCRETE)
+    assert d_eta < 1e-3 and d_se < 0.01 and d_edf <= 1.0
+
+
+def test_discrete_predict_takes_the_compact_route_and_meets_the_gates(
+    setup, discrete_ref, bam_fit_seen, margin
+):
+    """Section 64: ``predict.bamd`` on 2000 new rows, with no n x p design formed."""
+    ref, pf, _ = setup
+    p = discrete_ref["predict"]
+    fit, _ = bam_fit_seen
+    assert predict_compact_ported(fit.model)
+    newdata = _newdata(pf, ref, p)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(gam_model, "predict_design", lambda *a, **k: pytest.fail("dense design formed"))
+        eta, se = fit.predict(newdata, se_fit=True)
+    d_eta = float(np.max(np.abs(eta - np.asarray(p["eta"]))))
+    d_se = float(np.max(np.abs(se / np.asarray(p["se"]) - 1)))
+    margin("numeric parametric, predict.bamd", "eta, max abs", d_eta, "1e-3 abs", DISCRETE)
+    margin("numeric parametric, predict.bamd", "se, max rel", d_se, "1% rel", DISCRETE)
+    assert d_eta < 1e-3 and d_se < 0.01
+
+    # the compact route against hgam's dense route at the same binned rows: a check between two hgam routes
+    data = discretise_frame(fit.model, fit.encode(newdata))
+    eta0, se0 = EngineGAMFit.predict(fit, data, "link", se_fit=True)
+    offset = np.asarray(newdata["log_exposure_adj"], dtype=np.float64)
+    assert float(np.max(np.abs(eta - eta0))) < 1e-12 * max(1.0, float(np.max(np.abs(eta0 - offset))))
+    np.testing.assert_allclose(se, se0, rtol=1e-11)
+    design = predict_compact_design(fit.model, fit.term_states, fit.encode(newdata))
+    assert design.labels[1] == "Pfd_NTelite_Eff" and design.dt[1] == 1
+
+
+def test_discrete_bam_refuses_a_numeric_term_that_is_also_a_smooth_covariate(setup):
+    """``x + s(x)`` in a discrete fit: mgcv reuses the smooth's compression; not held to a fixture yet."""
+    _, _, data = setup
+    with pytest.raises(HgamNotImplementedError, match="'age' is also a smooth's covariate"):
+        hgam.bam("deaths ~ Smoke + age + s(age, bs='cr')", data, "quasipoisson", discrete=True)

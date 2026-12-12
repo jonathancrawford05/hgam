@@ -13,10 +13,11 @@ formula whose parametric terms come first. Indices are 0-based as in :mod:`hgam.
 
 Ported terms, the ones the exit formula reaches: the intercept, factor main effects and two-factor
 interactions beside both main effects (``terms2tensor``'s contrasted margins, in reverse variable order);
-``cr`` alone (one constrained marginal) or with a numeric ``by`` (the ``by`` column, then the unconstrained
-basis); two-margin ``ti`` of cr margins (each margin constrained, ``qc = 0``); ``sz`` (a factor indicator
-margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast, ``qc = -1``);
-``re`` of one factor (``smooth.construct.re.smooth.spec``'s ``model.matrix(~ g - 1)``, one
+numeric main effects (``terms2tensor``'s ``model.matrix(~ x)[, -1]``: one margin, the column's compressed
+values); ``cr`` alone (one constrained marginal) or with a numeric ``by`` (the ``by`` column, then the
+unconstrained basis); two-margin ``ti`` of cr margins (each margin constrained, ``qc = 0``); ``sz`` (a factor
+indicator margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast,
+``qc = -1``); ``re`` of one factor (``smooth.construct.re.smooth.spec``'s ``model.matrix(~ g - 1)``, one
 marginal: a one-variable ``re`` has ``dim`` 1, so bam's ``tensor.possible`` marking leaves it a plain smooth
 and its marginal is ``G$X[1:nr, first.para:last.para]``, the level indicator, ``qc = 0``), alone or with a
 numeric ``by`` (the ``by`` column first, then the indicator, ``dt = 2``).
@@ -72,6 +73,7 @@ from hgam.frontend.discrete import (
     _new_groups,
     compress_covariates,
     discrete_index,
+    parametric_terms,
     stack_index,
 )
 
@@ -572,6 +574,13 @@ def _parametric(builder: _Builder, term: TermSpec, model: ModelSpec, frame: Mapp
     builder.block(term.label, margins, width, [], 0)
 
 
+def _numeric(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) -> None:
+    """``terms2tensor`` (bam.r) for a numeric main effect: ``model.matrix(~ x)[, -1]`` on ``mf0``, the
+    column's compressed values as one one-column margin, ``dt`` 1, ``qc`` 0."""
+    name = term.variables[0]
+    builder.block(term.label, [(name, np.asarray(frame[name], dtype=np.float64))], 1, [], 0)
+
+
 def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) -> None:
     """One smooth's block: a ``by`` column first, then the margins (``inherits(.., "tensor.smooth")``) or the
     smooth's own constrained columns ``G$X[, first.para:last.para]``."""
@@ -670,6 +679,8 @@ def compact_design(
         for term in model.terms:
             if term.basis == "parametric":
                 _parametric(builder, term, model, frame)
+            elif term.basis == "numeric":
+                _numeric(builder, term, frame)
             else:
                 _smooth(builder, term, frame)
     return CompactDesign(
@@ -731,6 +742,8 @@ def predict_compact_ported(model: ModelSpec) -> bool:
         if term.basis == "parametric":
             if len(term.variables) > 2 or (len(term.variables) == 2 and not set(term.variables) <= mains):
                 return False
+        elif term.basis == "numeric":
+            continue
         elif term.by_factor is not None or (term.by is not None and term.basis not in ("cr", "re")):
             return False
         elif term.basis == "ti":
@@ -756,7 +769,7 @@ def predict_index(model: ModelSpec, data: Mapping[str, np.ndarray]) -> DiscreteI
     factors = _factor_names(model)
     groups = _new_groups(model)
     done = {v for g in groups for v in g}
-    for term in sorted((t for t in model.terms if t.basis == "parametric"), key=lambda t: len(t.variables)):
+    for term in parametric_terms(model):
         for name in term.variables:
             if name not in done:
                 groups.append((name,))
@@ -880,6 +893,8 @@ def predict_compact_design(
             for name, levels in zip(term.variables, term.levels, strict=True):
                 _codes(frame, name, levels, term)
             _parametric(builder, term, model, frame)
+        elif term.basis == "numeric":
+            _numeric(builder, term, frame)
         else:
             _predict_smooth(builder, state, frame)
     ks = np.asarray(builder.ks, dtype=np.intp)

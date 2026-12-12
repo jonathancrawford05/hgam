@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-12 (hundred-and-first slice, same run): PLAN 0.3 slice 4, second step (numeric parametric terms in the compact design)
+
+Numeric parametric column compressed with the parametric frame and laid out as one `terms2tensor` margin (`dt` 1, `qc` 0) in `compact_design` and `predict_compact_design`; `x + s(x)` in a discrete fit refused by name. New fixture section 64 (`numeric_parametric_discrete`). PR #115 merged first (auto_merge, six conditions listed on the PR). Slice 4 done.
+Tests: 1248 + 7 skipped → 1250 + 7 skipped (+4 `tests/test_numeric_parametric.py`; −2 refusal-only cases replaced by the section 64 tests). `make lint` clean.
+Tier 1, mgcv 1.9.1: Xd / Xbd / XWXd ≤ 1.8e-15 rel (gate 1e-8); bam eta 2.1e-8, se 4.7e-14, edf 1.2e-7 of gate; predict.bamd eta 2.1e-8, se 4.8e-14. Nothing deferred.
+
 ## 2026-12-12 (hundredth slice): PLAN 0.3 slice 4, first step (numeric parametric terms in `gam`)
 
 A bare numeric column is `TermSpec(basis="numeric")`, one unpenalised column (`model.matrix`, gam.setup); parametric terms sorted by degree as R's `terms`. Refused by name: numeric in an interaction, bool column, no smooth term, discrete bam (step 2). New fixture section 63 (`numeric_parametric`), only that section run locally (the script change is append-only).

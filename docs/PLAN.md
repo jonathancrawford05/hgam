@@ -99,7 +99,7 @@ record these as fixtures, the `cr` / `m` equality above all, since it skips a po
 | 2 | `s(x, by = Smoke_o, m = 1)` on `cr` | `m=` refused | `cr` ignores `m`: the fit with `m = 1` equals the default to 0 in eta | accept `m` on `cr` exactly as mgcv does (ADR: mgcv ignores it); on `tp`, `m = 1` changes the fit (eta 4.9e-2) and is a separate port, needed only if production uses `tp` |
 | 3 | `s(company, bs = "re", by = prefWO)` | `by=` on `re` refused | `X` times the numeric `by`, label `s(company):prefWO` | port, `gam` and compact design |
 | 4 | `bam(scale = disp_grain)`, quasipoisson | `scale=` refused | fixed scale: `scale.estimated` FALSE, the fREML criterion at known phi | port `bgam.fitd`'s `scale > 0` branch and `gam`'s known-scale REML; `summary`, `vcov`, `predict` use it |
-| 5 | `select = TRUE` with `s(x)` beside `s(x, by = factor)` | refused (ADR-258: measured on hgam's earlier outer search, 17 of 120 draws missed) | fits | re-measure on today's ported searches (`bgam.fitd` for bam, mgcv's `newton` for gam); lift where none miss |
+| 5 | `select = TRUE` with `s(x)` beside `s(x, by = factor)` | ported for discrete `bam` (section 70, 40 of 40 draws); `gam` REML still refused (ADR-258) | fits | re-measure on today's ported searches (`bgam.fitd` for bam, mgcv's `newton` for gam); lift where none miss |
 | 6 | `Smoke_o` ordered, in `by=` | refused | an ordered `by` drops its first level: one "difference" smooth, `s(x):Smoke_oS` | port `smoothCon`'s ordered-by branch (an ordered factor as a parametric main effect, `contr.poly`, stays refused unless production needs it) |
 | 7 | prior weights beside `offset(log_exposure_adj)`, discrete | ported (section 69) | fits | port `discrete.mf`'s parametric-frame handling of offset and weights together |
 
@@ -161,7 +161,11 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    `predict` ignores an `offset=` argument, as mgcv does. Slice 7 is done.)
 8. **`select = TRUE` beside a factor `by`** (gap 5): re-run ADR-258's draws on today's searches, ordered `by`
    included; lift the refusal where no draw misses, keep it (with the numbers) where one does.
-9. **The production formula end to end:** the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
+   (Done 2026-12-12, section 70: on `bgam.fitd`, 40 of 40 draws (ordered and unordered two-level `by`) meet every
+   gate, so `bam(discrete=TRUE)` accepts a bare `cr` smooth beside one two-level factor-`by` `cr` smooth. The
+   REML `gam` path, more levels, a second `by` and `ti` stay refused (not re-measured). Slice 8 is done.)
+9. **The production formula end to end** (first step found 2026-12-12: a factor `by` on `cr` is not in the compact
+   design, so at 10^5 the fit is refused by the dense-design guard; port it first): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
    mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
    and version.
 

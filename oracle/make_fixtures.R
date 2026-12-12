@@ -1893,4 +1893,27 @@ put("bam_discrete_offset_weights", list(n = 1e4, companies = 10, treaties = 100,
   eta_diff = max(abs(b69a$linear.predictors - b69b$linear.predictors)),
   gam_argument_offset = c(bench_summary(g69, 1e4),
     list(predict = list(first_row = 10000, n = 2000, eta = as.numeric(pg69$fit), se = as.numeric(pg69$se.fit))))))
+# 70. select = TRUE with a bare smooth beside a two-level factor by, in a discrete bam (docs/PLAN.md 0.3, slice 8; gap
+# 5). ADR-258 refused it after hgam's earlier REML outer search missed mgcv in 17 of 120 draws; the discrete path now
+# runs bgam.fitd. 20 draws, each a 5000-row window of the production frame (prod_frame(1e5, 10, 100), rows
+# (i - 1) * 5000 + 1 to i * 5000), with the production formula's smooth structure, quasipoisson, the offset, weights =
+# exposure_adj, discrete fREML, scale = 1.25: 70a the ordered by Smoke_o (as production), 70b the unordered Smoke. Per
+# draw the key results at every 25th row (eta, se at the binned covariates, per-term edf, labels, sp).
+d70 <- prod_frame(1e5, 10, 100)
+draws70 <- function(by) {
+  f <- as.formula(paste0("deaths ~ Smoke + s(age, bs = 'cr') + s(age, by = ", by, ", bs = 'cr', m = 1) +",
+                         " s(duration, bs = 'cr') + s(duration, by = ", by, ", bs = 'cr', m = 1) + offset(log_exposure_adj)"))
+  lapply(1:20, function(i) {
+    d <- d70[((i - 1) * 5000 + 1):(i * 5000), ]
+    b <- bam(f, family = quasipoisson, data = d, weights = exposure_adj, method = "fREML", discrete = TRUE,
+             select = TRUE, scale = 1.25)
+    stopifnot(isTRUE(b$converged))
+    rows <- seq(1, 5000, by = 25)
+    list(first_row = (i - 1) * 5000, labels = sapply(b$smooth, function(s) s$label), n_coef = length(coef(b)),
+         rank = b$rank, edf = bench_edf(b), sp = unname(b$sp), rows = rows,
+         eta = unname(b$linear.predictors[rows]), se = as.numeric(predict(b, se.fit = TRUE)$se.fit)[rows])
+  })
+}
+put("select_factor_by_draws", list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
+  ordered = draws70("Smoke_o"), unordered = draws70("Smoke")))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

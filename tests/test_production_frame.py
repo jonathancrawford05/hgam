@@ -2,9 +2,10 @@
 
 ``production_frame.py`` must build the frame ``production_frame.R`` builds, code for code, up to the 9e6-row
 rung (``make_fixtures.R`` section 58a). mgcv's fit of the production formula at 10^5 (58b) is recorded for
-slice 9, and two gaps of PLAN 0.3's table are measured (58c). Until slices 2 to 8 land, hgam refuses the
-formula: :func:`test_hgam_refuses_each_gap_by_name` lists every refusal, one term at a time. Each case is
-removed by the slice that ports it, with that slice's fixture test as the replacement (SETTINGS condition 5).
+slice 9, and two gaps of PLAN 0.3's table are measured (58c). Slices 2 to 8 closed every gap, each
+removing its refusal case with its own fixture test as the replacement (SETTINGS condition 5); the last,
+gap 5, is replaced by ``tests/test_select_factor_by_draws.py``, and the formula now fits
+(:func:`test_the_production_fit_runs`).
 """
 
 import importlib.util
@@ -16,8 +17,6 @@ from types import ModuleType
 import numpy as np
 import pytest
 
-import hgam
-from hgam.errors import HgamNotImplementedError
 from hgam.frontend.api import Factor
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
@@ -98,24 +97,11 @@ def test_gap_measurements(load_fixture):
     assert ref["ordered_by"]["term_coef"] == [9, 9, 9]
 
 
-GAPS = [  # PLAN 0.3's gap number, the formula, the bam keywords, the refusal's text
-    (
-        "5 select with s(x) beside s(x, by=factor)",
-        "deaths ~ Smoke + s(age, bs='cr') + s(age, by=Smoke, bs='cr')",
-        {},
-        "select=True with a factor-by smooth of 'age' and another smooth of 'age'",
-    ),
-]
-
-
-@pytest.mark.parametrize(("gap", "formula", "kwargs", "message"), GAPS, ids=[g[0] for g in GAPS])
-def test_hgam_refuses_each_gap_by_name(small_frame, gap, formula, kwargs, message):
-    with pytest.raises(HgamNotImplementedError, match=message):
-        hgam.bam(formula, small_frame, "quasipoisson", discrete=True, select=True, **kwargs)
-
-
-def test_the_production_fit_is_refused_today(production_frame, small_frame):
-    """``scale=`` is accepted since slice 6's first step; the fit now stops at ``select=True`` beside the
-    ordered by smooths (ADR-258's refusal), by name."""
-    with pytest.raises(HgamNotImplementedError, match="select=True with a factor-by smooth"):
-        production_frame.fit(small_frame)
+def test_the_production_fit_runs(production_frame, small_frame, load_fixture):
+    """Every gap is closed (slice 8 lifted the last refusal, ``select=True`` beside the ordered by
+    smooths): the production formula fits as written. Structure only, against 58b's labels; slice 9
+    holds the fit to 58b at 10^5 at every gate."""
+    fit = production_frame.fit(small_frame)
+    assert fit.converged
+    assert list(fit.smooth_labels) == load_fixture("production_frame_1e5")["labels"]
+    assert fit.estimated_scale() == production_frame.DISP_GRAIN and fit.scale_estimated is False

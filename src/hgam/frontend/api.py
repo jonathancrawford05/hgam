@@ -611,9 +611,20 @@ def structural_rank_deficiency(x: np.ndarray, penalty_blocks: Sequence[np.ndarra
     return int(unidentified_directions(x, penalty_blocks).shape[1])
 
 
-def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec]) -> None:
+def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec], *, discrete: bool = False) -> None:
     """Allow ``select=TRUE`` with a factor-``by`` smooth only when it is the ONLY smooth of its
-    covariate (Slice R1, ADR-258, pre-registered handling R1-d; an allowlist, review P1).
+    covariate (Slice R1, ADR-258, pre-registered handling R1-d; an allowlist, review P1), or, in a
+    discrete ``bam`` (``discrete=True``), when it sits beside one bare smooth, both ``cr``, and its factor
+    has two levels, ordered or not.
+
+    That discrete case (PLAN 0.3 slice 8, gap 5) was re-measured on today's ported search
+    (``bgam.fitd``): ``make_fixtures.R`` section 70, 20 draws each with an ordered and an unordered
+    two-level ``by`` on the production frame's smooth structure (``s(age) + s(age, by=f) + s(duration) +
+    s(duration, by=f)``, quasipoisson, offset and weights, ``scale = 1.25``), meets every key-result gate in
+    40 of 40 draws (``tests/test_select_factor_by_draws.py``; ADR 0005). ADR-258's misses below were
+    measured on hgam's earlier REML outer search, which ``gam(method="REML")`` still uses, so that path
+    keeps the refusal, as do a factor with more levels, a second ``by`` smooth and a ``ti`` (not
+    re-measured).
 
     Measured and agreeing with ``mgcv``: ``f + s(x, by=f)`` and ``s(x, by=f)`` (120 of 120
     draws over two independent sets). A bare smooth beside the ``by`` smooth disagreed in 17 of
@@ -627,6 +638,8 @@ def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec]) -> None:
     in 60 of 60 draws and is accepted. A recorded limitation, not something to tune around.
     """
     groups: dict[str, set[str]] = {}
+    by_levels: dict[str, int] = {}
+    bases: dict[str, set[str]] = {}
     for t in smooth:
         if t.basis == "ti":
             # a tensor interaction involving the covariate counts as another smooth of it
@@ -639,8 +652,15 @@ def _refuse_select_with_bare_and_factor_by(smooth: Sequence[TermSpec]) -> None:
             continue  # a numeric by smooth beside a factor by: 60 of 60 draws agree (ADR-258)
         key = f"by={t.by_factor}" if t.by_factor is not None else f"smooth:{t.label}"
         groups.setdefault(t.variables[0], set()).add(key)
+        bases.setdefault(t.variables[0], set()).add(t.basis)
+        if t.by_factor is not None:
+            by_levels[t.by_factor] = t.n_levels or 0
     for var, keys in sorted(groups.items()):
         has_factor_by = any(k.startswith("by=") for k in keys)
+        if discrete and len(keys) == 2 and has_factor_by and any(k.startswith("smooth:") for k in keys):
+            by = next(k[3:] for k in keys if k.startswith("by="))
+            if by_levels[by] == 2 and bases[var] == {"cr"}:
+                continue  # section 70: 40 of 40 draws meet every gate on bgam.fitd
         if has_factor_by and len(keys) > 1:
             raise HgamNotImplementedError(
                 f"gam(): select=True with a factor-by smooth of {var!r} and another smooth of "
@@ -758,6 +778,7 @@ def _build_model(
     allow_unverified_select: bool = False,
     tero: bool = False,
     knots: Mapping[str, Sequence[float]] | None = None,
+    discrete: bool = False,
 ) -> tuple[ModelSpec, dict[str, np.ndarray], dict[str, _FactorCoding], list[tuple[str, int]]]:
     data: dict[str, np.ndarray] = {}
     supplied = _supplied_knots(knots)
@@ -1129,7 +1150,7 @@ def _build_model(
             "parameter search, which is not ported. Add a smooth or fit it as a GLM elsewhere."
         )
     if select and not allow_unverified_select:
-        _refuse_select_with_bare_and_factor_by(smooth)
+        _refuse_select_with_bare_and_factor_by(smooth, discrete=discrete)
     if weights is not None:
         need_numeric(weights, "weights=")
     if offset is not None:
@@ -1302,6 +1323,7 @@ def gam(
         allow_unverified_select,
         tero=discrete,
         knots=knots,
+        discrete=discrete,
     )
     y = _numeric(data, parsed.response)
     if parsed.response_denominator is not None:

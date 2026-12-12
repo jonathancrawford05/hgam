@@ -181,6 +181,7 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
     rows = lf.sample_rows(n)
     at = {k: _rows(v, rows - 1) for k, v in data.items()}
     _, se = b.predict(at, se_fit=True)
+    smooths = b.summary().smooths
     return {
         "side": "hgam",
         "version": hgam.__version__,
@@ -201,6 +202,12 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
         "rows": [int(r) for r in rows],
         "eta": [float(v) for v in np.asarray(b.eta)[rows - 1]],
         "se": [float(v) for v in se],
+        # summary()'s smooth-term rows as mgcv's s.table: edf, Ref.df, Chi.sq, p-value
+        "s_names": [t.label for t in smooths],
+        "s_table": [
+            [float(t.edf), None if t.ref_df is None else float(t.ref_df), t.chi_sq, t.p_value]
+            for t in smooths
+        ],
     }
 
 

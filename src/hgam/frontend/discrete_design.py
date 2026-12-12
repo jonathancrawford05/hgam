@@ -35,7 +35,7 @@ Blocks listed in :attr:`CompactDesign.indexed` (every ``re``, with or without a 
 exception: their products are accumulated by their index column, as ``XWXd`` does, and only the other blocks'
 dense rows are gathered (:meth:`CompactDesign._indexed_cross_products`). At p = 1111, about 1100 of them
 ``re``, one fit took 13.5 to 15.4 s at 10^5 rows instead of 70.4 s (finding 0006, "Slice 2, second step");
-with the production formula's by block indexed too, 702.8 s at 9 x 10^6 instead of 1022.3 s (finding 0006,
+with the production formula's by block indexed too, 620.6 s at 9 x 10^6 instead of 1022.3 s (finding 0006,
 "Slice 9, sixth step").
 
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)

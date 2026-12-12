@@ -115,9 +115,12 @@ def test_compact_design_refuses_terms_it_does_not_port(exit_fit):
         terms = tuple(dataclasses.replace(t, **changes) if t.label == old_label else t for t in model.terms)
         return dataclasses.replace(model, terms=terms)
 
-    with pytest.raises(HgamNotImplementedError, match="by variable"):
+    # a factor by on cr is ported (tests/test_factor_by_discrete.py); on tp it is still refused
+    with pytest.raises(HgamNotImplementedError, match="by variable on a 'tp' term"):
         compact_design(
-            with_term("s(AttdAge)", by_factor="FaceSize", by_level=1, n_levels=2), seen["data"], seen["y"]
+            with_term("s(AttdAge)", basis="tp", knots=None, by_factor="FaceSize", by_level=1, n_levels=2),
+            seen["data"],
+            seen["y"],
         )
     with pytest.raises(HgamNotImplementedError, match="without both main effects"):
         mains = tuple(t for t in model.terms if t.label not in ("FaceSize", "Smoke"))

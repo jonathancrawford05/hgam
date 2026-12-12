@@ -14,13 +14,14 @@ formula whose parametric terms come first. Indices are 0-based as in :mod:`hgam.
 Ported terms, the ones the exit formula reaches: the intercept, factor main effects and two-factor
 interactions beside both main effects (``terms2tensor``'s contrasted margins, in reverse variable order);
 numeric main effects (``terms2tensor``'s ``model.matrix(~ x)[, -1]``: one margin, the column's compressed
-values); ``cr`` alone (one constrained marginal) or with a numeric ``by`` (the ``by`` column, then the
-unconstrained basis); two-margin ``ti`` of cr margins (each margin constrained, ``qc = 0``); ``sz`` (a factor
-indicator margin and the unconstrained cr margin, under ``smoothCon``'s Kronecker sum-to-zero contrast,
-``qc = -1``); ``re`` of one factor (``smooth.construct.re.smooth.spec``'s ``model.matrix(~ g - 1)``, one
-marginal: a one-variable ``re`` has ``dim`` 1, so bam's ``tensor.possible`` marking leaves it a plain smooth
-and its marginal is ``G$X[1:nr, first.para:last.para]``, the level indicator, ``qc = 0``), alone or with a
-numeric ``by`` (the ``by`` column first, then the indicator, ``dt = 2``).
+values); ``cr`` alone (one constrained marginal), with a numeric ``by`` (the ``by`` column, then the
+unconstrained basis) or with a factor ``by``, one block per level (the level's dummy ``by.var == by.level``,
+then the constrained basis, ``dt = 2``); two-margin ``ti`` of cr margins (each margin constrained,
+``qc = 0``); ``sz`` (a factor indicator margin and the unconstrained cr margin, under ``smoothCon``'s
+Kronecker sum-to-zero contrast, ``qc = -1``); ``re`` of one factor (``smooth.construct.re.smooth.spec``'s
+``model.matrix(~ g - 1)``, one marginal: a one-variable ``re`` has ``dim`` 1, so bam's ``tensor.possible``
+marking leaves it a plain smooth and its marginal is ``G$X[1:nr, first.para:last.para]``, the level indicator,
+``qc = 0``), alone or with a numeric ``by`` (the ``by`` column first, then the indicator, ``dt = 2``).
 Everything else is refused by name. ``drop`` (``gam.side`` on te terms) is never set, since no ported term
 reaches it; the fit sets it to the columns hgam's rank pivot removes.
 
@@ -60,6 +61,7 @@ from hgam.engine.gam_basis_parametric import parametric_design
 from hgam.engine.gam_basis_re import re_basis
 from hgam.engine.gam_predict import TermState, _codes
 from hgam.engine.gam_term_build import (
+    build_python_cr_by_factor_term,
     build_python_cr_term,
     build_python_sz_term,
     ti_constraint_rows,
@@ -581,13 +583,20 @@ def _numeric(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray])
     builder.block(term.label, [(name, np.asarray(frame[name], dtype=np.float64))], 1, [], 0)
 
 
+def _level_indicator(codes: np.ndarray, level: int) -> np.ndarray:
+    """``as.numeric(by.var == by.level)`` (bam.r, the discrete design's factor-by dummy) on 0-based codes."""
+    return (np.asarray(codes, dtype=np.int64) == level).astype(np.float64)
+
+
 def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) -> None:
     """One smooth's block: a ``by`` column first, then the margins (``inherits(.., "tensor.smooth")``) or the
     smooth's own constrained columns ``G$X[, first.para:last.para]``."""
-    if term.by_factor is not None or (term.by is not None and term.basis not in ("cr", "re")):
+    if (term.by_factor is not None and term.basis != "cr") or (
+        term.by is not None and term.basis not in ("cr", "re")
+    ):
         raise HgamNotImplementedError(
-            f"compact_design: {term.label!r} has a by variable on a {term.basis!r} term; only a numeric by "
-            "on cr or re is ported."
+            f"compact_design: {term.label!r} has a by variable on a {term.basis!r} term; only a factor by "
+            "on cr, and a numeric by on cr or re, are ported."
         )
     if term.basis == "re":
         # bam.r's "not a tensor smooth" branch: G$X[1:nr, first.para:last.para], the indicator of each of the
@@ -606,6 +615,20 @@ def _smooth(builder: _Builder, term: TermSpec, frame: Mapping[str, np.ndarray]) 
         return
     if term.basis == "cr":
         x = np.asarray(frame[term.variables[0]], dtype=np.float64)
+        if term.by_factor is not None:
+            # A factor by level (bam.r: "create dummy by variable", by.var == by.level on the by factor's nr
+            # rows of mf0) is the block's first marginal; the second is G$X's columns for the smooth, which
+            # with apply.by = FALSE is the constrained basis on mf0, unmasked (smoothCon's factor-by branch
+            # keeps the constraint taken over the whole column). Every group code equals by_level, so
+            # build_python_cr_by_factor_term's mask zeroes nothing.
+            assert term.by_level is not None  # TermSpec guarantees this alongside by_factor
+            extract = build_python_cr_by_factor_term(x, np.full(x.shape[0], term.by_level, np.int64), term)
+            margins = [
+                (term.by_factor, _level_indicator(frame[term.by_factor], term.by_level)),
+                (term.variables[0], extract.design),
+            ]
+            builder.block(term.label, margins, extract.design.shape[1], [], 0)
+            return
         if term.by is None:
             extract = build_python_cr_term(x, term)
             builder.block(term.label, [(term.variables[0], extract.design)], extract.design.shape[1], [], 0)
@@ -744,7 +767,9 @@ def predict_compact_ported(model: ModelSpec) -> bool:
                 return False
         elif term.basis == "numeric":
             continue
-        elif term.by_factor is not None or (term.by is not None and term.basis not in ("cr", "re")):
+        elif (term.by_factor is not None and term.basis != "cr") or (
+            term.by is not None and term.basis not in ("cr", "re")
+        ):
             return False
         elif term.basis == "ti":
             if len(term.variables) != 2:
@@ -809,6 +834,17 @@ def _predict_smooth(builder: _Builder, state: TermState, frame: Mapping[str, np.
     if term.basis == "cr":
         x = np.asarray(frame[term.variables[0]], dtype=np.float64)
         design = cr_basis(x, state.knots[0])[0]
+        if term.by_factor is not None:
+            # predict.bamd's dummy by variable on newdata's levels, then PredictMat with the fit's constraint
+            assert term.n_levels is not None and term.by_level is not None
+            codes = _codes(frame, term.by_factor, term.n_levels, term)
+            design = design @ state.constraint[0]
+            margins = [
+                (term.by_factor, _level_indicator(codes, term.by_level)),
+                (term.variables[0], design),
+            ]
+            builder.block(term.label, margins, design.shape[1], [], 0)
+            return
         if term.by is None:
             design = design @ state.constraint[0]
             builder.block(term.label, [(term.variables[0], design)], design.shape[1], [], 0)

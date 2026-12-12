@@ -356,20 +356,20 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     Under ``temp.seed(8547)`` each covariate is compressed once (``compress.df``, shuffled): first
     every smooth's ``by`` and margins in term order, then the parametric frame's columns not yet
     done, in ``model.frame``'s order: the response, the factors of the parametric terms (R's
-    ``terms`` order: by degree, then as written), ``(weights)``, the offset. Every column is then
-    padded to the longest with ``sample(mf0[[i]], maxr - me, replace = TRUE)``, in that order.
+    ``terms`` order: by degree, then as written), then the offset and ``(weights)`` (below). Every column
+    is then padded to the longest with ``sample(mf0[[i]], maxr - me, replace = TRUE)``, in that order.
     ``smoothCon`` takes each sum-to-zero constraint as ``colMeans(X)`` over these rows.
 
     Returns ``mf0`` (each compressed column under its name, the response under ``"(response)"``, ``maxr`` rows
-    each) with ``discrete.mf``'s ``k``, ``ks`` and ``nr`` (:class:`DiscreteIndex`). An offset beside prior
-    weights is refused: whether the offset sits before ``(weights)`` (written in the formula) or after it
-    (``offset=``) is not carried by the model.
+    each) with ``discrete.mf``'s ``k``, ``ks`` and ``nr`` (:class:`DiscreteIndex`).
+
+    The offset and the prior weights are the parametric frame's last columns. ``interpret.gam`` puts a
+    formula offset last in ``gp$pf``, so ``model.frame`` gives ``offset(x)`` before ``(weights)``; an
+    ``offset=`` argument comes after ``(weights)`` as ``(offset)`` (``match.call`` orders ``bam``'s
+    formals). Both orders are followed (:attr:`~hgam.engine.gam_term_spec.ModelSpec.offset_in_formula`);
+    since nothing is compressed after them, the order changes only their own rows of ``mf0``, which the fit
+    never reads (``make_fixtures.R`` section 69: mgcv's two fits are equal).
     """
-    if model.offset_column is not None and model.weights_column is not None:
-        raise HgamNotImplementedError(
-            "discrete_model_frame: an offset together with prior weights is not ported "
-            "(their order in discrete.mf's parametric frame depends on how the offset was given)."
-        )
     factors = _factor_names(model)
     groups = _new_groups(model)
     done = {v for g in groups for v in g}
@@ -379,7 +379,10 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     for term in parametric:
         for name in term.variables:
             pmf.setdefault(name, np.asarray(data[name], dtype=np.float64))
-    for extra in (model.weights_column, model.offset_column):
+    extras = (model.weights_column, model.offset_column)
+    if model.offset_in_formula:
+        extras = extras[::-1]
+    for extra in extras:
         if extra is not None:
             pmf.setdefault(extra, np.asarray(data[extra], dtype=np.float64))
     groups += [(n,) for n in pmf if n not in done]

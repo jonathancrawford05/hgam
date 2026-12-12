@@ -101,7 +101,7 @@ record these as fixtures, the `cr` / `m` equality above all, since it skips a po
 | 4 | `bam(scale = disp_grain)`, quasipoisson | `scale=` refused | fixed scale: `scale.estimated` FALSE, the fREML criterion at known phi | port `bgam.fitd`'s `scale > 0` branch and `gam`'s known-scale REML; `summary`, `vcov`, `predict` use it |
 | 5 | `select = TRUE` with `s(x)` beside `s(x, by = factor)` | refused (ADR-258: measured on hgam's earlier outer search, 17 of 120 draws missed) | fits | re-measure on today's ported searches (`bgam.fitd` for bam, mgcv's `newton` for gam); lift where none miss |
 | 6 | `Smoke_o` ordered, in `by=` | refused | an ordered `by` drops its first level: one "difference" smooth, `s(x):Smoke_oS` | port `smoothCon`'s ordered-by branch (an ordered factor as a parametric main effect, `contr.poly`, stays refused unless production needs it) |
-| 7 | prior weights beside `offset(log_exposure_adj)`, discrete | refused (`discrete_model_frame`: "an offset together with prior weights is not ported") | fits | port `discrete.mf`'s parametric-frame handling of offset and weights together |
+| 7 | prior weights beside `offset(log_exposure_adj)`, discrete | ported (section 69) | fits | port `discrete.mf`'s parametric-frame handling of offset and weights together |
 
 Gaps 3, 4, 5 and the numeric slopes already work in mgcv's discrete `bam` on that frame (checked: `bam(y ~ f + z +
 s(x, bs = "cr"), discrete = TRUE)` and `bam(..., s(g, bs = "re", by = w), family = quasipoisson, discrete = TRUE,
@@ -157,6 +157,8 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    (First step, discrete quasipoisson `bam(scale=)`, section 68, done 2026-12-12.)
 7. **Offset with prior weights** (gap 7): `discrete.mf`'s parametric frame carrying both; held to a discrete `bam`
    fixture with both.
+   (Done 2026-12-12, section 69: a formula offset sits before `(weights)`, an `offset=` argument after it;
+   `predict` ignores an `offset=` argument, as mgcv does. Slice 7 is done.)
 8. **`select = TRUE` beside a factor `by`** (gap 5): re-run ADR-258's draws on today's searches, ordered `by`
    included; lift the refusal where no draw misses, keep it (with the numbers) where one does.
 9. **The production formula end to end:** the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against

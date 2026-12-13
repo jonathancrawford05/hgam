@@ -1,5 +1,11 @@
 # Development session log
 
+## 2026-12-13 (hundred-and-sixteenth slice): PLAN 0.3 slice 9, ninth step (the 0.3.0 release)
+
+No open PR at the start (#130 merged). Jonathan's `bench` dispatch with `frame: production` at `cc7f09e` (tier 3): 10^6 1.77x, 1114 MB; 9 x 10^6 395 / 367 s = 1.08x, 5720 MB; eta 1.0e-8, se 5.2e-8, Chi.sq 8.5e-7, `re` rows gated; all gates met (finding 0006).
+Tests: 1325 + 7 skipped → 1325 + 7 skipped (version and docs only). `make lint` clean. No fixture changed.
+0.3.0 changelog entry and `__version__`. Waits for Jonathan: `validate_gammi.py` on his data, merge, tag `v0.3.0`. Next: 0.4's first slice.
+
 ## 2026-12-12 (hundred-and-fifteenth slice): PLAN 0.3 slice 9, eighth step (the production frame in `bench.yml`)
 
 No open PR at the start. `bench.yml` gains `frame: production` (runs `production_frame.R` / `.py`; `compare.py` unchanged gates the `re` rows in the pinned R); conflicting inputs fail the job. Changes `.github/`, so it waits for Jonathan's merge.

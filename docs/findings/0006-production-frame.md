@@ -235,3 +235,17 @@ are refused with the production frame (neither script takes them), and `n` must 
 run locally at 10^5 with one repeat (tier 1, mgcv 1.9.1 on R 4.3.3): 29.9 / 43.6 s = 0.68, eta 5.2e-6, se 6.7e-6
 relative, non-`re` Chi.sq 8.6e-5, "All gates met", exit 0. Jonathan dispatches the full-size rungs (10^6 and
 9 x 10^6) once the pull request is merged; those runs decide the `re` rows at full size.
+
+## The release ladder in the pinned image (2026-12-13, tier 3)
+
+Jonathan dispatched `bench` with `frame: production` at `cc7f09e` (main after #130), runs 49042330516 (10^6) and
+49042338454 (9 x 10^6): one thread, default install, mgcv 1.9.4 on R 4.6.1, median of three fits after a warm-up.
+Both report "All gates met"; the `re` rows are gated (the pinned R zeroes `chol`'s trailing rows).
+
+| n | hgam / mgcv time | ratio | peak MB hgam / mgcv | eta max abs | se max rel | per-term edf, worst share | Chi.sq max rel | p-value, share of gate |
+|---|---|---|---|---|---|---|---|---|
+| 10^6 | 52.13 / 29.39 s | 1.77 | 1114 / 1720 | 3.86e-12 | 1.30e-12 | 3.54e-4 | 1.20e-11 | 0 |
+| 9 x 10^6 | 395.17 / 367.22 s | 1.08 | 5720 / 10030 | 9.99e-9 | 5.18e-8 | 2.60e-5 | 8.52e-7 | 2.10e-9 |
+
+Ref.df equal on every row at both sizes; 1282 coefficients, 19 smoothing parameters, full rank on both sides.
+This meets PLAN 0.3's definition of done, item 3, at tier 3.

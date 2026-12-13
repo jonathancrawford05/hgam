@@ -178,7 +178,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    mgcv runs in the pinned image. Eighth step done 2026-12-12: `bench.yml`'s `frame: production` input runs the
    production frame on both sides, so Jonathan's dispatch gates the `re` rows in the pinned image): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
    mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
-   and version.
+   and version. Ninth step 2026-12-13: Jonathan's `bench` dispatch at `cc7f09e`, tier 3: 10^6 1.77x, 9 x 10^6 1.08x, 5720 MB, every gate met (finding 0006); 0.3.0 in the changelog and `__version__`. Items 4 (Jonathan's `validate_gammi.py` run) and 5 (the tag) are Jonathan's.
 
 Expected size: 9 to 13 pull requests. Slices 3 to 7 are independent of each other and of slice 2 for `gam`;
 slice 2 is the one that unblocks the fit at full size.

@@ -7,7 +7,7 @@ release may change the API.
 
 The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of
 them, an ordered-factor `by`, numeric slopes, an offset beside prior weights, `select=True` and a fixed scale now
-fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows. Every fixture
+fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows inside 8 GB. Every fixture
 test of 0.2.0 still passes at its gates.
 
 The formula, on the production-shaped synthetic frame (`benchmarks/production_frame.py`; 100 companies, 1000
@@ -18,14 +18,16 @@ s(company_treaty, bs="re") + offset(log_exposure_adj)`, quasipoisson, `weights=e
 `select=True`, `scale=1.25`: 1282 coefficients, 19 smoothing parameters.
 
 Times below: one thread, the default install (no `[fast]`), mgcv 1.9.4 in the pinned image, the `bench` workflow
-with `frame: production` at the release head (tier 3), one timed fit each.
+with `frame: production` at `cc7f09e` (tier 3; the release commit changes no code), the median of three fits after
+a warm-up.
 
 | n | hgam | mgcv | hgam / mgcv | peak memory, hgam / mgcv |
 |---|---|---|---|---|
 | 10^6 | 52.1 s | 29.4 s | 1.77 | 1114 / 1720 MB |
+| 9 x 10^6 | 395 s | 367 s | 1.08 | 5720 / 10030 MB |
 
-Every key result met its gate at 10^6: eta, standard errors, per-term edf and `summary()`'s smooth-term rows
-(Ref.df exact, Chi.sq 1.2e-11 relative at worst), the `re` rows included. At 10^5 rows the fit is held to
+Every key result met its gate at both sizes: eta, standard errors, per-term edf and `summary()`'s smooth-term rows
+(Ref.df exact, Chi.sq 1.2e-11 and 8.5e-7 relative at worst), the `re` rows included. At 10^5 rows the fit is held to
 mgcv's at every gate by the fixture tests.
 
 ### Terms and options

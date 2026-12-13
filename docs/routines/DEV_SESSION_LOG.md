@@ -4,7 +4,7 @@
 
 No open PR at the start (#130 merged). Jonathan's `bench` dispatch with `frame: production` at `cc7f09e` (tier 3): 10^6 1.77x, 1114 MB; 9 x 10^6 395 / 367 s = 1.08x, 5720 MB; eta 1.0e-8, se 5.2e-8, Chi.sq 8.5e-7, `re` rows gated; all gates met (finding 0006).
 Tests: 1325 + 7 skipped → 1325 + 7 skipped (version and docs only). `make lint` clean. No fixture changed.
-0.3.0 changelog entry and `__version__`. Waits for Jonathan: `validate_gammi.py` on his data, merge, tag `v0.3.0`. Next: 0.4's first slice.
+0.3.0 changelog entry and `__version__`; then, on Jonathan's decision on #131, `0.3.0rc1`, `release.yml`'s `--prerelease`, PLAN items 4-5 amended. Waits for Jonathan: merge, tag `v0.3.0rc1`, `validate_gammi.py` on rc1. Next: the 0.3.0 final release.
 
 ## 2026-12-12 (hundred-and-fifteenth slice): PLAN 0.3 slice 9, eighth step (the production frame in `bench.yml`)
 

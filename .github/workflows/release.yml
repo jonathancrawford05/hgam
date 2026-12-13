@@ -51,11 +51,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist/ }
-      # Release notes are the tag's section of CHANGELOG.md.
+      # Release notes are the tag's section of CHANGELOG.md. A pre-release version (PEP 440 aN, bN or rcN, e.g.
+      # 0.3.0rc1) is published as a GitHub pre-release, so it is not marked as the latest release.
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## " v "( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "hgam $version" --notes-file notes.md
+          prerelease=()
+          if [[ "$version" =~ (a|b|rc)[0-9]+$ ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --title "hgam $version" --notes-file notes.md "${prerelease[@]}"

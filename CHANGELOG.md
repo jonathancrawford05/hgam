@@ -3,7 +3,7 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## 0.3.0
+## 0.3.0rc1
 
 The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of
 them, an ordered-factor `by`, numeric slopes, an offset beside prior weights, `select=True` and a fixed scale now

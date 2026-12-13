@@ -116,9 +116,12 @@ scale = 1.7)` fit, with `scale.estimated = FALSE`).
    it.
 3. **At full size** (9 x 10^6 rows, the production frame's size, `benchmarks/`): the run-time and memory gates for
    0.3 in `docs/PRIORITIES.md`, and every key result at its gate against mgcv on the same frame.
-4. **Jonathan's own run:** `validate_gammi.py` on his data reports no gaps and fits; he records the margins against
-   his R fit on the 0.3 confirmation pull request (as for 0.2: margins only, never data).
-5. **Released:** 0.3.0 in the changelog and `hgam.__version__`; Jonathan tags `v0.3.0`.
+4. **Jonathan's own run:** `validate_gammi.py` on his data, run on `0.3.0rc1` from PyPI (`pip install
+   hgam==0.3.0rc1` in his work environment), reports no gaps and fits; he records the margins against his R fit
+   on the 0.3 confirmation pull request (as for 0.2: margins only, never data).
+5. **Released:** 0.3.0 is the same code as rc1 once item 4 passes; any gap is fixed in rc2. The final release is
+   a small pull request (version `0.3.0`, heading `## 0.3.0`, Jonathan's margins in finding 0006) and the tag
+   `v0.3.0`. (Amended by Jonathan on PR #131, 2026-12-13: a release candidate first.)
 
 **Stop rules.** Port only what the production formula uses: no `tp` with `m = 1` unless production uses `tp`, no
 `contr.poly` unless production has an ordered parametric main effect, no `re` with more than one variable. Do not
@@ -178,7 +181,7 @@ three numeric `Pfd_*_Eff` covariates with few unique values, `log_Face_C`, `age`
    mgcv runs in the pinned image. Eighth step done 2026-12-12: `bench.yml`'s `frame: production` input runs the
    production frame on both sides, so Jonathan's dispatch gates the `re` rows in the pinned image): the 10^5 fixture at every gate, the ladder at 10^6 and 9 x 10^6 against
    mgcv, `validate_gammi.py`'s gap list empty on the synthetic frame, then Jonathan's own run, the 0.3.0 changelog
-   and version. Ninth step 2026-12-13: Jonathan's `bench` dispatch at `cc7f09e`, tier 3: 10^6 1.77x, 9 x 10^6 1.08x, 5720 MB, every gate met (finding 0006); 0.3.0 in the changelog and `__version__`. Items 4 (Jonathan's `validate_gammi.py` run) and 5 (the tag) are Jonathan's.
+   and version. Ninth step 2026-12-13: Jonathan's `bench` dispatch at `cc7f09e`, tier 3: 10^6 1.77x, 9 x 10^6 1.08x, 5720 MB, every gate met (finding 0006); `0.3.0rc1` in the changelog and `__version__`, `release.yml` publishes a pre-release version as a GitHub pre-release (Jonathan, PR #131). Items 4 (Jonathan's `validate_gammi.py` run on rc1) and 5 (0.3.0 from rc1) follow.
 
 Expected size: 9 to 13 pull requests. Slices 3 to 7 are independent of each other and of slice 2 for `gam`;
 slice 2 is the one that unblocks the fit at full size.

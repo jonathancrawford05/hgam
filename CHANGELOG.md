@@ -3,6 +3,63 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## 0.3.0
+
+The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of
+them, an ordered-factor `by`, numeric slopes, an offset beside prior weights, `select=True` and a fixed scale now
+fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows. Every fixture
+test of 0.2.0 still passes at its gates.
+
+The formula, on the production-shaped synthetic frame (`benchmarks/production_frame.py`; 100 companies, 1000
+treaties): `deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(age,
+by=Smoke_o, bs="cr", m=1) + s(duration, bs="cr") + s(duration, by=Smoke_o, bs="cr", m=1) + s(log_Face_C, bs="cr")
++ ti(AA, Dur, bs="cr") + ti(AA, log_Face_Ct, bs="cr") + s(company, bs="re") + s(company, bs="re", by=prefWO) +
+s(company_treaty, bs="re") + offset(log_exposure_adj)`, quasipoisson, `weights=exposure_adj`, `discrete=True`,
+`select=True`, `scale=1.25`: 1282 coefficients, 19 smoothing parameters.
+
+Times below: one thread, the default install (no `[fast]`), mgcv 1.9.4 in the pinned image, the `bench` workflow
+with `frame: production` at the release head (tier 3), one timed fit each.
+
+| n | hgam | mgcv | hgam / mgcv | peak memory, hgam / mgcv |
+|---|---|---|---|---|
+| 10^6 | 52.1 s | 29.4 s | 1.77 | 1114 / 1720 MB |
+
+Every key result met its gate at 10^6: eta, standard errors, per-term edf and `summary()`'s smooth-term rows
+(Ref.df exact, Chi.sq 1.2e-11 relative at worst), the `re` rows included. At 10^5 rows the fit is held to
+mgcv's at every gate by the fixture tests.
+
+### Terms and options
+
+- `s(x, bs="re")` in a discrete `bam` runs on the compact design: its margin is the identity on its levels, and
+  X'WX is accumulated by index as mgcv's `XWXd` does, so a random effect of a thousand levels never forms an n x p
+  design. `predict` takes `predict.bamd`'s path with it.
+- A numeric `by` on `re` (`s(g, bs="re", by=w)`), in `gam`, in a discrete `bam` and in `predict`.
+- Numeric parametric terms (slopes) in `gam` and on the compact design.
+- A factor `by` on `cr` on the compact design.
+- An ordered factor as a smooth's `by` (`Factor(..., ordered=True)`): as `smoothCon` does, the first level is
+  dropped, leaving one difference smooth per remaining level (ADR 0004). An ordered parametric main effect
+  (`contr.poly`) stays refused.
+- `m=` on `cr` is accepted and, as in mgcv, has no effect: mgcv's `cr` constructor never reads it (ADR 0003).
+- A fixed scale, `hgam.bam(..., scale=phi)`, for a discrete quasipoisson fit: `bgam.fitd`'s known-scale branch;
+  `summary`, `vcov` and `predict` use the fixed scale.
+- A formula offset beside prior weights in a discrete `bam`. As in mgcv, `predict` ignores an `offset=` argument.
+- `select=True` in a discrete `bam` beside one two-level factor-`by` `cr` smooth of the same covariate (40 of 40
+  draws at every gate). The REML `gam` path, more levels, a second `by` and `ti` stay refused.
+- `summary()` reports the smooth-term rows of `re` terms (`recov`'s `re` branch, `reTest`).
+
+### Large data
+
+- A discrete fit with a term the compact design does not port (today `te`, `t2`, `tp`) is refused by name, with
+  the estimated size, when its dense n x p design would exceed 256 MiB, instead of trying to allocate it.
+- The indexed X'WX writes the weighted rows once and scatters them through a sparse matrix on the index, without
+  a per-chunk sort or copy, and folds a numeric `by` on `re` into the weights.
+
+### Benchmarks
+
+- `benchmarks/production_frame.py` and `production_frame.R` build the production-shaped frame in both languages,
+  equal up to 9 x 10^6 rows, and fit the formula above; `bench.yml` runs them with `frame: production`, and
+  `compare.py` gates them (2.5x mgcv's time; 8 GB at 9 x 10^6 rows; the smooth-term rows).
+
 ## 0.2.0
 
 Speed and large data. The discrete `bam` path now fits the exit model at 30 million rows inside 8 GB, without

@@ -68,8 +68,8 @@ mgcv's at every gate by the fixture tests.
 
 `0.3.0rc1` from PyPI fitted the full production formula on Jonathan's data in his work environment
 (8,953,783 rows, 8,903,897 cells) against mgcv 1.9-4: 1575 s, peak 3890 MB, where 0.2.0 raised `MemoryError`.
-Per-term edf agree to 3 decimal places, parametric coefficients to 5 significant figures, A/E against M2020 is
-1.017 on both sides, and the median |eta difference| is 5.7e-4. The eta gate (1e-3 absolute) is not met on every
+Per-term edf agree to 3 decimal places, parametric coefficients to 5 significant figures, A/E against the
+reference basis is 1.017 on both sides, and the median |eta difference| is 5.7e-4. The eta gate (1e-3 absolute) is not met on every
 cell: the largest differences (up to 6.6) are confined to data-sparse `company_treaty` levels with no deaths.
 The working hypothesis is that the likelihood does not identify those coefficients and only the penalty bounds
 them. It is not measured, and the run went through `allow_unverified_select=True`, so an outer-search difference

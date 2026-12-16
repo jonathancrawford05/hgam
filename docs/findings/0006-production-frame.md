@@ -262,7 +262,7 @@ posted the margins (never the data). Measured by him; recorded here as he report
 - Per-term edf: equal to 3 decimal places on every term, e.g. s(age) 6.606, s(duration) 7.657, ti(AA,Dur) 8.507,
   s(company_treaty):prefWO 392.24 on both sides.
 - Parametric coefficients: equal to 5 significant figures.
-- A/E against M2020: 1.017, the same as R.
+- A/E against the reference basis: 1.017, the same as R.
 - eta: median |difference| 5.7e-4. **The eta gate (1e-3 absolute) is not met on every cell:** the maximum
   |difference| is 6.6. 7,976 cells (0.09%) differ by more than 1; they carry 0.020% of exposure and 0.11% of
   deaths. The 294 cells that differ by more than 3 have under 2 person-years each and zero deaths. The maximum

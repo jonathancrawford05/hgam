@@ -125,7 +125,7 @@ scale = 1.7)` fit, with `scale.estimated = FALSE`).
 
 **Status (2026-12-16): done.** Item 4: Jonathan's rc1 run on production data fitted the full formula (1575 s,
 3890 MB; edf to 3 d.p., coefficients to 5 s.f.; eta differences outside the gate only in unidentified
-zero-death `company_treaty` levels, finding 0006), with `allow_unverified_select` because production's `k` is 9
+zero-death `company_treaty` levels, cause a hypothesis, finding 0006; Jonathan accepted the miss on PR #132), with `allow_unverified_select` because production's `k` is 9
 and 11. Item 5: 0.3.0 from rc1's code; Jonathan tags `v0.3.0`. Follow-up 0.3.1: section 70's draws at `k = 9`
 and `k = 11`, widening ADR 0005's allowlist where every draw passes.
 

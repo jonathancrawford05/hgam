@@ -7,7 +7,9 @@ release may change the API.
 
 The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of
 them, an ordered-factor `by`, numeric slopes, an offset beside prior weights, `select=True` and a fixed scale now
-fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows inside 8 GB. Every fixture
+fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows inside 8 GB. That is at
+the `k` that `make_fixtures.R` section 70 measured (`k = 10` on the smooths beside a factor `by`); at other `k`,
+`select=True` there is refused unless an unverified switch is passed (see Known limitation). Every fixture
 test of 0.2.0 still passes at its gates. 0.3.0 is the code of `0.3.0rc1`, validated on production data (below).
 
 The formula, on the production-shaped synthetic frame (`benchmarks/production_frame.py`; 100 companies, 1000
@@ -68,8 +70,10 @@ mgcv's at every gate by the fixture tests.
 (8,953,783 rows, 8,903,897 cells) against mgcv 1.9-4: 1575 s, peak 3890 MB, where 0.2.0 raised `MemoryError`.
 Per-term edf agree to 3 decimal places, parametric coefficients to 5 significant figures, A/E against M2020 is
 1.017 on both sides, and the median |eta difference| is 5.7e-4. The eta gate (1e-3 absolute) is not met on every
-cell: the largest differences (up to 6.6) are confined to data-sparse `company_treaty` levels with no deaths,
-where the likelihood does not identify the coefficients and only the penalty bounds them (finding 0006).
+cell: the largest differences (up to 6.6) are confined to data-sparse `company_treaty` levels with no deaths.
+The working hypothesis is that the likelihood does not identify those coefficients and only the penalty bounds
+them. It is not measured, and the run went through `allow_unverified_select=True`, so an outer-search difference
+on that path is not ruled out (finding 0006). Jonathan accepted the miss for 0.3.0 on PR #132.
 
 ### Known limitation
 

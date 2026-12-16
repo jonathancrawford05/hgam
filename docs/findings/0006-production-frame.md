@@ -268,11 +268,17 @@ posted the margins (never the data). Measured by him; recorded here as he report
   deaths. The 294 cells that differ by more than 3 have under 2 person-years each and zero deaths. The maximum
   |difference| on cells with at least one death was not given in the report.
 
-Why the eta gate misses there (Jonathan's reading, accepted for the release): the differences sit in data-sparse
-`company_treaty` levels. With no deaths in a level the Poisson likelihood keeps decreasing as that level's
-coefficient goes toward -inf, so only the `re` penalty bounds it. Each implementation's P-IRLS stops at a different
-point along a direction the data do not identify. The shrinkage itself agrees (identical edf, including
-s(company_treaty):prefWO), so this is not a defect of the port. Not fixed; no gate is changed.
+Why the eta gate misses there is a **hypothesis, not measured** (Jonathan's reading; he accepted the miss for
+0.3.0 on PR #132, 2026-12-16, with the cause recorded as a hypothesis). The differences sit in data-sparse
+`company_treaty` levels. With no deaths in a level, the Poisson likelihood keeps decreasing as that level's
+coefficient goes toward -inf, so only the `re` penalty bounds it. On this reading, each implementation's P-IRLS
+stops at a different point along a direction the data do not identify. The shrinkage agrees (identical edf,
+including s(company_treaty):prefWO), which fits that reading.
+
+**Not ruled out:** the run used `allow_unverified_select=True`. On that path about 1 draw in 7 of ADR 0005's
+measurement reached a different outer-search optimum than mgcv. Two things would tell the two explanations apart:
+the max |eta difference| on cells with at least one death (not given in the report), and 0.3.1's section 70 draws
+at `k = 9` and `k = 11`. Not fixed; no gate is changed.
 
 `allow_unverified_select=True` was needed because production uses `k = 9` and `k = 11` on the smooths that sit
 beside a factor-`by` smooth, and the ADR 0005 allowlist covers only section 70's `k = 10`. Widening it is 0.3.1.

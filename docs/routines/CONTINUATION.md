@@ -874,7 +874,8 @@ changes `.github/`: Jonathan merges it and tags `v0.3.0rc1`.
 #131 merged; Jonathan tagged `v0.3.0rc1`, ran `validate_gammi.py` on rc1 from PyPI against his production data
 and posted the margins (in this session, 2026-12-16): full formula fits, 8,953,783 rows, 1575 s, 3890 MB; edf to
 3 d.p., coefficients to 5 s.f., A/E 1.017 on both sides; eta median 5.7e-4, max 6.6, the misses confined to
-zero-death `company_treaty` levels the data do not identify (his reading: not a defect; recorded in finding 0006).
+zero-death `company_treaty` levels (his reading, unidentified levels, recorded in finding 0006 as a hypothesis;
+the `allow_unverified_select` path is not ruled out; Jonathan accepted the miss for 0.3.0 on #132).
 The PR sets `__version__ = "0.3.0"`, renames the heading to `## 0.3.0`, adds the validation and the known
 limitation to the changelog, the validation to finding 0006, and marks PLAN 0.3 done. No code change from rc1.
 Jonathan merges and tags `v0.3.0`.
@@ -888,7 +889,8 @@ Production needs `allow_unverified_select=True` because ADR 0005's allowlist (`_
 `src/hgam/frontend/api.py`) only accepts `k = 10`. Re-run `make_fixtures.R` section 70's draws
 (`select_factor_by_draws`, 2 x 20 draws, ordered and unordered two-level `by`) at `k = 9` and `k = 11`; widen the
 allowlist to each `k` where every draw meets every gate; keep the refusal (with the numbers) where one misses.
-Update ADR 0005 and the `allow_unverified_select` docstring; release as 0.3.1. If `v0.3.0` is not tagged yet, this
+Update ADR 0005 and the `allow_unverified_select` docstring; release as 0.3.1. These draws also test the second explanation of
+the rc1 eta miss (finding 0006, "Not ruled out"): if `k = 9` / `k = 11` draws miss mgcv, the select path is a cause. If `v0.3.0` is not tagged yet, this
 can still start on a branch from main.
 
 **After 0.3.1: 0.4.** Read `docs/PLAN.md`, "0.4: threads and a fair benchmark"

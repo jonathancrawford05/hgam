@@ -3,12 +3,12 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## 0.3.0rc1
+## 0.3.0
 
 The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of
 them, an ordered-factor `by`, numeric slopes, an offset beside prior weights, `select=True` and a fixed scale now
 fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows inside 8 GB. Every fixture
-test of 0.2.0 still passes at its gates.
+test of 0.2.0 still passes at its gates. 0.3.0 is the code of `0.3.0rc1`, validated on production data (below).
 
 The formula, on the production-shaped synthetic frame (`benchmarks/production_frame.py`; 100 companies, 1000
 treaties): `deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(age,
@@ -61,6 +61,23 @@ mgcv's at every gate by the fixture tests.
 - `benchmarks/production_frame.py` and `production_frame.R` build the production-shaped frame in both languages,
   equal up to 9 x 10^6 rows, and fit the formula above; `bench.yml` runs them with `frame: production`, and
   `compare.py` gates them (2.5x mgcv's time; 8 GB at 9 x 10^6 rows; the smooth-term rows).
+
+### Validated on production data
+
+`0.3.0rc1` from PyPI fitted the full production formula on Jonathan's data in his work environment
+(8,953,783 rows, 8,903,897 cells) against mgcv 1.9-4: 1575 s, peak 3890 MB, where 0.2.0 raised `MemoryError`.
+Per-term edf agree to 3 decimal places, parametric coefficients to 5 significant figures, A/E against M2020 is
+1.017 on both sides, and the median |eta difference| is 5.7e-4. The eta gate (1e-3 absolute) is not met on every
+cell: the largest differences (up to 6.6) are confined to data-sparse `company_treaty` levels with no deaths,
+where the likelihood does not identify the coefficients and only the penalty bounds them (finding 0006).
+
+### Known limitation
+
+- `select=True` with `s(x, bs="cr")` beside `s(x, bs="cr", by=f)` is accepted only at `k = 10`, the setting
+  `make_fixtures.R` section 70's draws measured. At any other `k` it is refused unless
+  `allow_unverified_select=True` is passed, a diagnostic switch whose fits are not held to mgcv. Production uses
+  `k = 9` and `k = 11`, so its validation run above passed it. 0.3.1 re-runs section 70's draws at those `k` and
+  widens the allowlist where every draw passes.
 
 ## 0.2.0
 

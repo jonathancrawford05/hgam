@@ -249,3 +249,32 @@ Both report "All gates met"; the `re` rows are gated (the pinned R zeroes `chol`
 
 Ref.df equal on every row at both sizes; 1282 coefficients, 19 smoothing parameters, full rank on both sides.
 This meets PLAN 0.3's definition of done, item 3, at tier 3.
+
+## Jonathan's rc1 validation on production data (2026-12-16)
+
+PLAN 0.3 item 4. Jonathan ran `validate_gammi.py` on `hgam==0.3.0rc1` from PyPI in his work environment and
+posted the margins (never the data). Measured by him; recorded here as he reported them.
+
+- Data: n = 8,953,783 rows, 8,903,897 distinct cells. The full production formula, quasipoisson with the scale
+  fixed, `select=True` (with `allow_unverified_select=True`, below), against mgcv 1.9-4.
+- Fit: completed in 1575 s, peak memory 3890 MB. 0.2.0's `MemoryError` (77.7 GiB for a dense
+  (8953783, 1164) design) is gone.
+- Per-term edf: equal to 3 decimal places on every term, e.g. s(age) 6.606, s(duration) 7.657, ti(AA,Dur) 8.507,
+  s(company_treaty):prefWO 392.24 on both sides.
+- Parametric coefficients: equal to 5 significant figures.
+- A/E against M2020: 1.017, the same as R.
+- eta: median |difference| 5.7e-4. **The eta gate (1e-3 absolute) is not met on every cell:** the maximum
+  |difference| is 6.6. 7,976 cells (0.09%) differ by more than 1; they carry 0.020% of exposure and 0.11% of
+  deaths. The 294 cells that differ by more than 3 have under 2 person-years each and zero deaths. The maximum
+  |difference| on cells with at least one death was not given in the report.
+
+Why the eta gate misses there (Jonathan's reading, accepted for the release): the differences sit in data-sparse
+`company_treaty` levels. With no deaths in a level the Poisson likelihood keeps decreasing as that level's
+coefficient goes toward -inf, so only the `re` penalty bounds it. Each implementation's P-IRLS stops at a different
+point along a direction the data do not identify. The shrinkage itself agrees (identical edf, including
+s(company_treaty):prefWO), so this is not a defect of the port. Not fixed; no gate is changed.
+
+`allow_unverified_select=True` was needed because production uses `k = 9` and `k = 11` on the smooths that sit
+beside a factor-`by` smooth, and the ADR 0005 allowlist covers only section 70's `k = 10`. Widening it is 0.3.1.
+
+With this run PLAN 0.3 item 4 is done; 0.3.0 is released from rc1's code (item 5).

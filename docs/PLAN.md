@@ -123,11 +123,11 @@ scale = 1.7)` fit, with `scale.estimated = FALSE`).
    a small pull request (version `0.3.0`, heading `## 0.3.0`, Jonathan's margins in finding 0006) and the tag
    `v0.3.0`. (Amended by Jonathan on PR #131, 2026-12-13: a release candidate first.)
 
-**Status (2026-12-16): done.** Item 4: Jonathan's rc1 run on production data fitted the full formula (1575 s,
-3890 MB; edf to 3 d.p., coefficients to 5 s.f.; eta differences outside the gate only in unidentified
-zero-death `company_treaty` levels, cause a hypothesis, finding 0006; Jonathan accepted the miss on PR #132), with `allow_unverified_select` because production's `k` is 9
-and 11. Item 5: 0.3.0 from rc1's code; Jonathan tags `v0.3.0`. Follow-up 0.3.1: section 70's draws at `k = 9`
-and `k = 11`, widening ADR 0005's allowlist where every draw passes.
+**Status (2026-12-17): done.** Item 4: Jonathan's rc1 run on production data, on the exact frame mgcv fitted,
+meets every key-result gate (eta 2.1e-8, coefficients 3.4e-8, edf and log10(sp) to 4 d.p., 1.50x mgcv's time;
+finding 0006), with `allow_unverified_select` because production's `k` is 9 and 11. Item 5: 0.3.0 from rc1's
+code; Jonathan tags `v0.3.0`. Follow-ups for 0.3.1: section 70's draws at `k = 9` and `k = 11`, widening ADR
+0005's allowlist where every draw passes; `bam`'s null deviance as mgcv computes it (finding 0006).
 
 **Stop rules.** Port only what the production formula uses: no `tp` with `m = 1` unless production uses `tp`, no
 `contr.poly` unless production has an ordered parametric main effect, no `re` with more than one variable. Do not

@@ -3,12 +3,15 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## 0.3.0rc1
+## 0.3.0
 
 The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of
 them, an ordered-factor `by`, numeric slopes, an offset beside prior weights, `select=True` and a fixed scale now
-fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows inside 8 GB. Every fixture
-test of 0.2.0 still passes at its gates.
+fits as written through `hgam.bam(..., discrete=True)`, held to mgcv, at 9 x 10^6 rows inside 8 GB. The fixtures
+hold `select=True` beside a factor `by` at `k = 10` (`make_fixtures.R` section 70); at other `k` it still needs an
+unverified switch, although the production validation at `k = 9` and `k = 11` agrees with mgcv (see Known
+limitations). Every fixture test of 0.2.0 still passes at its gates. 0.3.0 is the code of `0.3.0rc1`, validated
+on production data (below).
 
 The formula, on the production-shaped synthetic frame (`benchmarks/production_frame.py`; 100 companies, 1000
 treaties): `deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_Eff + s(age, bs="cr") + s(age,
@@ -61,6 +64,38 @@ mgcv's at every gate by the fixture tests.
 - `benchmarks/production_frame.py` and `production_frame.R` build the production-shaped frame in both languages,
   equal up to 9 x 10^6 rows, and fit the formula above; `bench.yml` runs them with `frame: production`, and
   `compare.py` gates them (2.5x mgcv's time; 8 GB at 9 x 10^6 rows; the smooth-term rows).
+
+### Validated on production data
+
+`0.3.0rc1` from PyPI fitted the full production formula as written on Jonathan's data in his work environment
+(8,934,511 rows) against mgcv 1.9-4, on the exact frame mgcv fitted, with the formula, knots, factor levels and
+fixed scale read from the mgcv fit, compared row by row:
+
+- eta: max |difference| 2.1e-8 on 1000 evenly spaced rows (gate 1e-3); 4.3e-8 on all rows, median 1.7e-9.
+- Coefficients, matched by name: max |difference| 3.4e-8, every random-effect level included.
+- Per-term edf and log10 smoothing parameters agree to 4 decimal places on every smooth, the random effect
+  terms included. Residual deviance is equal on both sides.
+- Fit time 1,064 s against mgcv's 708 s (1.50x, gate 2.5x). 0.2.0 raised `MemoryError` on this data.
+
+### Known limitations
+
+Both are planned for 0.3.1.
+
+- **`select=True` with `s(x, bs="cr")` beside `s(x, bs="cr", by=f)` at `k` other than 10** is refused unless
+  `allow_unverified_select=True` is passed, a diagnostic switch whose fits are not held to an mgcv fixture.
+  `k = 10` is the setting `make_fixtures.R` section 70's draws measured. Production uses `k = 9` and `k = 11`,
+  so its validation above passed the switch; there edf and log10 smoothing parameters agree with mgcv to 4
+  decimal places. 0.3.1 re-runs section 70's draws at those `k` and widens the allowlist where every draw meets
+  every gate.
+- **Null deviance in `bam()` summaries differs from mgcv when there is an offset.** mgcv's `bam()` takes the
+  null deviance at the prior-weighted mean of `y` and ignores the offset (`bam.r`:
+  `sum(family$dev.resids(y, weighted.mean(y, w), w))`); mgcv's `gam()` refits the intercept with the offset.
+  hgam uses the offset-aware null on both paths, so `deviance_explained` from a `bam` fit with an offset differs
+  from mgcv's (on the production validation: 27.6% against mgcv's 31.0%, with the residual deviance equal).
+  Fitted values, predictions, standard errors, edf, smoothing parameters and p-values are unaffected. 0.3.1
+  follows mgcv on each path, keeps the offset-aware null under its own name (the meaningful baseline for a rate
+  model with an exposure offset), checks `summary()`'s adjusted R-squared the same way, and holds both to an mgcv
+  fixture with an offset on `gam` and on `bam`.
 
 ## 0.2.0
 

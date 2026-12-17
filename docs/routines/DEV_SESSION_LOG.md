@@ -1,5 +1,13 @@
 # Development session log
 
+## 2026-12-16 (hundred-and-seventeenth slice): the 0.3.0 final release
+
+#131 merged, `v0.3.0rc1` tagged. Jonathan's first rc1 report on production data: the full formula fits; eta max 6.6 in sparse levels of the random effect terms (withdrawn 2026-12-17, below).
+Tests: 1325 + 7 skipped → 1325 + 7 skipped (version and docs only). `make lint` clean. No fixture changed.
+`__version__ = "0.3.0"`, changelog `## 0.3.0` with the validation and the `k != 10` select limitation; PLAN 0.3 done. Jonathan merges and tags `v0.3.0`. Next: 0.3.1, section 70's draws at k = 9 and 11.
+Review of `dc0e58b` (Needs discussion): the CHANGELOG lead now names the `k` section 70 measured; Jonathan chose option (a) on #132, so finding 0006 states the cause as a hypothesis with the select path not ruled out.
+2026-12-17: Jonathan's second report replaces the first: on mgcv's exact frame (8,934,511 rows) eta 2.1e-8, coefficients 3.4e-8, edf / log10(sp) to 4 d.p., 1.50x; the 6.6 came from his re-aggregated frame and is withdrawn. Second known limitation: `bam`'s null deviance (mgcv ignores the offset, `bam.r:2790`, checked). Next: 0.3.1, two PRs.
+
 ## 2026-12-13 (hundred-and-sixteenth slice): PLAN 0.3 slice 9, ninth step (the 0.3.0 release)
 
 No open PR at the start (#130 merged). Jonathan's `bench` dispatch with `frame: production` at `cc7f09e` (tier 3): 10^6 1.77x, 1114 MB; 9 x 10^6 395 / 367 s = 1.08x, 5720 MB; eta 1.0e-8, se 5.2e-8, Chi.sq 8.5e-7, `re` rows gated; all gates met (finding 0006).

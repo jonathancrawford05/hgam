@@ -893,7 +893,7 @@ the validation in finding 0006, PLAN 0.3 done. No code change from rc1. Jonathan
    says that follows mgcv. Follow mgcv on each path; expose the offset-aware null under its own name; check
    `summary()`'s `r.sq` the same way; add null deviance, deviance explained and `r.sq` to `compare.py`; hold it to
    an mgcv fixture with an offset on both `gam` and `bam`. Jonathan's production numbers: residual deviance equal,
-   null hgam 1,386,483 vs mgcv 1,455,237, deviance explained 27.6% vs 31.0%.
+   deviance explained 27.6% (hgam) vs 31.0% (mgcv).
 
 Release both as 0.3.1. If `v0.3.0` is not tagged yet, this can start on a branch from main.
 

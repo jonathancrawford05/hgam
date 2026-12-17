@@ -73,8 +73,8 @@ fixed scale read from the mgcv fit, compared row by row:
 
 - eta: max |difference| 2.1e-8 on 1000 evenly spaced rows (gate 1e-3); 4.3e-8 on all rows, median 1.7e-9.
 - Coefficients, matched by name: max |difference| 3.4e-8, every random-effect level included.
-- Per-term edf and log10 smoothing parameters agree to 4 decimal places on every smooth; total edf 545.12 on
-  both sides. Residual deviance is equal on both sides.
+- Per-term edf and log10 smoothing parameters agree to 4 decimal places on every smooth, the random effect
+  terms included. Residual deviance is equal on both sides.
 - Fit time 1,064 s against mgcv's 708 s (1.50x, gate 2.5x). 0.2.0 raised `MemoryError` on this data.
 
 ### Known limitations

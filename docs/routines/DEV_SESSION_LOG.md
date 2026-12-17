@@ -2,7 +2,7 @@
 
 ## 2026-12-16 (hundred-and-seventeenth slice): the 0.3.0 final release
 
-#131 merged, `v0.3.0rc1` tagged. Jonathan's rc1 run on production data: full formula fits, 8.95 x 10^6 rows, 1575 s, 3890 MB; edf to 3 d.p., coefficients to 5 s.f., A/E 1.017 both sides; eta median 5.7e-4, max 6.6 in zero-death unidentified `company_treaty` levels (recorded in finding 0006, not a defect).
+#131 merged, `v0.3.0rc1` tagged. Jonathan's first rc1 report on production data: the full formula fits; eta max 6.6 in sparse levels of the random effect terms (withdrawn 2026-12-17, below).
 Tests: 1325 + 7 skipped → 1325 + 7 skipped (version and docs only). `make lint` clean. No fixture changed.
 `__version__ = "0.3.0"`, changelog `## 0.3.0` with the validation and the `k != 10` select limitation; PLAN 0.3 done. Jonathan merges and tags `v0.3.0`. Next: 0.3.1, section 70's draws at k = 9 and 11.
 Review of `dc0e58b` (Needs discussion): the CHANGELOG lead now names the `k` section 70 measured; Jonathan chose option (a) on #132, so finding 0006 states the cause as a hypothesis with the select path not ruled out.

@@ -262,16 +262,16 @@ environment and posted the margins (never the data). Measured by him; recorded h
   `allow_unverified_select=True` (below).
 - eta: max |difference| **2.1e-8** on rows `round(seq(1, n, length = 1000))` (gate 1e-3 absolute). On all rows:
   max 4.3e-8, median 1.7e-9.
-- Coefficients, matched by name: max |difference| 3.4e-8, including all 133 + 1,164 random-effect levels.
-- Per-term edf and log10(sp): equal to 4 decimal places on every smooth; total edf 545.12 on both sides.
-- Residual deviance: 1,004,390.12 on both sides.
+- Coefficients, matched by name: max |difference| 3.4e-8, including every level of the random effect terms.
+- Per-term edf and log10(sp): equal to 4 decimal places on every smooth, the random effect terms included.
+- Residual deviance: equal on both sides.
 - Fit time: hgam 1,064 s, mgcv 708 s for the quasi fit, **1.50x** (gate 2.5x). Peak memory was not measured on
   this run; the tier-3 production frame at 9 x 10^6 rows peaked at 5720 MB (the release ladder above).
 
 Every key result meets its gate. PLAN 0.3 item 4 is done; 0.3.0 is released from rc1's code (item 5).
 
 **The earlier report is withdrawn.** A first report (2026-12-16, 8,953,783 rows) gave an eta difference of up to
-6.6 in sparse `company_treaty` levels, recorded here for a day as a hypothesis about unidentified levels. Jonathan
+6.6 in sparse levels of the random effect terms, recorded here for a day as a hypothesis about unidentified levels. Jonathan
 traced it to his comparison setup: hgam had been fitted on a frame re-aggregated in Python, which put about 50k
 cells in different face-amount bins. On identical input the difference is gone. It was neither a random-effect
 nor a floating-point effect, and the `allow_unverified_select` path was not its cause.
@@ -281,8 +281,8 @@ and ADR 0005's allowlist covers only section 70's `k = 10`, so the run passed `a
 this fit edf and log10(sp) agree to 4 d.p.; that is one fit, not section 70's draws. Widening the allowlist is
 0.3.1.
 
-**Null deviance (not a key result).** With the residual deviance equal, the null deviances differ: hgam 1,386,483,
-mgcv 1,455,237, so deviance explained reads 27.6% against mgcv's 31.0%. mgcv 1.9-4's `bam` sets
+**Null deviance (not a key result).** With the residual deviance equal, the null deviances differ, so deviance
+explained reads 27.6% against mgcv's 31.0%. mgcv 1.9-4's `bam` sets
 `null.deviance <- sum(family$dev.resids(y, weighted.mean(y, w), w))` (`bam.r:2790`), ignoring the offset; its `gam`
 refits the intercept with the offset (`glm(y ~ offset(offset))`). hgam's `null_deviance`
 (`src/hgam/frontend/summary.py`) is the offset-aware null on both paths. Checked in the mgcv 1.9-4 source in this

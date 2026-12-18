@@ -67,15 +67,15 @@ mgcv's at every gate by the fixture tests.
 
 ### Validated on production data
 
-`0.3.0rc1` from PyPI fitted the full production formula as written on Jonathan's data in his work environment
-(8,934,511 rows) against mgcv 1.9-4, on the exact frame mgcv fitted, with the formula, knots, factor levels and
+`0.3.0rc1` from PyPI fitted the full production formula as written on a production mortality dataset of about
+9 x 10^6 rows against mgcv 1.9-4, on the exact frame mgcv fitted, with the formula, knots, factor levels and
 fixed scale read from the mgcv fit, compared row by row:
 
 - eta: max |difference| 2.1e-8 on 1000 evenly spaced rows (gate 1e-3); 4.3e-8 on all rows, median 1.7e-9.
 - Coefficients, matched by name: max |difference| 3.4e-8, every random-effect level included.
 - Per-term edf and log10 smoothing parameters agree to 4 decimal places on every smooth, the random effect
   terms included. Residual deviance is equal on both sides.
-- Fit time 1,064 s against mgcv's 708 s (1.50x, gate 2.5x). 0.2.0 raised `MemoryError` on this data.
+- Fit time 1.50x mgcv's (gate 2.5x). 0.2.0 raised `MemoryError` on this data.
 
 ### Known limitations
 
@@ -91,7 +91,8 @@ Both are planned for 0.3.1.
   null deviance at the prior-weighted mean of `y` and ignores the offset (`bam.r`:
   `sum(family$dev.resids(y, weighted.mean(y, w), w))`); mgcv's `gam()` refits the intercept with the offset.
   hgam uses the offset-aware null on both paths, so `deviance_explained` from a `bam` fit with an offset differs
-  from mgcv's (on the production validation: 27.6% against mgcv's 31.0%, with the residual deviance equal).
+  from mgcv's (by about 3 percentage points on the production validation; the residual deviance is equal, so the
+  gap is all in the null deviance).
   Fitted values, predictions, standard errors, edf, smoothing parameters and p-values are unaffected. 0.3.1
   follows mgcv on each path, keeps the offset-aware null under its own name (the meaningful baseline for a rate
   model with an exposure offset), checks `summary()`'s adjusted R-squared the same way, and holds both to an mgcv

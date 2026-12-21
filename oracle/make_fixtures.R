@@ -2066,4 +2066,32 @@ put("re_test_recov", list(bam_r = list(full = bam_r72(crossprod(M72)), deficient
   one_re = summary72(b72a), production = c(summary72(b72b),
     list(r_minus_xwx = r_minus_xwx72b, perturbed = lapply(perturbed72, function(m) list(stat = unname(m[, 1]), pval = unname(m[, 2]),
                                                          rank = unname(m[, 3])))))))
+# 73. The null deviance on each path (docs/PLAN.md 0.3.1, second item; finding 0006). bam takes the null deviance at the
+# prior-weighted mean of y and ignores the offset (bam.r: null.deviance <- sum(family$dev.resids(object$y,
+# weighted.mean(object$y, object$prior.weights), object$prior.weights))); gam.fit3 takes it at the weighted mean too
+# (gam.fit3.r), and gam then refits the intercept with the offset when there is one (mgcv.r: glm(object$y ~
+# offset(G$offset), family, weights)$deviance). summary.gam's dev.expl is (null.deviance - deviance) / null.deviance on
+# both, and its r.sq ignores the offset on both. Section 59's frame, quasipoisson, weights = exposure_adj: 73a bam
+# discrete with a formula offset (section 69a's fit), 73b the same with an offset= argument (69b), 73c bam without an
+# offset, 73d a REML gam with a formula offset, 73e the REML gam without one. Each records deviance, null.deviance,
+# dev.expl, r.sq, and the offset-aware null (glm with the offset, as gam computes it) for comparison.
+null73 <- function(b, off) {
+  s <- summary(b)
+  aware <- glm(b$y ~ offset(off), family = b$family, weights = b$prior.weights)$deviance
+  list(deviance = b$deviance, null_deviance = b$null.deviance, dev_expl = s$dev.expl, r_sq = s$r.sq,
+       residual_df = s$residual.df, null_deviance_with_offset = aware, n_coef = length(coef(b)),
+       edf_total = sum(b$edf))
+}
+f73 <- deaths ~ Smoke + s(age, bs = "cr") + offset(log_exposure_adj)
+b73c <- bam(f69b, family = quasipoisson, data = d59, weights = exposure_adj, method = "fREML", discrete = TRUE,
+            scale = 1.25)
+g73d <- gam(f73, family = quasipoisson, data = d59, weights = exposure_adj, method = "REML")
+g73e <- gam(deaths ~ Smoke + s(age, bs = "cr"), family = quasipoisson, data = d59, weights = exposure_adj,
+            method = "REML")
+stopifnot(isTRUE(b73c$converged), isTRUE(g73d$converged), isTRUE(g73e$converged))
+zero73 <- rep(0, nrow(d59))
+put("null_deviance_paths", list(n = 1e4, companies = 10, treaties = 100, scale_arg = 1.25,
+  bam_formula_offset = null73(b69a, d59$log_exposure_adj), bam_argument_offset = null73(b69b, d59$log_exposure_adj),
+  bam_no_offset = null73(b73c, zero73), gam_formula_offset = null73(g73d, d59$log_exposure_adj),
+  gam_no_offset = null73(g73e, zero73)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

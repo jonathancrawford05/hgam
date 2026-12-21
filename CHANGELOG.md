@@ -18,9 +18,19 @@ release may change the API.
   estimated, with nothing the allowlist can see to separate them (ADR 0005, amendment 1). The production formula
   passes its own knots, so it still needs `allow_unverified_select=True`, as in 0.3.0.
 
+### Fixed
+
+- **The null deviance follows mgcv on each path**, so `deviance_explained` matches mgcv's. A discrete `bam` fit now
+  takes the null deviance at the prior-weighted mean of `y` and ignores the offset, as mgcv's `bam` does; a `gam`
+  fit keeps refitting the intercept with the offset, as mgcv's `gam` does. The offset-aware null is still reported
+  on both paths as `summary().null_deviance_with_offset`. Held to `make_fixtures.R` section 73.
+
 ### Added
 
 - `hgam.bam(..., allow_unverified_select=True)`, the diagnostic switch the front end's `gam` already had.
+- `summary().r_sq`, `summary.gam`'s adjusted `r.sq`, printed beside deviance explained (section 73).
+- The benchmarks record the residual and null deviance, deviance explained and `r.sq` on both sides, and
+  `benchmarks/compare.py` reports them beside the key results (not gated).
 
 ## 0.3.0
 

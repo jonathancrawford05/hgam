@@ -164,7 +164,8 @@ def _grid_fit(pf, big, fam: str, setting, draw, i: int, w: int, scale: float):
 
 DEFAULT_K = {5, 9, 10, 11, 12, 14, 20}
 """Without ``HGAM_ALL_DRAWS``, the first and last draw of each accepted setting at these ``k`` (the ends of
-the grid, the ``k`` production uses and 12) and of each mix; every draw takes over an hour."""
+the grid, the ``k`` production uses and 12) and of each mix; ``HGAM_ALL_DRAWS=1`` gates all 1,440 accepted
+draws, which takes the better part of an hour."""
 
 
 def _grid_cases(ref) -> list[tuple[int, int]]:

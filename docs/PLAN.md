@@ -132,7 +132,9 @@ widened by Jonathan on 2026-12-21 to a grid of `k` and knots for both families, 
 2026-12-22 on the PR #134 review: section 70c; the allowlist takes `k` 5 to 20 with default knots for
 quasipoisson at a fixed scale and quasibinomial, where every one of the 1,440 accepted draws meets every gate;
 supplied knots and quasipoisson with an estimated scale miss in places and are refused, so production (its own
-knots) still needs `allow_unverified_select` (ADR 0005, amendment 1); `hgam.bam` takes `allow_unverified_select`.
+knots) still needs `allow_unverified_select` (ADR 0005, amendment 1); `hgam.bam` takes `allow_unverified_select`. Second
+follow-up done 2026-12-21: the null deviance on each path, `r.sq` and the benchmarks' deviance rows, held to
+section 73.
 
 **Stop rules.** Port only what the production formula uses: no `tp` with `m = 1` unless production uses `tp`, no
 `contr.poly` unless production has an ordered parametric main effect, no `re` with more than one variable. Do not

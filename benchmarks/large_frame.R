@@ -91,6 +91,13 @@ bench_summary <- function(b, n) {
        eta = unname(b$linear.predictors[rows]), se = se)
 }
 
+# summary.gam's deviance figures, which compare.py reports beside the key results (not gated): the residual and null
+# deviance as the fit's path sets them (bam ignores the offset in the null), dev.expl and r.sq.
+bench_deviance <- function(b) {
+  s <- summary(b)
+  list(deviance = b$deviance, null_deviance = b$null.deviance, dev_expl = s$dev.expl, r_sq = s$r.sq)
+}
+
 bench_run <- function(n, repeats = 3, whole_years = FALSE) {
   d <- bench_frame(n, whole_years)
   b <- bench_fit(d)  # warm-up
@@ -100,7 +107,7 @@ bench_run <- function(n, repeats = 3, whole_years = FALSE) {
     times[r] <- system.time(b <- bench_fit(d))[["elapsed"]]
   }
   c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
-                              frame = if (whole_years) "whole_years" else "synthetic"))
+                              frame = if (whole_years) "whole_years" else "synthetic"), bench_deviance(b))
 }
 
 if (sys.nframe() == 0L) {

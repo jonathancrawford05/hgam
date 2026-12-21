@@ -9,7 +9,7 @@ import numpy as np
 
 from hgam.engine.gam_family import gaussian_identity, poisson_log
 from hgam.frontend import gam
-from hgam.frontend.summary import EPSILON_REL, null_deviance
+from hgam.frontend.summary import EPSILON_REL, null_deviance, null_deviance_with_offset
 
 
 def _frame(n: int = 300, seed: int = 3) -> dict[str, np.ndarray]:
@@ -27,7 +27,9 @@ def test_gaussian_null_deviance_is_the_weighted_total_sum_of_squares() -> None:
     y = np.array([1.0, 2.0, 4.0, 7.0])
     w = np.array([1.0, 2.0, 1.0, 3.0])
     expected = float(np.sum(w * (y - np.sum(w * y) / np.sum(w)) ** 2))
-    np.testing.assert_allclose(null_deviance(y, gaussian_identity(), w, None), expected, rtol=1e-12)
+    for discrete in (False, True):
+        got = null_deviance(y, gaussian_identity(), w, None, discrete=discrete)
+        np.testing.assert_allclose(got, expected, rtol=1e-12)
 
 
 def test_poisson_null_deviance_with_an_offset_matches_the_closed_form_intercept() -> None:
@@ -36,7 +38,13 @@ def test_poisson_null_deviance_with_an_offset_matches_the_closed_form_intercept(
     y = rng.poisson(np.exp(0.3 + off)).astype(np.float64)
     mu0 = np.exp(off) * y.sum() / np.exp(off).sum()
     expected = poisson_log().deviance(y, mu0, np.ones_like(y))
-    np.testing.assert_allclose(null_deviance(y, poisson_log(), None, off), expected, rtol=1e-10)
+    np.testing.assert_allclose(null_deviance_with_offset(y, poisson_log(), None, off), expected, rtol=1e-10)
+    # gam's null.deviance is that refit (mgcv.r); bam's ignores the offset (bam.r): the deviance at mean(y)
+    np.testing.assert_allclose(
+        null_deviance(y, poisson_log(), None, off, discrete=False), expected, rtol=1e-10
+    )
+    at_mean = poisson_log().deviance(y, np.full_like(y, y.mean()), np.ones_like(y))
+    np.testing.assert_allclose(null_deviance(y, poisson_log(), None, off, discrete=True), at_mean, rtol=1e-12)
 
 
 def test_gaussian_deviance_explained_is_one_minus_rss_over_tss() -> None:

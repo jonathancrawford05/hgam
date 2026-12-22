@@ -3,6 +3,22 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## Unreleased
+
+### Changed
+
+- **`select=True` with `s(x, bs="cr")` beside `s(x, bs="cr", by=f)` is accepted at any `k` from 5 to 20**, with
+  mgcv's default or supplied knots, for quasipoisson/log and now quasibinomial/logit, in a discrete `bam`, so the
+  production formula no longer needs `allow_unverified_select=True`. `make_fixtures.R` section 70c repeats section 70's
+  draws over that grid with even, uneven and quantile knots: 5,250 of 5,280 draws meet every key-result gate, and the
+  30 misses (quasibinomial, uneven knots, `k` 13 to 20) stay refused: quasibinomial with supplied knots is accepted
+  up to `k = 12` (ADR 0005, amendment 1). Both smooths of a covariate share one `k`, apart from the measured mixes
+  of 9 and 11.
+
+### Added
+
+- `hgam.bam(..., allow_unverified_select=True)`, the diagnostic switch the front end's `gam` already had.
+
 ## 0.3.0
 
 The production specification. A quasipoisson mortality formula with two random effects, a numeric `by` on one of

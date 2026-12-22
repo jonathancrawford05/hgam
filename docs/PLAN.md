@@ -128,10 +128,11 @@ meets every key-result gate (eta 2.1e-8, coefficients 3.4e-8, edf and log10(sp) 
 finding 0006), with `allow_unverified_select` because production's `k` is 9 and 11. Item 5: 0.3.0 from rc1's
 code; Jonathan tags `v0.3.0`. Follow-ups for 0.3.1: section 70's draws at `k = 9` and `k = 11`, widening ADR
 0005's allowlist where every draw passes; `bam`'s null deviance as mgcv computes it (finding 0006). First follow-up,
-widened by Jonathan on 2026-12-21 to a grid of `k` and knots for both families, done 2026-12-21: section 70c, 5,250 of
-5,280 draws meet every gate; the allowlist takes `k` 5 to 20 with default or supplied knots for quasipoisson and
-quasibinomial (supplied knots only to `k = 12` for quasibinomial; ADR 0005, amendment 1); `hgam.bam` takes
-`allow_unverified_select`.
+widened by Jonathan on 2026-12-21 to a grid of `k` and knots for both families, done 2026-12-21 and revised
+2026-12-22 on the PR #134 review: section 70c; the allowlist takes `k` 5 to 20 with default knots for
+quasipoisson at a fixed scale and quasibinomial, where every one of the 1,440 accepted draws meets every gate;
+supplied knots and quasipoisson with an estimated scale miss in places and are refused, so production (its own
+knots) still needs `allow_unverified_select` (ADR 0005, amendment 1); `hgam.bam` takes `allow_unverified_select`.
 
 **Stop rules.** Port only what the production formula uses: no `tp` with `m = 1` unless production uses `tp`, no
 `contr.poly` unless production has an ordered parametric main effect, no `re` with more than one variable. Do not

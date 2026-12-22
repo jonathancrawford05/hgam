@@ -7,14 +7,19 @@ Jonathan widened the item on 2026-12-21 (his 0.3.1 scope request, items 3 and 5)
 section 70's 20 windows, ordered and unordered `by`, k 5 to 20, knots default / even / uneven / quantile,
 quasipoisson/log and quasibinomial/logit, plus four quasipoisson mixes of 9 and 11; 5,250 of 5,280 draws meet every
 gate (tier 1, mgcv 1.9.1). The 30 misses: quasibinomial, uneven knots, k 13 to 20, four windows; mgcv's own fit
-degenerates in most. Allowlist: one k from 5 to 20 per covariate (or the 9 / 11 mixes), default or supplied knots,
-quasipoisson/log or quasibinomial/logit, quasibinomial with supplied knots only to k = 12. `hgam.bam` takes
-`allow_unverified_select`. ADR 0005 amendment 1. Section 70 reproduces byte for byte. Default test fits the first
-draw at k 5, 9, 10, 11, 14, 20 (about 1 min); `HGAM_ALL_DRAWS=1` fits all (63 min, all pass). Tests: 1325 + 7
+degenerates in half. Revised 2026-12-22 on the PR #134 review (denser knots `seq(0, 1)^3` miss for quasibinomial at
+k 8, 10, 12; an estimated quasipoisson scale with supplied knots misses at k 16): quasipoisson gains denser knots and
+an estimated-scale setting with default knots. Full run: quasipoisson supplied knots miss 2 of 2,560 (denser, k 7
+and 12), quasipoisson estimated scale misses 1 of 640 (k 12); default knots at a fixed scale (800 with the mixes)
+and quasibinomial default knots (640) all pass. Allowlist: one k from 5 to 20 per covariate (or the 9 / 11 mixes),
+default knots, quasipoisson/log at a fixed scale or quasibinomial/logit; supplied knots refused, so production
+still needs the switch. `hgam.bam` takes
+`allow_unverified_select`. ADR 0005 amendment 1. Section 70 reproduces byte for byte. Default test fits the first and
+last draw at k 5, 9, 10, 11, 12, 14, 20; `HGAM_ALL_DRAWS=1` fits all (63 min, all pass). Tests: 1325 + 7
 skipped → 1334 + 7 skipped. Branch `dev/2026-12-22-select-grid`.
 Item 4 (rank-deficient supplied knots with `re` terms) not reproduced: four synthetic frames with the model matrix
 rank-deficient by up to 41 columns, five knots inside one gap between whole ages, both `re` terms, scale 1.6; hgam
-matches mgcv's deviance to 1e-6 in each. Needs Jonathan's script. Next: 0.3.1 second item (null deviance), its own PR.
+matches mgcv's deviance to 1e-6 in each. Jonathan's original Dec 20 script does not reproduce either (with and without numba); he closed the item on 2026-12-22 since hgam matches mgcv. Next: 0.3.1 second item (null deviance), its own PR.
 
 ## 2026-12-16 (hundred-and-seventeenth slice): the 0.3.0 final release
 

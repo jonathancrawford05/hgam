@@ -7,13 +7,16 @@ release may change the API.
 
 ### Changed
 
-- **`select=True` with `s(x, bs="cr")` beside `s(x, bs="cr", by=f)` is accepted at any `k` from 5 to 20**, with
-  mgcv's default or supplied knots, for quasipoisson/log and now quasibinomial/logit, in a discrete `bam`, so the
-  production formula no longer needs `allow_unverified_select=True`. `make_fixtures.R` section 70c repeats section 70's
-  draws over that grid with even, uneven and quantile knots: 5,250 of 5,280 draws meet every key-result gate, and the
-  30 misses (quasibinomial, uneven knots, `k` 13 to 20) stay refused: quasibinomial with supplied knots is accepted
-  up to `k = 12` (ADR 0005, amendment 1). Both smooths of a covariate share one `k`, apart from the measured mixes
-  of 9 and 11.
+- **`select=True` with `s(x, bs="cr")` beside `s(x, bs="cr", by=f)` is accepted at any `k` from 5 to 20** with
+  mgcv's default knots, for quasipoisson/log at a fixed `scale` and now quasibinomial/logit, in a discrete `bam`.
+  `make_fixtures.R` section 70c repeats section 70's draws over that grid: every one of the 1,440 accepted draws
+  (quasipoisson 640 plus 160 at mixes of 9 and 11, quasibinomial 640) meets every key-result gate. Both smooths of a
+  covariate share one `k`, apart from the measured mixes of 9 and 11.
+- **Supplied knots, and quasipoisson with an estimated scale, are now refused in that setting, at `k = 10` too**
+  (0.3.0 accepted both without measuring them). Section 70c found draws that miss in each: 2 of 2,560 quasipoisson
+  draws with supplied knots, 30 of 1,920 quasibinomial ones, and 1 of 640 quasipoisson draws with the scale
+  estimated, with nothing the allowlist can see to separate them (ADR 0005, amendment 1). The production formula
+  passes its own knots, so it still needs `allow_unverified_select=True`, as in 0.3.0.
 
 ### Added
 

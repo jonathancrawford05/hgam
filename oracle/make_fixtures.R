@@ -1930,13 +1930,14 @@ draws70 <- function(by, k = NULL) {  # k: NULL (mgcv's default 10), or c(age, ag
 put("select_factor_by_draws", list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
   ordered = draws70("Smoke_o"), unordered = draws70("Smoke")))
 # 70c. Section 70's draws over a grid (docs/PLAN.md 0.3.1, first item, widened by Jonathan on 2026-12-21): k = 5 to 20
-# on all four smooths, with mgcv's default knots and with supplied knots placed three ways (even, uneven: dense at the
-# low end, quantile), for quasipoisson/log (as section 70: offset, weights = exposure_adj, scale = 1.25) and
-# quasibinomial/logit (deaths / lives, weights = lives with lives = 100 * exposure_adj, no offset, scale estimated),
-# ordered and unordered by. Supplied knots are a variable's unique values at indices spaced as seq(0, 1)^p (p = 1
-# even, p = 2 uneven, kept strictly increasing), or its quantiles (falling back to even if two coincide); one knot
-# vector per variable, as bam's knots argument takes it. Plus four quasipoisson settings with the bare and by smooths,
-# or the two covariates, at different k (9 and 11). Same 20 windows as section 70. Per draw: eta and se at every 250th
+# on all four smooths, with mgcv's default knots and with supplied knots placed four ways (even; uneven and denser:
+# dense at the low end; quantile), for quasipoisson/log (as section 70: offset, weights = exposure_adj, scale = 1.25;
+# and with the scale estimated, default knots) and quasibinomial/logit (deaths / lives, weights = lives with lives =
+# 100 * exposure_adj, no offset, scale estimated), ordered and unordered by. Supplied knots are a variable's unique
+# values at indices spaced as seq(0, 1)^p (p = 1 even, p = 2 uneven, p = 3 denser; kept strictly increasing), or its
+# quantiles (falling back to even if two coincide); one knot vector per variable, as bam's knots argument takes it.
+# Plus four quasipoisson settings with the bare and by smooths, or the two covariates, at different k (9 and 11).
+# Same 20 windows as section 70. (PR #134 review: the estimated scale and the denser placement were added.) Per draw: eta and se at every 250th
 # row, per-term edf, sp and the knots used; labels once per setting. One fixture per family, 10 significant digits
 # (the gates are 1e-3 on eta and 1% on se), to keep the files small.
 d70c <- d70; d70c$lives <- round(100 * d70c$exposure_adj)
@@ -1950,11 +1951,11 @@ knots70c <- function(d, k, place) {
   if (place == "default") return(NULL)
   lapply(list(age = d$age, duration = d$duration), function(x) {
     u <- sort(unique(x))
-    switch(place, even = pick70c(u, k, 1), uneven = pick70c(u, k, 2),
+    switch(place, even = pick70c(u, k, 1), uneven = pick70c(u, k, 2), denser = pick70c(u, k, 3),
            quantile = { q <- unname(quantile(x, seq(0, 1, length = k))); if (anyDuplicated(q)) pick70c(u, k, 1) else q })
   })
 }
-draw70c <- function(family, by, k, place, i) {
+draw70c <- function(family, by, k, place, i, scale = 1.25) {
   k <- rep_len(k, 4)
   d <- d70c[((i - 1) * 5000 + 1):(i * 5000), ]
   rhs <- paste0("Smoke + s(age, bs = 'cr', k = ", k[1], ") + s(age, by = ", by, ", bs = 'cr', m = 1, k = ", k[2],
@@ -1962,7 +1963,7 @@ draw70c <- function(family, by, k, place, i) {
   kn <- knots70c(d, k[1], place)
   b <- if (family == "quasipoisson") {
     bam(as.formula(paste("deaths ~", rhs, "+ offset(log_exposure_adj)")), family = quasipoisson, data = d,
-        weights = exposure_adj, knots = kn, method = "fREML", discrete = TRUE, select = TRUE, scale = 1.25)
+        weights = exposure_adj, knots = kn, method = "fREML", discrete = TRUE, select = TRUE, scale = scale)
   } else {
     bam(as.formula(paste("deaths / lives ~", rhs)), family = quasibinomial, data = d, weights = lives, knots = kn,
         method = "fREML", discrete = TRUE, select = TRUE)
@@ -1972,18 +1973,22 @@ draw70c <- function(family, by, k, place, i) {
        sp = unname(b$sp), eta = unname(b$linear.predictors[rows]), se = as.numeric(predict(b, se.fit = TRUE)$se.fit)[rows],
        labels = sapply(b$smooth, function(s) s$label))
 }
-setting70c <- function(family, by, k, place) {
-  draws <- lapply(1:20, function(i) draw70c(family, by, k, place, i))
-  list(family = family, by = by, k = rep_len(k, 4), place = place, labels = draws[[1]]$labels,
+setting70c <- function(family, by, k, place, scale = 1.25) {
+  draws <- lapply(1:20, function(i) draw70c(family, by, k, place, i, scale))
+  list(family = family, by = by, k = rep_len(k, 4), place = place,
+       scale = if (family == "quasipoisson" && scale > 0) "fixed" else "estimated", labels = draws[[1]]$labels,
        draws = lapply(draws, function(x) x[names(x) != "labels"]))
 }
 for (fam70c in c("quasipoisson", "quasibinomial")) {
-  g70c <- expand.grid(k = 5:20, place = c("default", "even", "uneven", "quantile"), by = c("Smoke_o", "Smoke"),
-                      stringsAsFactors = FALSE)
+  places70c <- c("default", "even", "uneven", "quantile", if (fam70c == "quasipoisson") "denser")
+  g70c <- expand.grid(k = 5:20, place = places70c, by = c("Smoke_o", "Smoke"), stringsAsFactors = FALSE)
   s70c <- lapply(seq_len(nrow(g70c)), function(j) setting70c(fam70c, g70c$by[j], g70c$k[j], g70c$place[j]))
-  if (fam70c == "quasipoisson")
+  if (fam70c == "quasipoisson") {
     for (k in list(c(9, 11, 9, 11), c(11, 9, 11, 9), c(9, 9, 11, 11), c(11, 11, 9, 9)))
       for (by in c("Smoke_o", "Smoke")) s70c[[length(s70c) + 1]] <- setting70c(fam70c, by, k, "default")
+    for (k in 5:20) for (by in c("Smoke_o", "Smoke"))
+      s70c[[length(s70c) + 1]] <- setting70c(fam70c, by, k, "default", scale = 0)
+  }
   write_json(c(list(meta = meta), list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
                                        rows = seq(1, 5000, by = 250), settings = s70c)),
              file.path(out, paste0("select_factor_by_grid_", fam70c, ".json")), auto_unbox = TRUE, digits = I(10),

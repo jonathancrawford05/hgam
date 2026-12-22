@@ -880,7 +880,7 @@ the validation in finding 0006, PLAN 0.3 done. No code change from rc1. Jonathan
 
 **Next slice: 0.3.1, two items (Jonathan, 2026-12-17). Do them as two PRs, (1) first.**
 
-1. **Done 2026-12-21, widened by Jonathan to k 5 to 20, supplied knots and quasibinomial (section 70c, 5,250 of 5,280 draws; ADR 0005 amendment 1). Open from his scope request: rank-deficient supplied knots with `re` terms (not reproduced yet), fixed scale for quasibinomial, the production formula under logit at size.** **`select=True` beside a factor `by` at `k = 9` and `k = 11`.** Production needs `allow_unverified_select=True`
+1. **Done 2026-12-21, widened by Jonathan to k 5 to 20, supplied knots and quasibinomial (section 70c; default knots only, quasipoisson at a fixed scale or quasibinomial; supplied knots and quasipoisson with an estimated scale miss in places and are refused, so production still needs `allow_unverified_select`; ADR 0005 amendment 1). Open from his scope request: rank-deficient supplied knots with `re` terms (not reproduced yet), fixed scale for quasibinomial, the production formula under logit at size.** **`select=True` beside a factor `by` at `k = 9` and `k = 11`.** Production needs `allow_unverified_select=True`
    because ADR 0005's allowlist (`_refuse_select_with_bare_and_factor_by`, `src/hgam/frontend/api.py`) accepts
    only `k = 10`. Re-run `make_fixtures.R` section 70's draws (`select_factor_by_draws`, 2 x 20 draws, ordered
    and unordered two-level `by`) at `k = 9` and `k = 11`; widen the allowlist to each `k` where every draw meets

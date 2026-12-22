@@ -614,8 +614,8 @@ def structural_rank_deficiency(x: np.ndarray, penalty_blocks: Sequence[np.ndarra
 
 _SELECT_FACTOR_BY_K = range(5, 21)
 """The ``k`` the bare and by ``cr`` smooths of one covariate may share in ADR 0005's accepted ``select=True``
-setting: ``make_fixtures.R`` section 70c measured 5 to 20, with default and supplied knots, for quasipoisson
-and quasibinomial (PLAN 0.3.1)."""
+setting: ``make_fixtures.R`` section 70c measured 5 to 20 with default knots, for quasipoisson at a fixed
+scale and quasibinomial with its scale estimated, and every draw met every gate (PLAN 0.3.1)."""
 
 _SELECT_FACTOR_BY_K_MIXED = frozenset({(9, 11), (11, 9)})
 """``(k of the bare smooth, k of the by smooth)`` pairs at different ``k`` that section 70c measured (default
@@ -624,9 +624,12 @@ knots, quasipoisson)."""
 _SELECT_FACTOR_BY_FAMILIES = frozenset({("quasipoisson", "log"), ("quasibinomial", "logit")})
 """The family and link section 70c measured."""
 
-_SELECT_FACTOR_BY_QUASIBINOMIAL_KNOTS_MAX_K = 12
-"""For quasibinomial with supplied knots, the largest ``k`` accepted: with uneven knots (dense at the low end)
-at ``k`` 13 to 20, 30 of section 70c's 320 draws miss a gate (mgcv's own fit degenerates in most of them)."""
+_SELECT_FACTOR_BY_SCALES = frozenset({("quasipoisson", True), ("quasibinomial", False)})
+"""``(family, fixed scale)`` pairs where every section 70c draw met every gate. Quasipoisson with its scale
+estimated missed in one of 640 draws (``k = 12``) and is refused. Supplied knots are refused for both
+families: no ``k`` or placement separates the draws that pass from those that miss (quasipoisson at a fixed
+scale missed with knots dense at the low end at ``k`` 7 and 12; quasibinomial at ``k`` 8 to 20; PR #134
+review)."""
 
 
 def _refuse_select_with_bare_and_factor_by(
@@ -637,27 +640,26 @@ def _refuse_select_with_bare_and_factor_by(
     parametric: Sequence[TermSpec] = (),
     data: Mapping[str, np.ndarray] | None = None,
     link: str | None = None,
+    fixed_scale: bool = False,
 ) -> None:
     """Allow ``select=TRUE`` with a factor-``by`` smooth only when it is the ONLY smooth of its covariate
     (Slice R1, ADR-258, pre-registered handling R1-d; an allowlist, review P1), or, in a discrete ``bam``
     (``discrete=True``), in the setting sections 70 and 70c measured: one bare smooth beside it, both ``cr``
     without shrinkage (``bs="cs"`` is built as ``cr`` with ``shrink`` and stays refused), at one ``k`` from 5
-    to 20 (or the measured mixes of 9 and 11), with mgcv's default or supplied knots, a two-level factor
-    (ordered or not) whose main effect (that factor, or a factor with the same codes, as production's
-    ``Smoke`` beside ``by=Smoke_o``) is in the formula, and quasipoisson/log or quasibinomial/logit, the
-    latter with supplied knots only up to ``k = 12`` (PR #122 review; PLAN 0.3.1).
+    to 20 (or the measured mixes of 9 and 11), a two-level factor (ordered or not) whose main effect (that
+    factor, or a factor with the same codes, as production's ``Smoke`` beside ``by=Smoke_o``) is in the
+    formula, mgcv's default knots, and quasipoisson/log at a fixed ``scale`` or quasibinomial/logit (PR #122
+    and #134 reviews; PLAN 0.3.1).
 
-    That discrete case (PLAN 0.3 slice 8, gap 5) was re-measured on today's ported search
-    (``bgam.fitd``): ``make_fixtures.R`` section 70, 20 draws each with an ordered and an unordered
-    two-level ``by`` on the production frame's smooth structure (``s(age) + s(age, by=f) + s(duration) +
-    s(duration, by=f)``, quasipoisson, offset and weights, ``scale = 1.25``), meets every key-result gate in
-    40 of 40 draws (``tests/test_select_factor_by_draws.py``; ADR 0005). Section 70c repeats the draws over
-    ``k`` 5 to 20 with default, even, uneven and quantile knots, for quasipoisson/log and quasibinomial/logit,
-    plus four quasipoisson mixes of 9 and 11 (ADR 0005 amendment 1): every draw meets every gate except 30
-    quasibinomial draws with uneven knots at ``k`` 13 to 20, which stay refused. ADR-258's misses below were
-    measured on hgam's earlier REML outer search, which ``gam(method="REML")`` still uses, so that path
-    keeps the refusal, as do a factor with more levels, a second ``by`` smooth and a ``ti`` (not
-    re-measured).
+    That discrete case (PLAN 0.3 slice 8, gap 5) was re-measured on today's ported search (``bgam.fitd``):
+    ``make_fixtures.R`` section 70, 20 draws each with an ordered and an unordered two-level ``by`` on the
+    production frame's smooth structure (``s(age) + s(age, by=f) + s(duration) + s(duration, by=f)``,
+    quasipoisson, offset and weights, ``scale = 1.25``), meets every key-result gate in 40 of 40 draws
+    (``tests/test_select_factor_by_draws.py``; ADR 0005). Section 70c repeats the draws over ``k`` 5 to 20
+    (ADR 0005 amendment 1): every draw of the settings accepted here meets every gate; draws with supplied
+    knots, and quasipoisson with its scale estimated, miss in places and stay refused. ADR-258's misses below
+    were measured on hgam's earlier REML outer search, which ``gam(method="REML")`` still uses, so that path
+    keeps the refusal, as do a factor with more levels, a second ``by`` smooth and a ``ti`` (not re-measured).
 
     Measured and agreeing with ``mgcv``: ``f + s(x, by=f)`` and ``s(x, by=f)`` (120 of 120
     draws over two independent sets). A bare smooth beside the ``by`` smooth disagreed in 17 of
@@ -707,12 +709,11 @@ def _refuse_select_with_bare_and_factor_by(
             k_bare, k_by = ks[var].get("bare", 0), ks[var].get("by", 0)
             mixed = (k_bare, k_by) in _SELECT_FACTOR_BY_K_MIXED
             k_measured = (k_bare == k_by and k_bare in _SELECT_FACTOR_BY_K) or (
-                mixed and family == "quasipoisson" and not with_knots[var]
+                mixed and family == "quasipoisson"
             )
             fam_measured = (family, link or _DEFAULT_LINK.get(family or "")) in _SELECT_FACTOR_BY_FAMILIES
-            qb_max = _SELECT_FACTOR_BY_QUASIBINOMIAL_KNOTS_MAX_K
-            knots_measured = not (family == "quasibinomial" and with_knots[var] and k_bare > qb_max)
-            measured = k_measured and fam_measured and knots_measured
+            scale_measured = (family, fixed_scale) in _SELECT_FACTOR_BY_SCALES
+            measured = k_measured and fam_measured and scale_measured and not with_knots[var]
             if by_levels[by] == 2 and bases[var] == {"cr"} and main_effect and measured:
                 continue  # sections 70 and 70c: every draw meets every gate on bgam.fitd
         if has_factor_by and len(keys) > 1:
@@ -833,6 +834,7 @@ def _build_model(
     tero: bool = False,
     knots: Mapping[str, Sequence[float]] | None = None,
     discrete: bool = False,
+    fixed_scale: bool = False,
 ) -> tuple[ModelSpec, dict[str, np.ndarray], dict[str, _FactorCoding], list[tuple[str, int]]]:
     data: dict[str, np.ndarray] = {}
     supplied = _supplied_knots(knots)
@@ -1205,7 +1207,13 @@ def _build_model(
         )
     if select and not allow_unverified_select:
         _refuse_select_with_bare_and_factor_by(
-            smooth, discrete=discrete, family=family, parametric=parametric, data=data, link=link
+            smooth,
+            discrete=discrete,
+            family=family,
+            parametric=parametric,
+            data=data,
+            link=link,
+            fixed_scale=fixed_scale,
         )
     if weights is not None:
         need_numeric(weights, "weights=")
@@ -1317,9 +1325,8 @@ def gam(
             although ~1 draw in 7 disagrees with ``mgcv`` (outer-search plateau). For measuring
             that limitation; never for results anyone relies on. Not needed for the setting ADR 0005
             accepts in a discrete ``bam``: a bare ``cr`` smooth beside one two-level factor-``by`` ``cr``
-            smooth at one ``k`` from 5 to 20, default or supplied knots, with the factor's main effect,
-            quasipoisson/log or quasibinomial/logit (sections 70 and 70c; production's formula is in it
-            from 0.3.1).
+            smooth at one ``k`` from 5 to 20, with the factor's main effect and default knots,
+            quasipoisson/log at a fixed ``scale`` or quasibinomial/logit (sections 70 and 70c).
         scale: ``bam``'s ``scale > 0``, a fixed dispersion: accepted with ``method="fREML",
             discrete=True`` for quasipoisson (``bgam.fitd``'s known-scale branch, ``make_fixtures.R`` section
             68); ``summary``, ``vcov`` and ``predict`` use it. ``None`` (mgcv's ``scale = 0``) estimates a
@@ -1384,6 +1391,7 @@ def gam(
         tero=discrete,
         knots=knots,
         discrete=discrete,
+        fixed_scale=scale is not None and scale > 0,
     )
     y = _numeric(data, parsed.response)
     if parsed.response_denominator is not None:

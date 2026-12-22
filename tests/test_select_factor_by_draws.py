@@ -12,13 +12,15 @@ the unordered ``Smoke``. Every draw must meet every key-result gate (docs/PRIORI
 absolute, se 1% relative, per-term edf 0.05 or 1%, structure exact.
 
 Section 70c (``select_factor_by_grid_quasipoisson`` and ``select_factor_by_grid_quasibinomial``, PLAN 0.3.1)
-repeats the 20 windows over ``k`` 5 to 20 on all four smooths, with mgcv's default knots and with supplied
-knots placed even, uneven (dense at the low end) and at quantiles, for quasipoisson/log and
-quasibinomial/logit, ordered and unordered ``by``, plus four quasipoisson mixes of 9 and 11. Every draw meets
-every gate except 30 quasibinomial draws with uneven knots at ``k`` 13 to 20 (mgcv's own fit degenerates in
-most of them); the allowlist refuses quasibinomial with supplied knots above ``k = 12``. By default the test
-fits the first draw of each setting at ``k`` 5, 9, 10, 11, 14 and 20 and of each mix; ``HGAM_ALL_DRAWS=1``
-fits all 5,280.
+repeats the 20 windows over ``k`` 5 to 20 on all four smooths, ordered and unordered ``by``: quasipoisson/log
+at a fixed scale with mgcv's default knots and supplied knots placed even, uneven, denser (both dense at the
+low end) and at quantiles, plus four mixes of 9 and 11; quasipoisson with an estimated scale and default
+knots; and quasibinomial/logit (estimated scale) with default and supplied knots. The allowlist takes default
+knots with quasipoisson at a fixed scale (and the mixes) or quasibinomial, and every draw of those meets every
+gate; supplied knots, and quasipoisson with its scale estimated, miss in places and are refused (ADR 0005
+amendment 1, PR #134 review). By
+default the test fits the first and last draw of each accepted setting at ``k`` 5, 9, 10, 11, 12, 14 and 20
+and of each mix; ``HGAM_ALL_DRAWS=1`` fits every draw.
 """
 
 import json
@@ -135,26 +137,23 @@ def _grid_formula(fam: str, by: str, k: list[int]) -> str:
     return f"deaths / lives ~ {rhs}"
 
 
-def _grid_accepted(fam: str, k: list[int], place: str) -> bool:
-    """Whether ADR 0005's allowlist takes the setting without ``allow_unverified_select``."""
-    return not (fam == "quasibinomial" and place != "default" and k[0] > 12)
-
-
-def _grid_gated(fam: str, k: list[int], place: str) -> bool:
-    """Every setting is held to the gates except quasibinomial with uneven knots at k > 12 (30 misses)."""
-    return not (fam == "quasibinomial" and place == "uneven" and k[0] > 12)
+def _grid_accepted(fam: str, setting) -> bool:
+    """Whether ADR 0005's allowlist takes the setting without ``allow_unverified_select``: default knots,
+    quasipoisson at a fixed scale or quasibinomial. Only these are held to the gates; the settings with
+    supplied knots, and quasipoisson with its scale estimated, are recorded, refused, and not gated."""
+    return setting["place"] == "default" and (fam == "quasibinomial" or setting.get("scale") == "fixed")
 
 
 def _grid_fit(pf, big, fam: str, setting, draw, i: int, w: int, scale: float):
     first = i * w
     data = {c: pf._rows(v, np.arange(first, first + w)) for c, v in big.items()}
     data["lives"] = np.round(100 * np.asarray(data["exposure_adj"], dtype=np.float64))
-    k, place = setting["k"], setting["place"]
+    k = setting["k"]
     kw = {"knots": draw["knots"]} if draw.get("knots") else {}
-    if not _grid_accepted(fam, k, place):
-        kw["allow_unverified_select"] = True
     if fam == "quasipoisson":
-        kw.update(weights="exposure_adj", scale=scale)
+        kw.update(weights="exposure_adj")
+        if setting.get("scale") == "fixed":
+            kw["scale"] = scale
     else:
         kw.update(weights="lives")
     fit = gam(
@@ -163,9 +162,9 @@ def _grid_fit(pf, big, fam: str, setting, draw, i: int, w: int, scale: float):
     return fit, data
 
 
-DEFAULT_K = {5, 9, 10, 11, 14, 20}
-"""Without ``HGAM_ALL_DRAWS``, the first draw of each setting at these ``k`` (the ends of the grid and the
-``k`` production uses) and of each mix; the full 5,280 fits take over an hour."""
+DEFAULT_K = {5, 9, 10, 11, 12, 14, 20}
+"""Without ``HGAM_ALL_DRAWS``, the first and last draw of each accepted setting at these ``k`` (the ends of
+the grid, the ``k`` production uses and 12) and of each mix; every draw takes over an hour."""
 
 
 def _grid_cases(ref) -> list[tuple[int, int]]:
@@ -174,7 +173,7 @@ def _grid_cases(ref) -> list[tuple[int, int]]:
         if ALL_DRAWS:
             cases += [(j, i) for i in range(len(setting["draws"]))]
         elif len(set(setting["k"])) > 1 or setting["k"][0] in DEFAULT_K:
-            cases.append((j, 0))
+            cases += [(j, 0), (j, len(setting["draws"]) - 1)]
     return cases
 
 
@@ -187,7 +186,7 @@ def test_grid_draws_meet_the_gates_against_mgcv(setup, grid, fam, margin):
     misses, fitted = [], 0
     for j, i in _grid_cases(ref):
         setting = ref["settings"][j]
-        if not _grid_gated(fam, setting["k"], setting["place"]):
+        if not _grid_accepted(fam, setting):
             continue
         r = setting["draws"][i]
         fit, data = _grid_fit(pf, big, fam, setting, r, i, w, ref["scale_arg"])
@@ -202,7 +201,7 @@ def test_grid_draws_meet_the_gates_against_mgcv(setup, grid, fam, margin):
         d_eta = float(np.max(np.abs(np.asarray(fit.eta)[rows] - np.asarray(r["eta"]))))
         d_se = float(np.max(np.abs(np.asarray(se)[rows] / np.asarray(r["se"]) - 1)))
         d_edf = max(abs(fit.edf_per_term[kk] - v) / max(0.05, 0.01 * abs(v)) for kk, v in r["edf"].items())
-        label = f"select beside a factor by, {fam}, k 5-20, knots default/even/uneven/quantile"
+        label = f"select beside a factor by, {fam}, k 5-20, the accepted knots and scales"
         margin(label, "eta, max abs", d_eta, "1e-3 abs", GRID_FIXTURES[fam])
         margin(label, "se, max rel", d_se, "1% rel", GRID_FIXTURES[fam])
         margin(label, "edf, fraction of gate", d_edf, "0.05 abs or 1%", GRID_FIXTURES[fam])
@@ -280,24 +279,22 @@ def test_the_measured_form_and_the_production_main_effect_are_accepted(setup):
             method="fREML",
             discrete=True,
             select=True,
+            scale=1.25,
         )
         assert fit.converged
 
 
 def test_the_grid_k_and_knots_are_accepted_without_the_unverified_switch(setup):
-    """Section 70c's settings: k 5 to 20 with default or supplied knots, quasipoisson and quasibinomial (the
-    latter with supplied knots only to k = 12), and the measured mixes of 9 and 11."""
+    """Section 70c's accepted settings: k 5 to 20 with default knots for quasipoisson at a fixed scale and
+    quasibinomial, and the measured mixes of 9 and 11."""
     _, pf, big = setup
     data = {k: pf._rows(v, np.arange(0, 2000)) for k, v in big.items()}
     data["lives"] = np.round(100 * np.asarray(data["exposure_adj"], dtype=np.float64))
-    even = {"age": list(np.linspace(20, 75, 12)), "duration": list(np.linspace(1, 25, 12))}
-    for fam, lhs, kb, kby, knots in [
-        ("quasipoisson", "deaths", 5, 5, None),
-        ("quasipoisson", "deaths", 20, 20, None),
-        ("quasipoisson", "deaths", 9, 11, None),
-        ("quasipoisson", "deaths", 12, 12, even),
+    for fam, lhs, kb, kby, scale in [
+        ("quasipoisson", "deaths", 5, 5, 1.25),
+        ("quasipoisson", "deaths", 20, 20, 1.25),
+        ("quasipoisson", "deaths", 9, 11, 1.25),
         ("quasibinomial", "deaths / lives", 20, 20, None),
-        ("quasibinomial", "deaths / lives", 12, 12, even),
     ]:
         fit = gam(
             f"{lhs} ~ Smoke + s(age, bs='cr', k={kb}) + s(age, by=Smoke_o, bs='cr', k={kby})",
@@ -307,14 +304,15 @@ def test_the_grid_k_and_knots_are_accepted_without_the_unverified_switch(setup):
             method="fREML",
             discrete=True,
             select=True,
-            knots=None if knots is None else {"age": knots["age"]},
+            scale=scale,
         )
         assert fit.converged
 
 
 def test_hgam_bam_passes_the_unverified_switch_through(setup):
     """``hgam.bam(allow_unverified_select=True)`` reaches the same switch as the front end's ``gam``: a form
-    the allowlist refuses (a bare tp smooth beside the by smooth) fits only with it (PLAN 0.3.1)."""
+    the allowlist refuses (cr smooths at ``k = 4``, outside section 70c's grid) fits only with it (PLAN
+    0.3.1)."""
     import hgam
 
     _, pf, big = setup
@@ -331,8 +329,8 @@ def test_hgam_bam_passes_the_unverified_switch_through(setup):
 @pytest.mark.parametrize(
     ("family", "k", "knots"),
     [
-        # supplied knots above k = 12 under quasibinomial: 30 of section 70c's uneven draws miss there
-        ("quasibinomial", 13, True),
+        # supplied knots under quasibinomial: draws miss at k as low as 8 (PR #134 review)
+        ("quasibinomial", 8, True),
         # a link section 70c did not measure
         ('quasibinomial(link="cloglog")', 10, False),
     ],
@@ -353,3 +351,26 @@ def test_unmeasured_quasibinomial_forms_stay_refused(setup, family, k, knots):
             select=True,
             knots=kn,
         )
+
+
+@pytest.mark.parametrize(
+    ("knots", "scale"),
+    [
+        # supplied knots at a fixed scale: knots dense at the low end missed at k 7 and 12 (section 70c)
+        (True, 1.25),
+        # supplied knots with the scale estimated (PR #134 review)
+        (True, None),
+        # default knots with the scale estimated: one of 640 draws missed, at k 12 (section 70c)
+        (False, None),
+    ],
+)
+def test_unmeasured_quasipoisson_forms_stay_refused(setup, knots, scale):
+    _, pf, big = setup
+    data = {c: pf._rows(v, np.arange(0, 2000)) for c, v in big.items()}
+    formula = "deaths ~ Smoke + s(age, bs='cr', k=12) + s(age, by=Smoke, bs='cr', k=12)"
+    kn = {"age": list(np.linspace(20, 75, 12))} if knots else None
+    kw = {"weights": "exposure_adj", "method": "fREML", "discrete": True, "select": True, "knots": kn}
+    with pytest.raises(HgamNotImplementedError, match="select=True with a factor-by smooth"):
+        gam(formula, data, "quasipoisson", scale=scale, **kw)
+    kw["allow_unverified_select"] = True
+    assert gam(formula, data, "quasipoisson", scale=scale, **kw).converged

@@ -1911,9 +1911,11 @@ put("bam_discrete_offset_weights", list(n = 1e4, companies = 10, treaties = 100,
 # exposure_adj, discrete fREML, scale = 1.25: 70a the ordered by Smoke_o (as production), 70b the unordered Smoke. Per
 # draw the key results at every 25th row (eta, se at the binned covariates, per-term edf, labels, sp).
 d70 <- prod_frame(1e5, 10, 100)
-draws70 <- function(by) {
-  f <- as.formula(paste0("deaths ~ Smoke + s(age, bs = 'cr') + s(age, by = ", by, ", bs = 'cr', m = 1) +",
-                         " s(duration, bs = 'cr') + s(duration, by = ", by, ", bs = 'cr', m = 1) + offset(log_exposure_adj)"))
+draws70 <- function(by, k = NULL) {  # k: NULL (mgcv's default 10), or c(age, age by, duration, duration by) (70c)
+  kk <- if (is.null(k)) rep("", 4) else paste0(", k = ", rep_len(k, 4))
+  f <- as.formula(paste0("deaths ~ Smoke + s(age, bs = 'cr'", kk[1], ") + s(age, by = ", by, ", bs = 'cr', m = 1",
+                         kk[2], ") + s(duration, bs = 'cr'", kk[3], ") + s(duration, by = ", by, ", bs = 'cr', m = 1",
+                         kk[4], ") + offset(log_exposure_adj)"))
   lapply(1:20, function(i) {
     d <- d70[((i - 1) * 5000 + 1):(i * 5000), ]
     b <- bam(f, family = quasipoisson, data = d, weights = exposure_adj, method = "fREML", discrete = TRUE,
@@ -1927,6 +1929,71 @@ draws70 <- function(by) {
 }
 put("select_factor_by_draws", list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
   ordered = draws70("Smoke_o"), unordered = draws70("Smoke")))
+# 70c. Section 70's draws over a grid (docs/PLAN.md 0.3.1, first item, widened by Jonathan on 2026-12-21): k = 5 to 20
+# on all four smooths, with mgcv's default knots and with supplied knots placed four ways (even; uneven and denser:
+# dense at the low end; quantile), for quasipoisson/log (as section 70: offset, weights = exposure_adj, scale = 1.25;
+# and with the scale estimated, default knots) and quasibinomial/logit (deaths / lives, weights = lives with lives =
+# 100 * exposure_adj, no offset, scale estimated), ordered and unordered by. Supplied knots are a variable's unique
+# values at indices spaced as seq(0, 1)^p (p = 1 even, p = 2 uneven, p = 3 denser; kept strictly increasing), or its
+# quantiles (falling back to even if two coincide); one knot vector per variable, as bam's knots argument takes it.
+# Plus four quasipoisson settings with the bare and by smooths, or the two covariates, at different k (9 and 11).
+# Same 20 windows as section 70. (PR #134 review: the estimated scale and the denser placement were added.) Per draw: eta and se at every 250th
+# row, per-term edf, sp and the knots used; labels once per setting. One fixture per family, 10 significant digits
+# (the gates are 1e-3 on eta and 1% on se), to keep the files small.
+d70c <- d70; d70c$lives <- round(100 * d70c$exposure_adj)
+pick70c <- function(u, k, p) {
+  U <- length(u); idx <- round(1 + (U - 1) * seq(0, 1, length = k)^p)
+  for (j in 2:k) idx[j] <- max(idx[j], idx[j - 1] + 1)
+  idx[k] <- U; for (j in (k - 1):1) idx[j] <- min(idx[j], idx[j + 1] - 1)
+  u[idx]
+}
+knots70c <- function(d, k, place) {
+  if (place == "default") return(NULL)
+  lapply(list(age = d$age, duration = d$duration), function(x) {
+    u <- sort(unique(x))
+    switch(place, even = pick70c(u, k, 1), uneven = pick70c(u, k, 2), denser = pick70c(u, k, 3),
+           quantile = { q <- unname(quantile(x, seq(0, 1, length = k))); if (anyDuplicated(q)) pick70c(u, k, 1) else q })
+  })
+}
+draw70c <- function(family, by, k, place, i, scale = 1.25) {
+  k <- rep_len(k, 4)
+  d <- d70c[((i - 1) * 5000 + 1):(i * 5000), ]
+  rhs <- paste0("Smoke + s(age, bs = 'cr', k = ", k[1], ") + s(age, by = ", by, ", bs = 'cr', m = 1, k = ", k[2],
+                ") + s(duration, bs = 'cr', k = ", k[3], ") + s(duration, by = ", by, ", bs = 'cr', m = 1, k = ", k[4], ")")
+  kn <- knots70c(d, k[1], place)
+  b <- if (family == "quasipoisson") {
+    bam(as.formula(paste("deaths ~", rhs, "+ offset(log_exposure_adj)")), family = quasipoisson, data = d,
+        weights = exposure_adj, knots = kn, method = "fREML", discrete = TRUE, select = TRUE, scale = scale)
+  } else {
+    bam(as.formula(paste("deaths / lives ~", rhs)), family = quasibinomial, data = d, weights = lives, knots = kn,
+        method = "fREML", discrete = TRUE, select = TRUE)
+  }
+  rows <- seq(1, 5000, by = 250)
+  list(converged = isTRUE(b$converged), knots = kn, n_coef = length(coef(b)), rank = b$rank, edf = bench_edf(b),
+       sp = unname(b$sp), eta = unname(b$linear.predictors[rows]), se = as.numeric(predict(b, se.fit = TRUE)$se.fit)[rows],
+       labels = sapply(b$smooth, function(s) s$label))
+}
+setting70c <- function(family, by, k, place, scale = 1.25) {
+  draws <- lapply(1:20, function(i) draw70c(family, by, k, place, i, scale))
+  list(family = family, by = by, k = rep_len(k, 4), place = place,
+       scale = if (family == "quasipoisson" && scale > 0) "fixed" else "estimated", labels = draws[[1]]$labels,
+       draws = lapply(draws, function(x) x[names(x) != "labels"]))
+}
+for (fam70c in c("quasipoisson", "quasibinomial")) {
+  places70c <- c("default", "even", "uneven", "quantile", if (fam70c == "quasipoisson") "denser")
+  g70c <- expand.grid(k = 5:20, place = places70c, by = c("Smoke_o", "Smoke"), stringsAsFactors = FALSE)
+  s70c <- lapply(seq_len(nrow(g70c)), function(j) setting70c(fam70c, g70c$by[j], g70c$k[j], g70c$place[j]))
+  if (fam70c == "quasipoisson") {
+    for (k in list(c(9, 11, 9, 11), c(11, 9, 11, 9), c(9, 9, 11, 11), c(11, 11, 9, 9)))
+      for (by in c("Smoke_o", "Smoke")) s70c[[length(s70c) + 1]] <- setting70c(fam70c, by, k, "default")
+    for (k in 5:20) for (by in c("Smoke_o", "Smoke"))
+      s70c[[length(s70c) + 1]] <- setting70c(fam70c, by, k, "default", scale = 0)
+  }
+  write_json(c(list(meta = meta), list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
+                                       rows = seq(1, 5000, by = 250), settings = s70c)),
+             file.path(out, paste0("select_factor_by_grid_", fam70c, ".json")), auto_unbox = TRUE, digits = I(10),
+             matrix = "rowmajor")
+}
 # 71. A factor by on cr in bam(discrete = TRUE)'s compact design (docs/PLAN.md 0.3, slice 9, first step). bam.r's
 # discrete block makes each factor-by smooth's by variable a dummy, as.numeric(by.var == by.level) on the by factor's
 # nr rows of mf0, and puts it first (dt 2); the second marginal is G$X's columns for the smooth, the constrained basis

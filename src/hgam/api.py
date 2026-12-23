@@ -89,6 +89,7 @@ def bam(
     scale: float = 0.0,
     nthreads: int = 1,
     kernel_all_rows: bool = False,
+    allow_unverified_select: bool = False,
 ) -> GamFit:
     """Fit a large GAM by fREML. mgcv counterpart: ``bam`` (bam.r), mgcv 1.9-4.
 
@@ -112,7 +113,17 @@ def bam(
     distinct after binning, as in experience data with whole-year ages. On mostly distinct data at 10^7
     rows it roughly halved the fit, at about 70% more memory (README, "Speed and memory"). The results
     differ from the default path only in summation order, inside every key-result gate.
+
+    ``allow_unverified_select`` (default ``False``; hgam's option, not mgcv's) is a DIAGNOSTIC switch, as on
+    :func:`hgam.frontend.api.gam`: it skips the refusal of ``select=True`` with a factor-``by`` smooth beside
+    another smooth of its covariate outside the setting ADR 0005 accepts (measured by ``make_fixtures.R``
+    sections 70 and 70c). Fits it lets through are not held to an mgcv fixture, so it is for measuring a form
+    against mgcv, never for results anyone relies on.
     """
+    if not isinstance(allow_unverified_select, bool):
+        raise HgamValidationError(
+            f"hgam.bam(): allow_unverified_select must be True or False; got {allow_unverified_select!r}."
+        )
     if (method, discrete) != ("fREML", True):
         raise HgamNotImplementedError(
             f"hgam.bam(): method={method!r}, discrete={discrete!r} is not ported; only method='fREML' with "
@@ -143,4 +154,5 @@ def bam(
             method="fREML",
             discrete=True,
             scale=scale if scale > 0 else None,
+            allow_unverified_select=allow_unverified_select,
         )

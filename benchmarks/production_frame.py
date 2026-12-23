@@ -208,6 +208,7 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
             [float(t.edf), None if t.ref_df is None else float(t.ref_df), t.chi_sq, t.p_value]
             for t in smooths
         ],
+        **lf.deviance_record(b),
     }
 
 

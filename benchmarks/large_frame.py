@@ -171,6 +171,19 @@ def peak_rss_mb() -> float:
     return maxrss_mb(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)
 
 
+def deviance_record(b: Any) -> dict[str, float]:
+    """``summary()``'s deviance figures, as ``large_frame.R``'s ``bench_deviance`` records mgcv's: the
+    residual and null deviance (the null as the fit's path sets it), deviance explained and ``r.sq``.
+    ``compare.py`` reports them beside the key results; they are not gated."""
+    s = b.summary()
+    return {
+        "deviance": float(s.deviance),
+        "null_deviance": float(s.null_deviance),
+        "dev_expl": float(s.deviance_explained),
+        "r_sq": float(s.r_sq),
+    }
+
+
 def run(n: int, repeats: int = 3, whole_years: bool = False, kernel_all_rows: bool = False) -> dict[str, Any]:
     kind = "whole_years" if whole_years else "synthetic"
     return run_data(frame(n, whole_years), n, repeats, kernel_all_rows, kind)
@@ -214,6 +227,7 @@ def run_data(
         "rows": [int(r) for r in rows],
         "eta": [float(v) for v in np.asarray(b.eta)[rows - 1]],
         "se": [float(v) for v in se],
+        **deviance_record(b),
     }
 
 

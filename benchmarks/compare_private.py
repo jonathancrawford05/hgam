@@ -115,7 +115,7 @@ def report(h: dict[str, Any], m: dict[str, Any]) -> tuple[str, bool]:
     """``compare.py``'s gate table for hgam's record ``h`` against mgcv's ``m``, and whether every gate
     holds."""
     compare = _load("compare")
-    rows = compare.key_result_rows(h, m) + compare.run_time_rows(h, m)
+    rows = compare.key_result_rows(h, m) + compare.deviance_rows(h, m) + compare.run_time_rows(h, m)
     missed = [r.quantity for r in rows if not r.ok]
     lines = [
         f"## Private frame, n = {h['n']}",

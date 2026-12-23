@@ -13,9 +13,12 @@ coefficients), every fully penalised smooth (``null.space.dim == 0``, as under `
 ``re`` terms treated as random (``recov``'s ``re`` branch). ``testStat`` (smooths with a null space) and
 the ``gam()`` path are not ported; those entries are ``None`` and the printed report says so.
 
-``deviance_explained`` follows ``mgcv``: ``(null.deviance - deviance) / null.deviance``,
-the null model being the intercept-only fit **with the offset** when there is one
-(:func:`null_deviance`).
+``deviance_explained`` follows ``mgcv``: ``(null.deviance - deviance) / null.deviance``, with
+``null.deviance`` as each path sets it (:func:`null_deviance`): a ``discrete=True`` fit (``bam``) takes it at
+the prior-weighted mean of ``y`` and ignores the offset; a ``gam`` fit refits the intercept with the offset
+when there is one. The intercept-only deviance with the offset is also reported on both paths, under its own
+name (:func:`null_deviance_with_offset`). ``r_sq`` is ``summary.gam``'s adjusted ``r.sq`` (:func:`r_squared`),
+which ignores the offset on both paths.
 """
 
 from dataclasses import dataclass, replace
@@ -38,6 +41,8 @@ __all__ = [
     "SmoothSummary",
     "build_summary",
     "null_deviance",
+    "null_deviance_with_offset",
+    "r_squared",
     "parametric_table",
 ]
 
@@ -110,7 +115,15 @@ class GamSummary:
     reml_score: float
     deviance: float
     null_deviance: float
+    """``mgcv``'s ``null.deviance`` on the fit's path (:func:`null_deviance`)."""
     deviance_explained: float
+    """``summary.gam``'s ``dev.expl``: ``(null_deviance - deviance) / null_deviance``."""
+    null_deviance_with_offset: float
+    """The intercept-only deviance with the offset (``glm(y ~ offset(offset))``), on either path; equal to
+    :attr:`null_deviance` for a ``gam`` fit and for any fit without an offset. Not an mgcv field on ``bam``.
+    """
+    r_sq: float
+    """``summary.gam``'s adjusted ``r.sq`` (:func:`r_squared`)."""
     converged: bool
     outer: str
     n_iterations: int | None
@@ -158,7 +171,7 @@ class GamSummary:
                 if np.isfinite(self.reml_score)
                 else "REML score: not computed (bam's fREML score is not ported)"
             ),
-            f"Deviance explained = {100.0 * self.deviance_explained:.3f}%"
+            f"R-sq.(adj) = {self.r_sq:.3g}   Deviance explained = {100.0 * self.deviance_explained:.3f}%"
             f"  (deviance {self.deviance:.6g}, null {self.null_deviance:.6g})",
         ]
         if self.rel_projected_gradient is not None:
@@ -196,15 +209,41 @@ class GamSummary:
 
 
 def null_deviance(
+    y: np.ndarray,
+    family: Family,
+    weights: np.ndarray | None,
+    offset: np.ndarray | None,
+    *,
+    discrete: bool,
+) -> float:
+    """mgcv counterpart: ``object$null.deviance`` as ``bam`` (bam.r) and ``gam`` (mgcv.r, gam.fit3.r) set
+    it, mgcv 1.9-4 (read for this port).
+
+    ``discrete=True`` (``bam``, whose discrete path is ``bgam.fitd``): ``bgam.fitd`` sets no null deviance for
+    a non-extended family, so ``bam`` sets ``null.deviance <- sum(family$dev.resids(object$y,
+    weighted.mean(object$y, object$prior.weights), object$prior.weights))``: the prior-weighted mean of ``y``,
+    **ignoring the offset**. ``discrete=False`` (``gam``): ``gam.fit3`` takes the weighted mean too (with an
+    intercept, which hgam's formulas always have), and ``gam`` then replaces it, when any offset is non-zero,
+    with ``glm(object$y ~ offset(G$offset), family, weights = object$prior.weights)$deviance``: the
+    intercept-only fit with the offset, :func:`null_deviance_with_offset`. Held to ``make_fixtures.R`` section
+    73."""
+    if not discrete:
+        return null_deviance_with_offset(y, family, weights, offset)
+    w = np.ones_like(y) if weights is None else weights
+    mu0 = np.full_like(y, float(np.sum(w * y) / np.sum(w)), dtype=np.float64)
+    return family.deviance(y, mu0, w)
+
+
+def null_deviance_with_offset(
     y: np.ndarray, family: Family, weights: np.ndarray | None, offset: np.ndarray | None
 ) -> float:
-    """The intercept-only deviance, with the offset when there is one.
+    """The intercept-only deviance, with the offset when there is one: ``glm(y ~ offset(offset), family,
+    weights)$deviance``, which ``gam`` (mgcv.r) reports as ``null.deviance`` and ``bam`` does not.
 
-    ``mgcv`` evaluates the null model at the weighted mean when there is no offset and
-    refits the intercept with the offset otherwise; both are the root ``b`` of the
-    intercept score ``sum(w (y - mu) mu'/V) = 0`` at ``eta = offset + b``, which is what
-    is solved here (the score is monotone in ``b``). Returns NaN when the score has no
-    root (e.g. an all-zero count response).
+    Without an offset (or an all-zero one) the null model is the weighted mean, as ``gam.fit3`` takes it; with
+    one, the intercept is refitted. Both are the root ``b`` of the intercept score ``sum(w (y - mu) mu'/V) =
+    0`` at ``eta = offset + b``, which is what is solved here (the score is monotone in ``b``). Returns NaN
+    when the score has no root (e.g. an all-zero count response).
     """
     w = np.ones_like(y) if weights is None else weights
     off = np.zeros_like(y) if offset is None else offset
@@ -224,6 +263,22 @@ def null_deviance(
     b = brentq(score, lo, hi, xtol=1e-14, rtol=1e-14)
     mu0 = family.link.linkinv(off + b)
     return family.deviance(y, mu0, w)
+
+
+def r_squared(y: np.ndarray, mu: np.ndarray, weights: np.ndarray | None, residual_df: float) -> float:
+    """mgcv counterpart: ``r.sq`` in ``summary.gam`` (mgcv.r; ``bam`` fits use it too), mgcv 1.9-4.
+
+    ``w <- prior.weights; mean.y <- sum(w * y) / sum(w); w <- sqrt(w)``, then ``1 - var(w * (y - fitted)) *
+    (nobs - 1) / (var(w * (y - mean.y)) * residual.df)``, with R's ``var`` (``n - 1`` denominator, about the
+    sample mean of its argument) and ``residual.df <- length(y) - sum(edf)``. The offset does not enter, on
+    either path. Held to ``make_fixtures.R`` section 73."""
+    w = np.ones_like(y) if weights is None else np.asarray(weights, dtype=np.float64)
+    mean_y = float(np.sum(w * y) / np.sum(w))
+    sw = np.sqrt(w)
+    n = y.size
+    return float(
+        1.0 - np.var(sw * (y - mu), ddof=1) * (n - 1) / (np.var(sw * (y - mean_y), ddof=1) * residual_df)
+    )
 
 
 def parametric_table(
@@ -268,8 +323,11 @@ def build_summary(
     w = np.ones_like(fit.y) if fit.prior_weights is None else fit.prior_weights
     mu = np.asarray(family.link.linkinv(fit.eta), dtype=np.float64)
     deviance = family.deviance(fit.y, mu, w)
-    null_dev = null_deviance(fit.y, family, fit.prior_weights, fit.offset)
+    discrete = fit.fit_method == "fREML-discrete"
+    null_dev = null_deviance(fit.y, family, fit.prior_weights, fit.offset, discrete=discrete)
     explained = (null_dev - deviance) / null_dev if np.isfinite(null_dev) and null_dev > 0 else (float("nan"))
+    null_with_offset = null_deviance_with_offset(fit.y, family, fit.prior_weights, fit.offset)
+    r_sq = r_squared(fit.y, mu, fit.prior_weights, fit.y.size - float(fit.edf_total))
     scale = fit.estimated_scale()
 
     if len(parametric_names) != n_parametric:
@@ -328,6 +386,8 @@ def build_summary(
         deviance=float(deviance),
         null_deviance=float(null_dev),
         deviance_explained=float(explained),
+        null_deviance_with_offset=float(null_with_offset),
+        r_sq=r_sq,
         converged=bool(fit.converged),
         outer=(
             "fREML performance iteration"

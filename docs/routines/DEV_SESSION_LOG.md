@@ -1,5 +1,15 @@
 # Development session log
 
+## 2026-12-21 (hundred-and-nineteenth slice): 0.3.1, second item (null deviance per path)
+
+`null_deviance(..., discrete=)` follows mgcv 1.9-4 per path: bam's weighted mean of `y` without the offset
+(bam.r), gam's intercept refit with the offset (mgcv.r); the offset-aware null is `null_deviance_with_offset`.
+`summary().r_sq` ports `summary.gam`'s `r.sq`. Section 73 (`null_deviance_paths`): bam with a formula offset, an
+`offset=` argument and none, REML gam with and without an offset; null deviances at 2e-16 rel, dev.expl 6.5e-9,
+r.sq 8.6e-11 (tier 1, mgcv 1.9.1). The benchmarks record deviance, null deviance, dev.expl and r.sq on both sides
+and `compare.py` reports them (not gated). Tests: 1337 + 7 skipped → 1344 + 7 skipped. Branch
+`dev/2026-12-21-null-deviance`. Next: release 0.3.1, then 0.4.
+
 ## 2026-12-21 (hundred-and-eighteenth slice): 0.3.1, first item (select=True over a grid of k and knots)
 
 Jonathan widened the item on 2026-12-21 (his 0.3.1 scope request, items 3 and 5). Section 70c
@@ -13,10 +23,9 @@ an estimated-scale setting with default knots. Full run: quasipoisson supplied k
 and 12), quasipoisson estimated scale misses 1 of 640 (k 12); default knots at a fixed scale (800 with the mixes)
 and quasibinomial default knots (640) all pass. Allowlist: one k from 5 to 20 per covariate (or the 9 / 11 mixes),
 default knots, quasipoisson/log at a fixed scale or quasibinomial/logit; supplied knots refused, so production
-still needs the switch. `hgam.bam` takes
-`allow_unverified_select`. ADR 0005 amendment 1. Section 70 reproduces byte for byte. Default test fits the first and
-last draw at k 5, 9, 10, 11, 12, 14, 20; `HGAM_ALL_DRAWS=1` fits all (63 min, all pass). Tests: 1325 + 7
-skipped → 1334 + 7 skipped. Branch `dev/2026-12-22-select-grid`.
+still needs the switch. `hgam.bam` takes `allow_unverified_select`. ADR 0005 amendment 1. Section 70 reproduces byte for byte. Default test fits the first and
+last draw at k 5, 9, 10, 11, 12, 14, 20; `HGAM_ALL_DRAWS=1` gates every one of the 1,440 accepted draws
+(all pass). Tests: 1325 + 7 skipped → 1337 + 7 skipped. PR #134, merged 2026-12-23. Branch `dev/2026-12-22-select-grid`.
 Item 4 (rank-deficient supplied knots with `re` terms) not reproduced: four synthetic frames with the model matrix
 rank-deficient by up to 41 columns, five knots inside one gap between whole ages, both `re` terms, scale 1.6; hgam
 matches mgcv's deviance to 1e-6 in each. Jonathan's original Dec 20 script does not reproduce either (with and without numba); he closed the item on 2026-12-22 since hgam matches mgcv. Next: 0.3.1 second item (null deviance), its own PR.

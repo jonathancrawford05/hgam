@@ -323,3 +323,20 @@ def test_large_frame_records_the_xwx_path_and_takes_a_distinct_share(large_frame
     assert h["distinct_share"] == 1.0 and isinstance(h["kernel"], bool)
     with pytest.raises(SystemExit):
         large_frame.main(["--n", "4000", "--out", str(out), "--distinct-share", "0"])
+
+
+def test_compare_deviance_rows(compare):
+    """summary's deviance figures (0.3.1): reported as hgam / mgcv beside the key results, never gated, and
+    left out when a record does not carry them."""
+    m = {"deviance": 100.0, "null_deviance": 200.0, "dev_expl": 0.5, "r_sq": 0.3}
+    h = {"deviance": 100.0, "null_deviance": 160.0, "dev_expl": 0.375, "r_sq": 0.3}
+    assert compare.deviance_rows({}, m) == []
+    rows = compare.deviance_rows(h, m)
+    assert [r.quantity for r in rows] == [
+        "deviance, rel",
+        "null deviance, rel",
+        "deviance explained, abs",
+        "r.sq (adj), abs",
+    ]
+    assert all(r.ok and r.gate == "reported" for r in rows)
+    assert "0.3750 / 0.5000" in rows[2].value

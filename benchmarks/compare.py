@@ -83,6 +83,27 @@ def key_result_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     return rows
 
 
+def deviance_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
+    """``summary``'s deviance figures, when both records carry them: the residual and null deviance, deviance
+    explained and ``r.sq``, each as hgam / mgcv. Reported, not gated: none is a key result
+    (docs/PRIORITIES.md). The null deviance follows each path as mgcv sets it (a discrete ``bam`` ignores the
+    offset; finding 0006), so with the residual deviance equal, deviance explained agrees too."""
+    if "null_deviance" not in h or "null_deviance" not in m:
+        return []
+    rows = []
+    for key, name in (("deviance", "deviance"), ("null_deviance", "null deviance")):
+        rel = abs(float(h[key]) / float(m[key]) - 1.0)
+        rows.append(
+            Row(f"{name}, rel", f"{float(h[key]):.6g} / {float(m[key]):.6g} ({rel:.2e})", "reported", True)
+        )
+    for key, name in (("dev_expl", "deviance explained"), ("r_sq", "r.sq (adj)")):
+        diff = abs(float(h[key]) - float(m[key]))
+        rows.append(
+            Row(f"{name}, abs", f"{float(h[key]):.4f} / {float(m[key]):.4f} ({diff:.2e})", "reported", True)
+        )
+    return rows
+
+
 def summary_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     """The smooth-term rows of ``summary`` (docs/PRIORITIES.md: Ref.df exact, Chi.sq 1% relative, p-value
     1e-3 absolute or 1% relative), when both records carry them (``production_frame``'s). The random-effect
@@ -194,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         h = json.load(fh)
     with open(args[1]) as fh:
         m = json.load(fh)
-    rows = key_result_rows(h, m) + summary_rows(h, m) + run_time_rows(h, m)
+    rows = key_result_rows(h, m) + summary_rows(h, m) + deviance_rows(h, m) + run_time_rows(h, m)
     print(f"## Large-frame benchmark, n = {h['n']}, {h.get('frame', 'synthetic')} frame\n")
     print(f"hgam {h.get('version', '?')} against mgcv {m.get('version', '?')}.\n")
     if "kernel" in h:

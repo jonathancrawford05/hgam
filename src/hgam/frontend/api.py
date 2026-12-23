@@ -615,7 +615,7 @@ def structural_rank_deficiency(x: np.ndarray, penalty_blocks: Sequence[np.ndarra
 _SELECT_FACTOR_BY_K = range(5, 21)
 """The ``k`` the bare and by ``cr`` smooths of one covariate may share in ADR 0005's accepted ``select=True``
 setting: ``make_fixtures.R`` section 70c measured 5 to 20 with default knots, for quasipoisson at a fixed
-scale and quasibinomial with its scale estimated, and every draw met every gate (PLAN 0.3.1)."""
+scale and quasibinomial with its scale estimated, and every draw met every gate (PLAN 0.4.0)."""
 
 _SELECT_FACTOR_BY_K_MIXED = frozenset({(9, 11), (11, 9)})
 """``(k of the bare smooth, k of the by smooth)`` pairs at different ``k`` that section 70c measured (default
@@ -649,7 +649,7 @@ def _refuse_select_with_bare_and_factor_by(
     to 20 (or the measured mixes of 9 and 11), a two-level factor (ordered or not) whose main effect (that
     factor, or a factor with the same codes, as production's ``Smoke`` beside ``by=Smoke_o``) is in the
     formula, mgcv's default knots, and quasipoisson/log at a fixed ``scale`` or quasibinomial/logit (PR #122
-    and #134 reviews; PLAN 0.3.1).
+    and #134 reviews; PLAN 0.4.0).
 
     That discrete case (PLAN 0.3 slice 8, gap 5) was re-measured on today's ported search (``bgam.fitd``):
     ``make_fixtures.R`` section 70, 20 draws each with an ordered and an unordered two-level ``by`` on the

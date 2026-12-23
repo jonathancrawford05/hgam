@@ -326,7 +326,7 @@ def test_large_frame_records_the_xwx_path_and_takes_a_distinct_share(large_frame
 
 
 def test_compare_deviance_rows(compare):
-    """summary's deviance figures (0.3.1): reported as hgam / mgcv beside the key results, never gated, and
+    """summary's deviance figures (0.4.0): reported as hgam / mgcv beside the key results, never gated, and
     left out when a record does not carry them."""
     m = {"deviance": 100.0, "null_deviance": 200.0, "dev_expl": 0.5, "r_sq": 0.3}
     h = {"deviance": 100.0, "null_deviance": 160.0, "dev_expl": 0.375, "r_sq": 0.3}

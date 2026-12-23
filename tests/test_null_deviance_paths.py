@@ -1,4 +1,4 @@
-"""The null deviance, deviance explained and ``r.sq`` on each path (docs/PLAN.md 0.3.1, second item; finding
+"""The null deviance, deviance explained and ``r.sq`` on each path (docs/PLAN.md 0.4.0, second item; finding
 0006).
 
 mgcv counterparts (mgcv 1.9-4): ``bam`` (bam.r) sets ``null.deviance`` at the prior-weighted mean of ``y`` and

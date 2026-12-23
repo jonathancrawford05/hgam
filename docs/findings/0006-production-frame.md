@@ -279,12 +279,12 @@ nor a floating-point effect, and the `allow_unverified_select` path was not its 
 **`select=True` at `k = 9` and `k = 11`.** Production uses those `k` on the smooths beside a factor-`by` smooth,
 and ADR 0005's allowlist covers only section 70's `k = 10`, so the run passed `allow_unverified_select=True`. On
 this fit edf and log10(sp) agree to 4 d.p.; that is one fit, not section 70's draws. Widening the allowlist is
-0.3.1.
+0.3.1 (released as 0.4.0).
 
 **Null deviance (not a key result).** With the residual deviance equal, the null deviances differ, so deviance
 explained reads 27.6% against mgcv's 31.0%. mgcv 1.9-4's `bam` sets
 `null.deviance <- sum(family$dev.resids(y, weighted.mean(y, w), w))` (`bam.r:2790`), ignoring the offset; its `gam`
 refits the intercept with the offset (`glm(y ~ offset(offset))`). hgam's `null_deviance`
 (`src/hgam/frontend/summary.py`) is the offset-aware null on both paths. Checked in the mgcv 1.9-4 source in this
-session. Fixing it per path is 0.3.1. (Done 2026-12-21: `null_deviance` follows each path, the offset-aware null is
+session. Fixing it per path is 0.3.1 (released as 0.4.0). (Done 2026-12-21: `null_deviance` follows each path, the offset-aware null is
 `null_deviance_with_offset`, held to `make_fixtures.R` section 73.)

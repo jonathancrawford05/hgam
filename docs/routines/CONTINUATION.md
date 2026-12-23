@@ -895,7 +895,7 @@ the validation in finding 0006, PLAN 0.3 done. No code change from rc1. Jonathan
    an mgcv fixture with an offset on both `gam` and `bam`. Jonathan's production numbers: residual deviance equal,
    deviance explained 27.6% (hgam) vs 31.0% (mgcv).
 
-Release both as 0.3.1. If `v0.3.0` is not tagged yet, this can start on a branch from main. **Both merged 2026-12-23 (PR #134, #135). Jonathan decided on 2026-12-23 to release them as 0.4.0, not 0.3.1: they add API (`hgam.bam(allow_unverified_select=)`, `summary().r_sq`, `summary().null_deviance_with_offset`) and change results (bam's null deviance, the narrowed allowlist). Next: the 0.4.0 release PR (`__version__`, `## 0.4.0` from `## Unreleased`); Jonathan tags `v0.4.0`.**
+Release both as 0.3.1. If `v0.3.0` is not tagged yet, this can start on a branch from main. **Both merged 2026-12-23 (PR #134, #135). Jonathan decided on 2026-12-23 to release them as 0.4.0, not 0.3.1: they add API (`hgam.bam(allow_unverified_select=)`, `summary().r_sq`, `summary().null_deviance_with_offset`) and change results (bam's null deviance, the narrowed allowlist). The same PR (`dev/2026-12-23-version-0.4.0`) prepares the release: `__version__ = "0.4.0"`, `## 0.4.0` from `## Unreleased`. Jonathan merges and tags `v0.4.0`.**
 
 **After 0.4.0: 0.5 (planned as 0.4).** Read `docs/PLAN.md`, "0.5: threads and a fair benchmark"
 (finding 0004's threads, finding 0005's one-machine time gate), write its first slice here, then start it. Unused speed leads

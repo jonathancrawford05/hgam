@@ -6,7 +6,8 @@ Jonathan decided that the 0.3.0 follow-ups (PR #134, #135, both merged) ship as 
 (`hgam.bam(allow_unverified_select=)`, `summary().r_sq`, `summary().null_deviance_with_offset`) and change results
 (bam's null deviance, the narrowed `select=True` allowlist), and the CHANGELOG follows semantic versioning. The
 threads and fair benchmark milestone moves from 0.4 to 0.5 in PLAN. Comments and docstrings that said PLAN 0.3.1
-now say 0.4.0; dated history keeps 0.3.1. No code change. Next: the 0.4.0 release PR; Jonathan tags `v0.4.0`.
+now say 0.4.0; dated history keeps 0.3.1. The same PR prepares the release: `__version__ = "0.4.0"`, `## 0.4.0` in
+the CHANGELOG. Jonathan merges and tags `v0.4.0`. Next: PLAN 0.5 (threads and a fair benchmark).
 
 ## 2026-12-21 (hundred-and-nineteenth slice): 0.3.1, second item (null deviance per path)
 

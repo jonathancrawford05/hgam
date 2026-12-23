@@ -3,7 +3,13 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## Unreleased
+## 0.4.0
+
+The follow-ups to 0.3.0, planned as 0.3.1 and released as 0.4.0 because they add API and change results.
+`select=True` beside a factor `by` is held to mgcv over `k` 5 to 20 with default knots, now also for
+quasibinomial, and is refused where measured draws miss (supplied knots, quasipoisson with an estimated scale);
+the null deviance, deviance explained and `r.sq` follow mgcv on each path. Every fixture test of 0.3.0 still
+passes at its gates.
 
 ### Changed
 

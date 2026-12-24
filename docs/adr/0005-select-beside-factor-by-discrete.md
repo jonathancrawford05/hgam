@@ -37,7 +37,7 @@ needs its own draws first.
 
 ## Amendment 1 (2026-12-21, revised 2026-12-22 on the PR #134 review): a grid of `k`, supplied knots and quasibinomial
 
-PLAN 0.3.1, first item, widened by Jonathan on 2026-12-21. Production uses `k` other than 10 on these smooths
+PLAN 0.4.0 (planned as 0.3.1), first item, widened by Jonathan on 2026-12-21. Production uses `k` other than 10 on these smooths
 (finding 0006), outside the `k = 10` this ADR accepted, and supplied knots at `k = 10` were accepted without being
 measured. `make_fixtures.R` section 70c (`select_factor_by_grid_quasipoisson`, `select_factor_by_grid_quasibinomial`)
 repeats section 70's 20 windows, ordered and unordered `by`, over `k` 5 to 20 on all four smooths:

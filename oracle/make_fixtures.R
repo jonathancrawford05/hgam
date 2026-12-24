@@ -1929,7 +1929,7 @@ draws70 <- function(by, k = NULL) {  # k: NULL (mgcv's default 10), or c(age, ag
 }
 put("select_factor_by_draws", list(window = 5000, companies = 10, treaties = 100, scale_arg = 1.25,
   ordered = draws70("Smoke_o"), unordered = draws70("Smoke")))
-# 70c. Section 70's draws over a grid (docs/PLAN.md 0.3.1, first item, widened by Jonathan on 2026-12-21): k = 5 to 20
+# 70c. Section 70's draws over a grid (docs/PLAN.md 0.4.0, first item, widened by Jonathan on 2026-12-21): k = 5 to 20
 # on all four smooths, with mgcv's default knots and with supplied knots placed four ways (even; uneven and denser:
 # dense at the low end; quantile), for quasipoisson/log (as section 70: offset, weights = exposure_adj, scale = 1.25;
 # and with the scale estimated, default knots) and quasibinomial/logit (deaths / lives, weights = lives with lives =
@@ -2066,7 +2066,7 @@ put("re_test_recov", list(bam_r = list(full = bam_r72(crossprod(M72)), deficient
   one_re = summary72(b72a), production = c(summary72(b72b),
     list(r_minus_xwx = r_minus_xwx72b, perturbed = lapply(perturbed72, function(m) list(stat = unname(m[, 1]), pval = unname(m[, 2]),
                                                          rank = unname(m[, 3])))))))
-# 73. The null deviance on each path (docs/PLAN.md 0.3.1, second item; finding 0006). bam takes the null deviance at the
+# 73. The null deviance on each path (docs/PLAN.md 0.4.0, second item; finding 0006). bam takes the null deviance at the
 # prior-weighted mean of y and ignores the offset (bam.r: null.deviance <- sum(family$dev.resids(object$y,
 # weighted.mean(object$y, object$prior.weights), object$prior.weights))); gam.fit3 takes it at the weighted mean too
 # (gam.fit3.r), and gam then refits the intercept with the offset when there is one (mgcv.r: glm(object$y ~

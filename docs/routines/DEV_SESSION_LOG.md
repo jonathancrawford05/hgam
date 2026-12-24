@@ -1,5 +1,14 @@
 # Development session log
 
+## 2026-12-23 (hundred-and-twentieth slice): the next release is 0.4.0
+
+Jonathan decided that the 0.3.0 follow-ups (PR #134, #135, both merged) ship as 0.4.0, not 0.3.1: they add API
+(`hgam.bam(allow_unverified_select=)`, `summary().r_sq`, `summary().null_deviance_with_offset`) and change results
+(bam's null deviance, the narrowed `select=True` allowlist), and the CHANGELOG follows semantic versioning. The
+threads and fair benchmark milestone moves from 0.4 to 0.5 in PLAN. Comments and docstrings that said PLAN 0.3.1
+now say 0.4.0; dated history keeps 0.3.1. The same PR prepares the release: `__version__ = "0.4.0"`, `## 0.4.0` in
+the CHANGELOG. Jonathan merges and tags `v0.4.0`. Next: PLAN 0.5 (threads and a fair benchmark).
+
 ## 2026-12-21 (hundred-and-nineteenth slice): 0.3.1, second item (null deviance per path)
 
 `null_deviance(..., discrete=)` follows mgcv 1.9-4 per path: bam's weighted mean of `y` without the offset
@@ -8,7 +17,7 @@
 `offset=` argument and none, REML gam with and without an offset; null deviances at 2e-16 rel, dev.expl 6.5e-9,
 r.sq 8.6e-11 (tier 1, mgcv 1.9.1). The benchmarks record deviance, null deviance, dev.expl and r.sq on both sides
 and `compare.py` reports them (not gated). Tests: 1337 + 7 skipped → 1344 + 7 skipped. Branch
-`dev/2026-12-21-null-deviance`. Next: release 0.3.1, then 0.4.
+`dev/2026-12-21-null-deviance`. Next: release 0.3.1, then 0.4 (renamed 0.4.0 and 0.5 on 2026-12-23).
 
 ## 2026-12-21 (hundred-and-eighteenth slice): 0.3.1, first item (select=True over a grid of k and knots)
 

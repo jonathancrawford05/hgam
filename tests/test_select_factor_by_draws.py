@@ -11,7 +11,7 @@ s(duration) + s(duration, by=f, m=1) + offset(log_exposure_adj)`` (all ``cr``), 
 the unordered ``Smoke``. Every draw must meet every key-result gate (docs/PRIORITIES.md): eta 1e-3
 absolute, se 1% relative, per-term edf 0.05 or 1%, structure exact.
 
-Section 70c (``select_factor_by_grid_quasipoisson`` and ``select_factor_by_grid_quasibinomial``, PLAN 0.3.1)
+Section 70c (``select_factor_by_grid_quasipoisson`` and ``select_factor_by_grid_quasibinomial``, PLAN 0.4.0)
 repeats the 20 windows over ``k`` 5 to 20 on all four smooths, ordered and unordered ``by``: quasipoisson/log
 at a fixed scale with mgcv's default knots and supplied knots placed even, uneven, denser (both dense at the
 low end) and at quantiles, plus four mixes of 9 and 11; quasipoisson with an estimated scale and default
@@ -313,7 +313,7 @@ def test_the_grid_k_and_knots_are_accepted_without_the_unverified_switch(setup):
 def test_hgam_bam_passes_the_unverified_switch_through(setup):
     """``hgam.bam(allow_unverified_select=True)`` reaches the same switch as the front end's ``gam``: a form
     the allowlist refuses (cr smooths at ``k = 4``, outside section 70c's grid) fits only with it (PLAN
-    0.3.1)."""
+    0.4.0)."""
     import hgam
 
     _, pf, big = setup

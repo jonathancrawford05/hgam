@@ -405,19 +405,33 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     for name, values in mf0.items():
         me = values.shape[0]
         if me < maxr:
-            if me == 1 and name not in factors:
-                raise HgamNotImplementedError(
-                    f"discrete_model_frame: {name!r} has one distinct value; R's sample() then "
-                    "draws from 1:x, which is not ported."
-                )
-            pads = values[rng.sample_int(me, maxr - me, replace=True) - 1]
-            mf0[name] = np.concatenate([values, pads])
+            mf0[name] = np.concatenate([values, _sample_pad(name, values, maxr - me, name in factors, rng)])
     # discrete.mf's last step: k gains an intercept index column (all row 1); ks and nr gain an
     # "(Intercept)" entry.
     columns.append(np.zeros(len(response), dtype=np.int64))
     column_of["(Intercept)"] = len(columns) - 1
     nr["(Intercept)"] = 1
     return DiscreteIndex(mf0=mf0, k=stack_index(columns), column_of=column_of, nr=nr)
+
+
+def _sample_pad(name: str, values: np.ndarray, size: int, factor: bool, rng: RRandom) -> np.ndarray:
+    """``sample(x, size, replace = TRUE)`` (R base, mgcv 1.9-4's ``discrete.mf`` padding of ``mf0``).
+
+    ``sample`` treats a numeric ``x`` of length one with a finite value of at least 1 as ``sample.int(x)``:
+    it draws from ``1:floor(x)``, not from ``x``. Any other ``x`` (a factor, several values, or one value
+    below 1 or not finite) gives ``x[sample.int(length(x), size, replace = TRUE)]``. Both draw ``size``
+    uniform indices, as here. For the offset and the prior weights, padded after every other column, the
+    fit never reads these rows (``make_fixtures.R`` section 74: a constant offset above and below 1)."""
+    if values.shape[0] == 1 and not factor:
+        v = float(values[0])
+        if np.isfinite(v) and v >= 1:
+            if v >= 2**31:
+                raise HgamNotImplementedError(
+                    f"discrete_model_frame: {name!r} has one distinct value, {v:g}; R's sample() would "
+                    "draw from 1:x, which R refuses above .Machine$integer.max."
+                )
+            return rng.sample_int(int(np.floor(v)), size, replace=True).astype(values.dtype)
+    return values[rng.sample_int(values.shape[0], size, replace=True) - 1]
 
 
 def stack_index(columns: list[np.ndarray]) -> np.ndarray:

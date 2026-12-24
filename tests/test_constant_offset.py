@@ -1,0 +1,118 @@
+"""A constant offset, and constant prior weights, in a discrete ``bam`` (0.4.0; Polaris-re's use).
+
+mgcv counterpart (mgcv 1.9-4): ``discrete.mf`` (bam.r) pads every column of ``mf0`` to ``maxr`` rows with
+``sample(mf0[[i]], maxr - me, replace = TRUE)``. For a numeric column with one value ``v >= 1``, R's
+``sample`` draws from ``1:floor(v)``; with ``v < 1`` it repeats ``v``. hgam refused a column with one value
+until this port. The offset and ``(weights)`` are padded after every other column and the fit never reads
+their padded rows, so the fit is the same either way.
+
+``make_fixtures.R`` section 74 (``bam_discrete_constant_offset``): ``deaths ~ Smoke + s(age, bs="cr")`` on
+section 59's frame (10^4 rows), quasipoisson, discrete fREML, ``scale = 1.25``, with a formula offset of
+``log(2)`` (74a) or ``log(5)`` (74b), ``log(5)`` with weights 3 on every row (74c), and ``log(5)`` as
+``offset=`` (74d). Gates (docs/PRIORITIES.md): eta 1e-3 absolute, se 1% relative, per-term edf 0.05 or 1%,
+structure exact.
+"""
+
+import importlib.util
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from hgam.frontend.api import gam
+from hgam.frontend.discrete import _sample_pad
+from hgam.frontend.r_rng import RRandom
+
+BENCH = Path(__file__).resolve().parent.parent / "benchmarks"
+FIXTURE = "bam_discrete_constant_offset"
+RHS = "Smoke + s(age, bs='cr')"
+CASES = {
+    "offset_small": (f"deaths ~ {RHS} + offset(off_small)", {"weights": "exposure_adj"}),
+    "offset_big": (f"deaths ~ {RHS} + offset(off_big)", {"weights": "exposure_adj"}),
+    "offset_big_constant_weights": (f"deaths ~ {RHS} + offset(off_big)", {"weights": "w_const"}),
+    "argument_offset_big": (f"deaths ~ {RHS}", {"weights": "exposure_adj", "offset": "off_big"}),
+}
+
+
+@pytest.fixture(scope="module")
+def setup():
+    from conftest import FIXTURES
+
+    with (FIXTURES / f"{FIXTURE}.json").open() as fh:
+        ref = json.load(fh)
+    spec = importlib.util.spec_from_file_location(
+        "bench_production_frame_constant_offset", BENCH / "production_frame.py"
+    )
+    assert spec is not None and spec.loader is not None
+    pf = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = pf
+    spec.loader.exec_module(pf)
+    data = pf.frame(int(ref["n"]), int(ref["companies"]), int(ref["treaties"]))
+    n = len(data["deaths"])
+    data["off_small"] = np.full(n, math.log(2))
+    data["off_big"] = np.full(n, math.log(5))
+    data["w_const"] = np.full(n, 3.0)
+    return ref, data
+
+
+@pytest.fixture(scope="module")
+def fits(setup):
+    ref, data = setup
+    out = {}
+    for case, (formula, kw) in CASES.items():
+        out[case] = gam(
+            formula, data, "quasipoisson", method="fREML", discrete=True, scale=ref["scale_arg"], **kw
+        )
+    return out
+
+
+@pytest.mark.parametrize("case", list(CASES))
+def test_fit_meets_the_gates_against_mgcv(setup, fits, case, margin):
+    ref, data = setup
+    r = ref[case]
+    fit = fits[case]
+    assert fit.converged
+    labels = r["labels"] if isinstance(r["labels"], list) else [r["labels"]]  # write_json unboxes one label
+    assert list(fit.smooth_labels) == labels
+    assert fit.coef.size == r["n_coef"]
+    rows = np.asarray(r["rows"]) - 1
+    d_eta = float(np.max(np.abs(np.asarray(fit.eta)[rows] - np.asarray(r["eta"]))))
+    _, se = fit.predict(data, se_fit=True)
+    d_se = float(np.max(np.abs(np.asarray(se)[rows] / np.asarray(r["se"]) - 1)))
+    d_edf = max(abs(fit.edf_per_term[k] - v) / max(0.05, 0.01 * abs(v)) for k, v in r["edf"].items())
+    label = f"constant offset, bam ({case})"
+    margin(label, "eta, max abs", d_eta, "1e-3 abs", FIXTURE)
+    margin(label, "se, max rel", d_se, "1% rel", FIXTURE)
+    margin(label, "edf, fraction of gate", d_edf, "0.05 abs or 1%", FIXTURE)
+    assert d_eta < 1e-3 and d_se < 0.01 and d_edf <= 1.0
+
+
+@pytest.mark.parametrize("case", list(CASES))
+def test_parametric_table_and_null_deviance_meet_the_gates(setup, fits, case, margin):
+    ref, _ = setup
+    r = ref[case]
+    summary = fits[case].summary()
+    rows = summary.parametric
+    assert rows is not None
+    assert [p.name for p in rows] == r["p_table"]["names"]
+    d_est = float(np.max(np.abs(np.array([p.estimate for p in rows]) - np.asarray(r["p_table"]["estimate"]))))
+    d_se = float(np.max(np.abs(np.array([p.std_error for p in rows]) / np.asarray(r["p_table"]["se"]) - 1)))
+    d_null = abs(summary.null_deviance / r["null_deviance"] - 1)
+    margin(f"constant offset, p.table ({case})", "estimate, max abs", d_est, "1e-3 abs", FIXTURE)
+    margin(f"constant offset, p.table ({case})", "se, max rel", d_se, "1% rel", FIXTURE)
+    margin(f"constant offset, null deviance ({case})", "rel", d_null, "1e-10 rel", FIXTURE)
+    assert d_est < 1e-3 and d_se < 0.01 and d_null < 1e-10
+
+
+def test_one_value_at_least_one_draws_from_one_to_its_floor():
+    """``sample(5.7, 6, replace = TRUE)`` draws from ``1:5``; ``sample(0.4, 3, replace = TRUE)`` repeats
+    0.4; both take one uniform index per draw, as ``x[sample.int(1, ...)]`` would."""
+    a, b = RRandom(8547), RRandom(8547)
+    pads = _sample_pad("x", np.array([5.7]), 6, False, a)
+    np.testing.assert_array_equal(pads, b.sample_int(5, 6, replace=True).astype(np.float64))
+    assert set(pads.tolist()) <= {1.0, 2.0, 3.0, 4.0, 5.0}
+    np.testing.assert_array_equal(_sample_pad("x", np.array([0.4]), 3, False, a), np.full(3, 0.4))
+    np.testing.assert_array_equal(_sample_pad("f", np.array([2.0]), 3, True, a), np.full(3, 2.0))

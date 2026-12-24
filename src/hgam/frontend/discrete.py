@@ -375,6 +375,7 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     done = {v for g in groups for v in g}
     _binned_groups(model)  # refuses a numeric parametric term that is also a smooth's covariate
     parametric = parametric_terms(model)
+    parametric_vars = {v for term in parametric for v in term.variables}
     pmf: dict[str, np.ndarray] = {"(response)": np.asarray(response, dtype=np.float64)}
     for term in parametric:
         for name in term.variables:
@@ -405,7 +406,14 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     for name, values in mf0.items():
         me = values.shape[0]
         if me < maxr:
-            if me == 1 and name not in factors and name not in (model.offset_column, model.weights_column):
+            used = (
+                name in done or name in parametric_vars
+            )  # a term's variable, not only the offset or weights
+            if (
+                me == 1
+                and name not in factors
+                and (used or name not in (model.offset_column, model.weights_column))
+            ):
                 raise HgamNotImplementedError(
                     f"discrete_model_frame: {name!r} has one distinct value. mgcv pads it with R's sample(), "
                     "which then draws from 1:x; that is measured against mgcv only for the offset and the "
@@ -429,8 +437,9 @@ def _sample_pad(name: str, values: np.ndarray, size: int, factor: bool, rng: RRa
     below 1 or not finite) gives ``x[sample.int(length(x), size, replace = TRUE)]``. Both are followed
     here, with R's rejection sampling, so the stream moves on by as much as R's does (section 74f records
     the draws and the next ``runif``). :func:`discrete_index` lets a one-valued column through only for the
-    offset and the prior weights, which are padded after every other column and whose padded rows the fit
-    never reads (section 74); any other numeric column with one value is refused there."""
+    offset and the prior weights, when no smooth or parametric term uses that column too: they are padded
+    after every other column and the fit never reads their padded rows (section 74). Any other numeric
+    column with one value is refused there."""
     if values.shape[0] == 1 and not factor:
         v = float(values[0])
         if np.isfinite(v) and v >= 1:

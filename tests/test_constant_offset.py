@@ -128,6 +128,10 @@ def test_sample_pad_draws_as_r_does(setup):
         ("deaths ~ Smoke + s(age, bs='cr', by=c_small) + offset(off_big)", {"weights": "exposure_adj"}),
         # a constant numeric parametric term: not measured against mgcv
         ("deaths ~ Smoke + c_big + s(age, bs='cr') + offset(off_big)", {"weights": "exposure_adj"}),
+        # the offset or weights column also used by a term (PR #137 review): mgcv keeps one more coefficient
+        ("deaths ~ Smoke + s(age, bs='cr', by=c_big) + offset(c_big)", {"weights": "exposure_adj"}),
+        ("deaths ~ Smoke + s(age, bs='cr', by=c_big)", {"weights": "c_big"}),
+        ("deaths ~ Smoke + c_big + s(age, bs='cr') + offset(c_big)", {"weights": "exposure_adj"}),
     ],
 )
 def test_other_one_valued_columns_stay_refused(setup, formula, kwargs):

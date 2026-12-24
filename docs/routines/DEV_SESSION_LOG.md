@@ -9,9 +9,9 @@ review the port is used for the offset and the prior weights only: a constant nu
 padding but missed mgcv's se by 3.6%, so any other one-valued numeric column is still refused. Section 74f records
 `sample()`'s draws and the next `runif` for v in 0.4, 1, 1.609, 3, 5, 5.7.
 Section 74 (`bam_discrete_constant_offset`): offsets `log(2)` and `log(5)`, `log(5)` with weights 3 on every row, and
-`log(5)` as `offset=`; eta to 9e-14, null deviance to 3e-15 (tier 1, mgcv 1.9.1). Tests: 1344 + 7 skipped → 1356 + 7
-skipped. Branch `dev/2026-12-24-constant-offset`, local until Jonathan says to push; it would go in 0.4.0 if merged
-before the tag.
+`log(5)` as `offset=`; eta to 9e-14, null deviance to 3e-15 (tier 1, mgcv 1.9.1). Tests: 1344 + 7 skipped → 1359 + 7
+skipped. Branch `dev/2026-12-24-constant-offset`, PR #137, for 0.4.0 before the tag. The second review: a column that is
+the offset or the weights and also a term's variable is refused too (mgcv keeps one more coefficient).
 
 ## 2026-12-23 (hundred-and-twentieth slice): the next release is 0.4.0
 

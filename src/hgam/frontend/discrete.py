@@ -405,6 +405,13 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     for name, values in mf0.items():
         me = values.shape[0]
         if me < maxr:
+            if me == 1 and name not in factors and name not in (model.offset_column, model.weights_column):
+                raise HgamNotImplementedError(
+                    f"discrete_model_frame: {name!r} has one distinct value. mgcv pads it with R's sample(), "
+                    "which then draws from 1:x; that is measured against mgcv only for the offset and the "
+                    "prior weights (make_fixtures.R section 74), so a constant covariate, by variable or "
+                    "response is refused."
+                )
             mf0[name] = np.concatenate([values, _sample_pad(name, values, maxr - me, name in factors, rng)])
     # discrete.mf's last step: k gains an intercept index column (all row 1); ks and nr gain an
     # "(Intercept)" entry.
@@ -419,16 +426,18 @@ def _sample_pad(name: str, values: np.ndarray, size: int, factor: bool, rng: RRa
 
     ``sample`` treats a numeric ``x`` of length one with a finite value of at least 1 as ``sample.int(x)``:
     it draws from ``1:floor(x)``, not from ``x``. Any other ``x`` (a factor, several values, or one value
-    below 1 or not finite) gives ``x[sample.int(length(x), size, replace = TRUE)]``. Both draw ``size``
-    uniform indices, as here. For the offset and the prior weights, padded after every other column, the
-    fit never reads these rows (``make_fixtures.R`` section 74: a constant offset above and below 1)."""
+    below 1 or not finite) gives ``x[sample.int(length(x), size, replace = TRUE)]``. Both are followed
+    here, with R's rejection sampling, so the stream moves on by as much as R's does (section 74f records
+    the draws and the next ``runif``). :func:`discrete_index` lets a one-valued column through only for the
+    offset and the prior weights, which are padded after every other column and whose padded rows the fit
+    never reads (section 74); any other numeric column with one value is refused there."""
     if values.shape[0] == 1 and not factor:
         v = float(values[0])
         if np.isfinite(v) and v >= 1:
             if v >= 2**31:
                 raise HgamNotImplementedError(
-                    f"discrete_model_frame: {name!r} has one distinct value, {v:g}; R's sample() would "
-                    "draw from 1:x, which R refuses above .Machine$integer.max."
+                    f"discrete_model_frame: {name!r} has one distinct value, {v:g}; R's sample() draws "
+                    "from 1:x, which is not ported above .Machine$integer.max."
                 )
             return rng.sample_int(int(np.floor(v)), size, replace=True).astype(values.dtype)
     return values[rng.sample_int(values.shape[0], size, replace=True) - 1]

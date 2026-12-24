@@ -2099,7 +2099,10 @@ put("null_deviance_paths", list(n = 1e4, companies = 10, treaties = 100, scale_a
 # draws from 1:v (sample's length-one rule), and one with v < 1 repeats v. The offset and (weights) are compressed and
 # padded after every smooth and parametric variable, and the fit never reads their padded rows, so the fit does not
 # depend on what fills them. Section 59's frame, quasipoisson, discrete fREML, scale = 1.25: 74a a formula offset of
-# log(2) (below 1), 74b one of log(5) (above 1), 74c log(5) with weights 3 on every row, 74d log(5) as offset=.
+# log(2) (below 1), 74b one of log(5) (above 1), 74c log(5) with weights 3 on every row, 74d log(5) as offset=. 74f
+# records sample()'s draws themselves, which
+# the fits cannot show: after set.seed(8547), sample(v, 12, replace = TRUE) and the next runif(1), for one value v
+# below, at and above 1 (R's rejection sampling uses ceiling(log2(floor(v))) bits, so the stream moves on by v).
 d74 <- d59
 d74$off_small <- log(2); d74$off_big <- log(5); d74$w_const <- 3
 f74 <- function(off) as.formula(paste0("deaths ~ Smoke + s(age, bs = \"cr\") + offset(", off, ")"))
@@ -2119,5 +2122,9 @@ fit74 <- function(b) {
 }
 put("bam_discrete_constant_offset", list(n = 1e4, companies = 10, treaties = 100, scale_arg = 1.25,
   offset_small = fit74(b74a), offset_big = fit74(b74b), offset_big_constant_weights = fit74(b74c),
-  argument_offset_big = fit74(b74d)))
+  argument_offset_big = fit74(b74d),
+  sample_draws = lapply(c(0.4, 1, 1.609, 3, 5, 5.7), function(v) {
+    set.seed(8547); draws <- sample(v, 12, replace = TRUE)
+    list(v = v, draws = draws, next_runif = runif(1))
+  })))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

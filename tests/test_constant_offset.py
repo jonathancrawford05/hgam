@@ -107,12 +107,32 @@ def test_parametric_table_and_null_deviance_meet_the_gates(setup, fits, case, ma
     assert d_est < 1e-3 and d_se < 0.01 and d_null < 1e-10
 
 
-def test_one_value_at_least_one_draws_from_one_to_its_floor():
-    """``sample(5.7, 6, replace = TRUE)`` draws from ``1:5``; ``sample(0.4, 3, replace = TRUE)`` repeats
-    0.4; both take one uniform index per draw, as ``x[sample.int(1, ...)]`` would."""
-    a, b = RRandom(8547), RRandom(8547)
-    pads = _sample_pad("x", np.array([5.7]), 6, False, a)
-    np.testing.assert_array_equal(pads, b.sample_int(5, 6, replace=True).astype(np.float64))
-    assert set(pads.tolist()) <= {1.0, 2.0, 3.0, 4.0, 5.0}
-    np.testing.assert_array_equal(_sample_pad("x", np.array([0.4]), 3, False, a), np.full(3, 0.4))
-    np.testing.assert_array_equal(_sample_pad("f", np.array([2.0]), 3, True, a), np.full(3, 2.0))
+def test_sample_pad_draws_as_r_does(setup):
+    """Section 74f: after ``set.seed(8547)``, ``sample(v, 12, replace = TRUE)`` and the next ``runif(1)`` for
+    one value ``v`` below, at and above 1. For ``v >= 1`` R draws from ``1:floor(v)``, with as many random
+    bits as that range needs, so the stream moves on by ``v``; below 1 it repeats ``v``."""
+    ref, _ = setup
+    for case in ref["sample_draws"]:
+        rng = RRandom(8547)
+        v = float(case["v"])
+        draws = _sample_pad("x", np.array([v]), 12, False, rng)
+        np.testing.assert_array_equal(draws, np.asarray(case["draws"], dtype=np.float64), err_msg=f"v = {v}")
+        assert rng.unif_rand() == pytest.approx(case["next_runif"], rel=0, abs=1e-15), f"v = {v}"
+
+
+@pytest.mark.parametrize(
+    ("formula", "kwargs"),
+    [
+        # a constant numeric by on a smooth: its padding changes the smooth's constraint (PR #137 review)
+        ("deaths ~ Smoke + s(age, bs='cr', by=c_big) + offset(off_big)", {"weights": "exposure_adj"}),
+        ("deaths ~ Smoke + s(age, bs='cr', by=c_small) + offset(off_big)", {"weights": "exposure_adj"}),
+        # a constant numeric parametric term: not measured against mgcv
+        ("deaths ~ Smoke + c_big + s(age, bs='cr') + offset(off_big)", {"weights": "exposure_adj"}),
+    ],
+)
+def test_other_one_valued_columns_stay_refused(setup, formula, kwargs):
+    ref, data = setup
+    n = len(data["deaths"])
+    frame = dict(data, c_big=np.full(n, 5.0), c_small=np.full(n, 0.5))
+    with pytest.raises(NotImplementedError, match="one distinct value|constant"):
+        gam(formula, frame, "quasipoisson", method="fREML", discrete=True, scale=ref["scale_arg"], **kwargs)

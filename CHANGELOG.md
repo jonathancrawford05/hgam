@@ -26,6 +26,11 @@ passes at its gates.
 
 ### Fixed
 
+- **A discrete `bam` with a constant offset or constant prior weights fits** instead of being refused.
+  `discrete.mf` pads such a column with R's `sample()`, which draws from `1:floor(v)` when the one value `v` is at
+  least 1; hgam now does the same. Held to `make_fixtures.R` section 74 (offsets of `log(2)` and `log(5)`, constant
+  weights, `offset=`, and `sample()`'s draws themselves). Any other numeric column with one value (a covariate, a
+  numeric `by`, the response) is still refused.
 - **The null deviance follows mgcv on each path**, so `deviance_explained` matches mgcv's. A discrete `bam` fit now
   takes the null deviance at the prior-weighted mean of `y` and ignores the offset, as mgcv's `bam` does; a `gam`
   fit keeps refitting the intercept with the offset, as mgcv's `gam` does. The offset-aware null is still reported

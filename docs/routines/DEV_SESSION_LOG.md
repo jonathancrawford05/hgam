@@ -8,7 +8,7 @@ dw/d(rho), which `Vb.corr` leaves out, and with a free scale ridged the profiled
 to 1.3% of `Vc - Vp`); Appendix B's derivatives of log|S|+ dropped the cross block `get_stableS` keeps (two `sz`
 `select=TRUE` fits: eta 6.6e-5 and 3.0e-5 -> 6.5e-11 and 3.2e-11). Tier 1 (mgcv 1.9.1), relative: known scale, Hessian
 1.1e-9, d(eta)/d(rho) 1.2e-10, `Vc - Vp` 3.5e-10; free scale 9.7e-9, 3.7e-10, 2.7e-9; log|S|+ and its derivatives
-3.2e-9. `fs` REML fits now refuse `Vc` (DEFERRED). Tests: 1359 + 7 skipped -> 1467 + 7 skipped. Branch
+3.2e-9. `fs` REML fits now refuse `Vc` (DEFERRED). Tests: 1359 + 7 skipped -> 1468 + 7 skipped. Branch
 `dev/2026-12-26-gam-vc-mgcv`. Next: `Vc` for discrete bam.
 
 ## 2026-12-24 (hundred-and-twenty-first slice): a constant offset in a discrete bam

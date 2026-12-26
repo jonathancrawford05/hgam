@@ -137,9 +137,9 @@ put("bgam_fitd_binomial_cloglog", bam_case(b6, d5$p, rep(0, n), d5$n))
 # model matrix in its prediction one); and m$outer.info$hess, whose last row and column are log(phi) when the scale
 # is estimated. A fixture that holds a tight refit too calls gam_case twice: its first fit is the one recorded.
 # When newton ends in "step failed" mgcv keeps its last trial fit, which has no derivatives, so no Vc; whether section
-# 11b's fit ends that way is decided by rounding (docs/DEFERRED.md), and it is then left out.
+# 11b's fit ends that way is decided by rounding (docs/DEFERRED.md). The record then says so in no_vc.
 record75 <- function(m) {
-  if (is.null(m$Vc)) { stopifnot(m$outer.info$conv == "step failed"); return(NULL) }
+  if (is.null(m$Vc)) { stopifnot(m$outer.info$conv == "step failed"); return(list(no_vc = "step failed")) }
   rows <- seq(1, length(m$y), by = 10)
   t2 <- any(sapply(m$smooth, inherits, "t2.smooth"))
   list(rows = rows, sp = I(unname(m$sp)), hess = as.matrix(m$outer.info$hess), sig2 = m$sig2,

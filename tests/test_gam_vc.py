@@ -19,7 +19,9 @@ A ``cs`` basis is compared in either order of its penalty's null pair, which rou
 (``docs/DEFERRED.md``; Jonathan, PR #61 Q1): the order is part of the penalty, so it moves the Hessian too.
 """
 
+import json
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -40,6 +42,9 @@ AT_SP_TOL = 1e-5
 """At mgcv's smoothing parameters, relative: far inside the 1% gate, so it shows a wrong term in ``Vc``."""
 HESS_TOL = 1e-6
 """``newton``'s ``conv.tol``, as in ``test_gam_rho_derivatives``."""
+
+RECORDED = 93
+"""Fits in section 75c."""
 
 RIDGE = ("gam_gaussian_cr_select_reml", "gam_gamma_log_cr_select_reml", "gam_gamma_inverse_cr_select_reml")
 REFUSED = {
@@ -69,12 +74,16 @@ _REFUSED_NAMES = {name for names in REFUSED.values() for name in names}
 
 
 def _held() -> list[str]:
-    """Every fit section 75c recorded that hgam fits and gives a ``Vc`` for."""
-    import json
-
+    """Every fit section 75c recorded that hgam fits and gives a ``Vc`` for. A record holding ``no_vc`` is one
+    mgcv itself has no ``Vc`` for: its search ended in "step failed", which on section 11b's fit depends on
+    the machine (``record75``). The committed file has none."""
     with (FIXTURES / "gam_unconditional_se.json").open() as fh:
         fits = json.load(fh)["fits"]
-    return [name for name in fits if name not in _REFUSED_NAMES and name not in NOT_PORTED]
+    return [
+        name
+        for name, fit in fits.items()
+        if name not in _REFUSED_NAMES and name not in NOT_PORTED and "no_vc" not in fit
+    ]
 
 
 def _fit(fx: dict, name: str, **kwargs) -> tuple[GamFit, dict[str, np.ndarray]]:
@@ -171,7 +180,8 @@ def test_unconditional_se_hessian_and_deta_drho_match_mgcv(
     if any(t.basis == "cr" and t.shrink is not None for t in fit.model.terms) and hess_miss >= HESS_TOL:
         with monkeypatch.context() as patch:
             patch.setattr(gam_basis_cr, "cs_shrink_penalty", _swapped_shrink)
-            hess_miss, deta_miss, se_miss = misses(_fit(load_fixture(name), name)[0])
+            fit, _ = _fit(load_fixture(name), name)  # also the one compared at its own sp below
+            hess_miss, deta_miss, se_miss = misses(fit)
     margin("gam Vc", "REML Hessian at mgcv's sp, scaled", hess_miss, "1e-06", fixture)
     margin("gam Vc", "d(eta)/d(rho) at mgcv's sp, max rel", deta_miss, "1e-06", fixture)
     margin("gam Vc", "unconditional se at mgcv's sp, max rel", se_miss, "1e-05", fixture)
@@ -186,6 +196,14 @@ def test_unconditional_se_hessian_and_deta_drho_match_mgcv(
         return
     margin("gam Vc", "unconditional se at the estimated sp, max rel", miss, "1% rel", fixture)
     assert miss < SE_RTOL
+
+
+def test_the_committed_records_all_hold_a_vc() -> None:
+    """A fit can be missing from a regenerated file, never from the committed one."""
+    path = Path(__file__).parent / "fixtures" / "gam_unconditional_se.json"
+    fits = json.loads(path.read_text())["fits"]
+    assert len(fits) == RECORDED
+    assert not [name for name, fit in fits.items() if "no_vc" in fit]
 
 
 @pytest.mark.parametrize("name", RIDGE)

@@ -138,7 +138,10 @@ put("bgam_fitd_binomial_cloglog", bam_case(b6, d5$p, rep(0, n), d5$n))
 # matrix times m$db.drho (left out with a t2 smooth, whose db.drho is in gam.setup's fit parameterisation and the
 # model matrix in its prediction one); and m$outer.info$hess, whose last row and column are log(phi) when the scale
 # is estimated. A fixture that holds a tight refit too calls gam_case twice: its first fit is the one recorded.
+# When newton ends in "step failed" mgcv keeps its last trial fit, which has no derivatives, so no Vc; whether section
+# 11b's fit ends that way is decided by rounding (docs/DEFERRED.md), and it is then left out.
 record75 <- function(m) {
+  if (is.null(m$Vc)) { stopifnot(m$outer.info$conv == "step failed"); return(NULL) }
   rows <- seq(1, length(m$y), by = 10)
   t2 <- any(sapply(m$smooth, inherits, "t2.smooth"))
   list(rows = rows, sp = I(unname(m$sp)), hess = as.matrix(m$outer.info$hess), sig2 = m$sig2,
@@ -2223,11 +2226,13 @@ put("gam_rho_differences", list(X = X75b, penalties = pen75(6), rho = rho75, cas
   binomial_cloglog = fd75(binomial(link = "cloglog"), rbinom(n, 25, 1 - exp(-exp(eta75b))) / 25, w75b))))
 # 75c: record75 for every REML gam fixture above, by fixture name. With an estimated scale and select = TRUE one
 # smoothing parameter sits on a flat REML ridge (sections 36b, 37b, 40b), and mgcv's own unconditional se moves with
-# the place newton stops there; those three are also refitted at conv.tol = 1e-12, and the refit's sp and
-# unconditional se recorded, with the largest relative change from the default fit.
+# the place newton stops there; those three are also refitted at conv.tol = 1e-9, and the refit's sp and
+# unconditional se recorded, with the largest relative change from the default fit. (newton passes conv.tol / 100 on as
+# PIRLS's epsilon. At 1e-12 that is 1e-14, which the Gamma deviance's rounding never meets: every trial step then runs
+# to maxit, and a fit takes 13 s against 0.2 s here, and could take far longer where the search stops later.)
 tight75 <- function(name, f, family, d) {
   m <- gam(as.formula(f), family = family, data = d, method = "REML", select = TRUE,
-           control = gam.control(newton = list(conv.tol = 1e-12)))
+           control = gam.control(newton = list(conv.tol = 1e-9)))
   se <- as.numeric(predict(m, se.fit = TRUE, unconditional = TRUE)$se.fit)[all75[[name]]$rows]
   all75[[name]]$tight <<- list(sp = unname(m$sp), se_unconditional = se,
                                change = max(abs(se / all75[[name]]$se_unconditional - 1)))

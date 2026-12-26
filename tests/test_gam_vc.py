@@ -138,7 +138,11 @@ def test_unconditional_se_hessian_and_deta_drho_match_mgcv(load_fixture, margin,
 
     got = _at_mgcv_sp(fit, ref)
     want = np.asarray(ref["hess"], dtype=np.float64)
-    d = np.sqrt(np.abs(np.diag(want)))
+    # Scaled by the diagonal, no entry of which counts as less than 1% of the largest smoothing parameter's:
+    # on a flat ridge the entry is a small difference of terms of order one, so its own rounding (4e-10 where
+    # it is 5e-4) moves with the BLAS and the processor.
+    diag = np.abs(np.diag(want))
+    d = np.sqrt(np.maximum(diag, 0.01 * diag[: len(np.atleast_1d(ref["sp"]))].max()))
     hess_miss = float(np.max(np.abs(got["hess"] - want) / np.outer(d, d)))
     want_deta = np.asarray(ref["deta_drho"], dtype=np.float64).reshape(rows.size, -1)
     deta_miss = float(np.max(np.abs(got["deta"][rows] - want_deta)) / np.max(np.abs(want_deta)))

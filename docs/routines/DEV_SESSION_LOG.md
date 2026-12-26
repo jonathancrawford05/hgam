@@ -6,8 +6,8 @@ PLAN 0.5, item 2: `bgam.fitd`'s "sp uncertainty correction" (bam.r) from the las
 place of the refusal; `vcov(unconditional=True)` and `predict(se_fit=True, unconditional=True)`, t2 and rank-deficient
 discrete fits included in `predict`. Tier 1 (mgcv 1.9.1), relative: at mgcv's own last update Hessian 1.2e-13, d(beta)/
 d(rho) 3.3e-11, `Vc - Vp` 9.9e-10 (76c); unconditional se on 92 fits 5.6e-7 (76a, 76b); the exit fit's `Vc` diagonal
-1.9e-5 (section 20). mgcv's `predict` on a bam ignores `unconditional`; hgam's does not (DEFERRED). Tests: 1467 + 7
-skipped -> 1562 + 7 skipped. Branch `dev/2026-12-26-bam-discrete-vc`. Next: release 0.5.0.
+1.9e-5 (section 20). mgcv's `predict` on a bam ignores `unconditional`; hgam's does not (DEFERRED). Tests: 1468 + 7
+skipped -> 1563 + 7 skipped. Branch `dev/2026-12-26-bam-discrete-vc`. Next: release 0.5.0.
 
 ## 2026-12-26 (hundred-and-twenty-second slice): Vc, the REML Hessian and d(eta)/d(rho) held to mgcv
 

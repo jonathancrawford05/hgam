@@ -258,16 +258,18 @@ class GamFit(EngineGAMFit):
         ``Vp`` (the Bayesian posterior covariance) by default; ``freq=True`` gives ``Ve``, the
         frequentist covariance, which for a ``discrete=True`` fit is ``Sl.postproc``'s (bam.r)
         ``F %*% Vp`` with ``F = PP %*% X'WX``, i.e. ``Vp X'WX Vp / sig2``; ``unconditional=True``
-        gives ``Vc`` where :meth:`EngineGAMFit.vcov` has it (a REML fit; refused for a
-        ``discrete=True`` fit, whose ``Vc`` comes from ``Sl.postproc``'s smoothing-parameter
-        correction, not ported). ``dispersion`` rescales as ``dispersion * vc / sig2``. Rows and
-        columns follow :attr:`coefficient_names` (``vcov.gam``'s dimnames). ``Ve`` is only ported
-        for a ``discrete=True`` fit, which carries ``X'WX``; ``sandwich=True`` (``gam.sandwich``)
+        gives ``Vc``, which adds the uncertainty of the smoothing parameters: ``gam.fit3.post.proc``'s
+        for a REML fit (refused with an ``fs`` term or a rank-deficient design, where it is not
+        identified), ``bgam.fitd``'s for a ``discrete=True`` fit. ``dispersion`` rescales as ``dispersion * vc
+        / sig2``. Rows and columns follow :attr:`coefficient_names` (``vcov.gam``'s dimnames). ``Ve`` is only
+        ported for a ``discrete=True`` fit, which carries ``X'WX``; ``sandwich=True`` (``gam.sandwich``)
         is refused.
 
         Raises:
             HgamNotImplementedError: ``sandwich=True``; ``freq=True`` on a fit without ``X'WX``;
-                ``unconditional=True`` on a ``discrete=True`` fit; both ``freq`` and ``unconditional``.
+                a fit with a ``t2`` term; both ``freq`` and ``unconditional``.
+            HgamComputationError: ``unconditional=True`` on a REML fit with an ``fs`` term or
+                pivoted-out coefficients.
             HgamValidationError: ``dispersion`` not a positive finite number.
         """
         if sandwich:
@@ -413,10 +415,15 @@ class GamFit(EngineGAMFit):
         covariates as given (``predict.bam`` falling through to ``predict.gam``). Parametric covariates
         need no binning: only factors are accepted there. A factor level the fit did not see is refused
         as not ported (``predict.gam`` warns and recodes it to ``NA``; ``predict.bamd`` sets its
-        dummies to zero). ``se_fit=True`` with ``unconditional=True`` on a fit with a ``t2`` term is refused:
-        mgcv's ``estimate.gam`` maps ``Vp`` and ``Ve`` through ``G$P`` but not ``Vc``, so ``predict.gam``
-        forms ``Xp Vc Xp'`` with ``Vc`` still in the fit parameterisation; ``G$P`` is not ported."""
-        if se_fit and unconditional:
+        dummies to zero). ``se_fit=True`` with ``unconditional=True`` on a REML fit with a ``t2`` term is
+        refused: mgcv's ``estimate.gam`` maps ``Vp`` and ``Ve`` through ``G$P`` but not ``Vc``, so
+        ``predict.gam`` forms ``Xp Vc Xp'`` with ``Vc`` still in the fit parameterisation; ``G$P`` is not
+        ported.
+
+        On a ``discrete=True`` fit ``unconditional=True`` gives the standard errors from ``Vc``, as calling
+        mgcv's ``predict.gam`` on the ``bam`` object does. mgcv's own ``predict`` there ignores the argument:
+        ``predict.bam`` and ``predict.bamd`` drop the object's ``Vc`` first and return the ``Vp`` ones."""
+        if se_fit and unconditional and self.fit_method != "fREML-discrete":
             self._refuse_t2_coefficients("predict(se_fit=True, unconditional=True)")
         data = newdata if encoded else self.encode(newdata)
         if discrete and self.fit_method == "fREML-discrete":
@@ -439,7 +446,8 @@ class GamFit(EngineGAMFit):
         linear predictor, no ``terms`` / ``exclude``. Every row at once, as ``predict.bamd`` (its
         ``block.size`` reaches only ``predict.gam(type = "newdata")``).
 
-        ``fit <- Xbd(Xd, coefficients, kd, ...) + offset``; ``se.fit <- diagXVXd(Xd, Vp, kd, ...)^.5``;
+        ``fit <- Xbd(Xd, coefficients, kd, ...) + offset``; ``se.fit <- diagXVXd(Xd, Vp, kd, ...)^.5``
+        (``Vc`` for ``unconditional=True``, which ``predict.bamd`` ignores: :meth:`predict`);
         on ``type = "response"``, ``se.fit * abs(mu.eta(fit))`` and ``linkinv(fit)``. ``data`` is encoded and
         not yet binned (:func:`~hgam.frontend.discrete_design.predict_index` bins it). The coefficients and
         ``Vp`` are the fit's kept ones, and ``drop`` is every other column, as ``dinfo$drop``."""
@@ -462,8 +470,8 @@ class GamFit(EngineGAMFit):
         fit = eta if type == "link" else np.asarray(family.link.linkinv(eta), dtype=np.float64)
         if not se_fit:
             return fit
-        vp = self._covariance(unconditional).vp
-        se = variance_se(design.diag_xvx(vp))
+        cov = self._covariance(unconditional)
+        se = variance_se(design.diag_xvx(cov.vc if unconditional else cov.vp))
         if type == "response":
             se = se * np.abs(np.asarray(family.link.mu_eta(eta), dtype=np.float64))
         return fit, se

@@ -19,8 +19,10 @@ Gaussian/identity, Gamma/log, quasipoisson/log and quasibinomial/logit estimate 
 iteration (``bgam.fitd``'s ``scale <= 0`` branch, additive and not); the fit carries it as
 :attr:`~hgam.engine.gam_model.EngineGAMFit.scale_override` (``object$sig2``).
 
-**Not ported (refused by name).** Other free-scale families, other quasi families, ``gamma != 1``, and
-anything needing the exact-REML Hessian (``vcov(unconditional=True)``); ``summary()`` reports no REML score.
+``vcov(unconditional=True)`` is ``bgam.fitd``'s ``Vc``, from the iteration's last ``Sl.fitChol``.
+
+**Not ported (refused by name).** Other free-scale families, other quasi families and ``gamma != 1``;
+``summary()`` reports no REML score.
 """
 
 import dataclasses
@@ -210,6 +212,7 @@ def fit_engine_bam(
         xwx=res.xwx,
         outer_grad=res.grad,
         outer_hess=res.hess,
+        db_drho=res.db_drho,
         fit_method="fREML-discrete",
         scale_override=None if family.dispersion_fixed else res.scale,
         scale_fixed=scale is not None,

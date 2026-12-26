@@ -49,10 +49,16 @@ from hgam.engine.gam_derivatives import (
 )
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_reml_hessian import reml_score_hessian, reml_score_hessian_joint
-from hgam.engine.gam_uncertainty import unconditional_covariance
+from hgam.engine.gam_uncertainty import rho_covariance, unconditional_covariance
 from hgam.errors import HgamComputationError, HgamValidationError
 
-__all__ = ["CoefficientCovariance", "coefficient_covariance", "linear_predictor_se", "variance_se"]
+__all__ = [
+    "CoefficientCovariance",
+    "coefficient_covariance",
+    "linear_predictor_se",
+    "performance_iteration_covariance",
+    "variance_se",
+]
 
 
 @dataclass(frozen=True)
@@ -64,18 +70,20 @@ class CoefficientCovariance:
     first_order: np.ndarray | None
     """``J Vrho Jᵀ`` (scale-free); ``None`` unless ``unconditional=True``."""
     second_order: np.ndarray | None
-    """``phi V''``, already scaled; ``None`` unless ``unconditional=True``."""
+    """``phi V''``, already scaled; ``None`` unless ``unconditional=True``, and for a performance iteration,
+    whose ``Vc`` has no such term."""
     scale: float
 
     @property
     def vc(self) -> np.ndarray:
         """``Vp + J Vrho Jᵀ + phi V''`` — ``mgcv``'s ``vcov(m, unconditional=TRUE)``."""
-        if self.first_order is None or self.second_order is None:
+        if self.first_order is None:
             raise HgamValidationError(
                 "CoefficientCovariance.vc: the unconditional correction was not computed "
                 "(coefficient_covariance was called with unconditional=False)."
             )
-        return np.asarray(self.vp + self.first_order + self.second_order, dtype=np.float64)
+        vc = self.vp + self.first_order
+        return np.asarray(vc if self.second_order is None else vc + self.second_order, dtype=np.float64)
 
 
 def coefficient_covariance(
@@ -166,6 +174,24 @@ def coefficient_covariance(
         second_order=corr.second_order * scale,
         scale=scale,
     )
+
+
+def performance_iteration_covariance(
+    vp: np.ndarray, db_drho: np.ndarray, hessian: np.ndarray, scale: float
+) -> CoefficientCovariance:
+    """mgcv counterpart: the "sp uncertainty correction" block at the end of ``bgam.fitd`` (bam.r), mgcv
+    1.9-4.
+
+    ``Vc = Vp + J Vrho J'`` with ``J`` the fit's ``db.drho`` (``(p, M)``) and ``Vrho`` the leading ``M`` by
+    ``M`` block of ``hessian``'s inverse, eigenvalues at or below zero set to zero. ``hessian`` is
+    ``outer.info$hess``, both from the last ``Sl.fitChol``; with an estimated scale its last row and column
+    are ``log(phi)``, dropped after the inversion. Unlike a REML ``gam``'s ``Vc``
+    (:func:`coefficient_covariance`) there is no second-order term, so ``X Vc X'`` does not depend on the
+    coefficients' order or on which redundant coefficient the fit dropped."""
+    m = db_drho.shape[1]
+    v_rho = rho_covariance(hessian)[:m, :m]
+    first = db_drho @ v_rho @ db_drho.T
+    return CoefficientCovariance(vp=vp, first_order=(first + first.T) / 2.0, second_order=None, scale=scale)
 
 
 def linear_predictor_se(x_new: np.ndarray, v: np.ndarray) -> np.ndarray:

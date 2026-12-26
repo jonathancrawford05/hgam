@@ -236,13 +236,13 @@ class TestGamEntryPoint:
         with pytest.raises(HgamNotImplementedError, match="not a supported pair"):
             gam(FORMULA, _frame(), "poisson", method=method, discrete=discrete)
 
-    def test_unconditional_covariance_is_refused(self) -> None:
-        # summary() of a discrete fit is ported (tests/test_summary_bam.py, section 16).
+    def test_unconditional_se_is_no_smaller(self) -> None:
+        # held to mgcv in tests/test_bam_vc.py (section 76)
         fit = gam(FORMULA, _frame(), "poisson", method="fREML", discrete=True)
-        with pytest.raises(HgamNotImplementedError, match="unconditional"):
-            fit.vcov(unconditional=True)
         _, se = fit.predict(_frame(), se_fit=True)
+        _, se_unconditional = fit.predict(_frame(), se_fit=True, unconditional=True)
         assert np.all(np.isfinite(se)) and np.all(se > 0)
+        assert np.all(se_unconditional >= se)
 
 
 class TestConstraintFrame:

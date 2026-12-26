@@ -8,10 +8,12 @@ meta <- list(mgcv = as.character(packageVersion("mgcv")), r = R.version.string,
              tier = if (nzchar(Sys.getenv("HGAM_ORACLE_DIGEST"))) 3 else 1,
              oracle_digest = Sys.getenv("HGAM_ORACLE_DIGEST"))
 last75 <- NULL; all75 <- list()  # section 75c: each REML gam fixture's smoothing-parameter uncertainty (gam_case)
+last76 <- NULL; all76 <- list()  # section 76a: the same for each discrete bam fixture (bam_disc_case)
 put <- function(name, x) {
   write_json(c(list(meta = meta), x), file.path(out, paste0(name, ".json")), auto_unbox = TRUE, digits = NA,
              matrix = "rowmajor")
   if (!is.null(last75)) { all75[[name]] <<- last75; last75 <<- NULL }
+  if (!is.null(last76)) { all76[[name]] <<- last76; last76 <<- NULL }
 }
 
 # 1. cr basis with supplied knots: design, penalty and constraint, before and after absorbing the constraint
@@ -288,7 +290,19 @@ put("gam_binomial_cloglog_two_sz_select_reml", c(rank_case(m11b, d11, f8b, list(
 # cr + ti model (12a) and section 7's sz model (12b, knots shared). discrete.mf bins each smooth's (or ti margin's)
 # covariates with compress.df, so mgcv's discrete fit sits ~1e-3 from its own exact fit; bam at discrete = FALSE is
 # recorded beside it ("exact") so a difference can be placed on the binning or on the iteration.
+# record76 (written by section 76a): at 60 rows, predicted as new data so that nothing is snapped to a grid, the se from
+# Vp and from Vc. predict.bam and predict.bamd remove the object's Vc and swallow unconditional = TRUE, so the se is
+# the quadratic form in the model matrix, which is what predict.gam gives when it is called on the bam object itself.
+record76 <- function(b, d) {
+  rows <- unique(round(seq(1, nrow(d), length.out = 60)))
+  X <- unname(predict(b, newdata = d[rows, , drop = FALSE], type = "lpmatrix")); Vc <- vcov(b, unconditional = TRUE)
+  se <- sqrt(rowSums((X %*% Vc) * X))
+  direct <- mgcv::predict.gam(b, newdata = d[rows, , drop = FALSE], se.fit = TRUE, unconditional = TRUE)$se.fit
+  stopifnot(isTRUE(all.equal(se, as.numeric(direct), tolerance = 1e-8)))
+  list(rows = rows, se = sqrt(rowSums((X %*% vcov(b)) * X)), se_unconditional = se)
+}
 bam_disc_case <- function(b, d, formula, family, extra = list()) {
+  last76 <<- record76(b, d)
   c(list(data = d, formula = formula, family = family, method = "fREML", discrete = TRUE, sp = unname(b$sp),
          sp_labels = names(b$sp), labels = sapply(b$smooth, function(s) s$label),
          edf = sapply(b$smooth, function(sm) sum(b$edf[sm$first.para:sm$last.para])), edf_total = sum(b$edf),
@@ -2243,4 +2257,28 @@ G75te <- gam(as.formula(f26b1), family = binomial(link = "cloglog"), weights = n
 put("gam_reparam_logdet", list(cases = list(
   sz_select = reparam75(G75sz, unname(rbind(log(m10s$sp), c(0, 0, 0, 0, 0, 0), c(18, 0, 0, 6, 9, 2), c(0, 18, 12, 4, -4, 8)))),
   te_select = reparam75(G75te, unname(rbind(log(m26d2$sp), c(0, 0, 0), c(16, 2, 8), c(-6, 10, 3)))))))
+# 76. Vc of a discrete bam: bgam.fitd's "sp uncertainty correction" (bam.r), Vp + J Vrho J' with J = prop$db and Vrho
+# from eigen(prop$hess), eigenvalues at or below zero dropped, both from the last Sl.fitChol. There is no second-order
+# term. Section 20 holds vcov(b14, unconditional = TRUE) for the exit fit.
+# 76a: record76 for every discrete bam fixture written through bam_disc_case, by fixture name; and first one more, section
+# 8a's f + s(x) + s(f, x, bs = "sz") as a discrete bam without select, whose rank is 18 of 20.
+b76 <- bam(as.formula(f8a), family = binomial(link = "cloglog"), weights = n, data = d10, knots = list(x = sz_knots),
+           method = "fREML", discrete = TRUE)
+stopifnot(b76$rank == length(coef(b76)) - 2)
+put("bam_discrete_binomial_cloglog_f_sz", bam_disc_case(b76, d10, f8a, "binomial(link='cloglog')",
+                                                         c(list(knots = list(x = sz_knots)), bam_rank(b76))))
+put("bam_discrete_unconditional_se", list(fits = all76))
+# 76b: the same on the production frame's fits, 10^4 rows (sections 59, 61, 66, 68 and 69): random effects, a numeric by
+# on one, an ordered by, a fixed scale, and an offset beside prior weights. Rows and data as prod_frame(1e4, 10, 100).
+put("bam_discrete_unconditional_se_production", list(n = 1e4, companies = 10, treaties = 100, fits = list(
+  two_re = record76(b59, d59), re_numeric_by = record76(b61, d61), ordered_by = record76(b66, d59),
+  fixed_scale = record76(b68, d59), offset_weights = record76(b69a, d59))))
+# 76c: the correction on its own. A gaussian fit's X'WX is the same at every iteration, so the coefficients, crossprod(R)
+# and sp that bam returns are those the last Sl.fitChol saw, and hgam's Hessian, db and Vc can be formed at them.
+vc76 <- lapply(c(cr = FALSE, cr_select = TRUE), function(sel) {
+  b <- bam(as.formula(f36), family = gaussian, data = d28, method = "fREML", discrete = TRUE, select = sel)
+  list(select = sel, sp = unname(b$sp), sig2 = b$sig2, coef = unname(coef(b)), xwx = unname(crossprod(b$R)),
+       hess = unname(as.matrix(b$outer.info$hess)), db_drho = unname(b$db.drho), Vp = unname(b$Vp), Vc = unname(b$Vc))
+})
+put("bam_discrete_vc", list(formula = f36, fits = vc76))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

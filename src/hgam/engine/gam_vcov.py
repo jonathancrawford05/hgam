@@ -10,15 +10,12 @@ verified against ``mgcv`` at tier 3 and assembles what ``mgcv`` calls ``Vp`` and
   weights, as mgcv's ``gdi1`` forms ``rV`` (the observed-Hessian weights of
   :func:`~hgam.engine.gam_derivatives.newton_working_weights` enter only
   ``dbeta/drho``), and ``phi`` the fit's scale;
-* ``Vc = Vp + J Vrho Jᵀ + phi V''`` — the Wood-Pya-Säfken (2016) eq. (7)
-  smoothing-parameter-uncertainty correction
-  (:func:`~hgam.engine.gam_uncertainty.unconditional_covariance`,
-  ADR-202), fed by the EXACT REML Hessian in ``rho = log(lambda)`` that the Newton
-  search already computes
-  (:func:`~hgam.engine.gam_reml_hessian.reml_score_hessian` /
-  :func:`~hgam.engine.gam_reml_hessian.reml_score_hessian_profiled`,
-  ADR-243/244) — not ``mgcv``'s Hessian, which is what ADR-202's own comparison
-  had to borrow.
+* ``Vc = Vp + J Vrho Jᵀ + phi V''`` — ``gam.fit3.post.proc``'s smoothing-parameter-uncertainty
+  correction (:func:`~hgam.engine.gam_uncertainty.unconditional_covariance`), fed by the exact REML
+  Hessian that the Newton search already computes
+  (:func:`~hgam.engine.gam_reml_hessian.reml_score_hessian`, or for an estimated scale
+  :func:`~hgam.engine.gam_reml_hessian.reml_score_hessian_joint`). As in mgcv, ``V''`` leaves out the
+  change of the working weights with ``rho``. Held to mgcv by ``make_fixtures.R`` section 75.
 
 **Where the scale is applied (PLAN P2's third bullet).**
 ``unconditional_covariance`` works on the unit-dispersion basis: its
@@ -38,10 +35,8 @@ is a known constant and contributes no variance.
 Plateau blocks: on a ``select=TRUE`` fit a block at large ``lambda`` makes the
 ``rho`` Hessian near-singular. ``Vp`` is unaffected (it does not use the
 Hessian); ``Vc`` inverts it — unregularised for the first-order term and with
-``mgcv``'s own ``0.1`` ridge for the second, as ``mgcv`` does
-(``MGCV_RHO_RIDGE``). This module does not floor it further; a Hessian that is
-not positive definite raises :class:`~hgam.errors.HgamComputationError`
-rather than returning a covariance that is not one.
+``mgcv``'s own ``0.1`` ridge for the second (``MGCV_RHO_RIDGE``), eigenvalues at or below zero set to zero
+first, as ``mgcv`` does (:func:`~hgam.engine.gam_uncertainty.rho_covariance`).
 """
 
 from dataclasses import dataclass
@@ -50,12 +45,10 @@ import numpy as np
 
 from hgam.engine.gam_derivatives import (
     d_beta_d_rho,
-    d_eta_d_rho,
-    dw_drho,
     newton_working_weights,
 )
 from hgam.engine.gam_family import Family
-from hgam.engine.gam_reml_hessian import reml_score_hessian, reml_score_hessian_profiled
+from hgam.engine.gam_reml_hessian import reml_score_hessian, reml_score_hessian_joint
 from hgam.engine.gam_uncertainty import unconditional_covariance
 from hgam.errors import HgamComputationError, HgamValidationError
 
@@ -108,8 +101,7 @@ def coefficient_covariance(
 
     Raises:
         HgamValidationError: non-finite or non-positive ``scale``.
-        HgamComputationError: ``XᵀWX + S_lambda`` not positive definite, or
-            the ``rho`` Hessian not invertible.
+        HgamComputationError: ``XᵀWX + S_lambda`` not positive definite.
     """
     if not np.isfinite(scale) or scale <= 0.0:
         raise HgamValidationError(
@@ -151,31 +143,23 @@ def coefficient_covariance(
 
     rho = np.log(lambdas)
     j = d_beta_d_rho(x, penalty_blocks, w_newton, coef, rho)
-    deta = d_eta_d_rho(x, penalty_blocks, w_newton, coef, rho)
-    dw = dw_drho(family, eta, mu, deta, weights)
     if family.dispersion_fixed:
         hessian = reml_score_hessian(
             y, x, family, coef, penalty_blocks, lambdas, offset=offset, weights=weights
         )
     else:
-        hessian = reml_score_hessian_profiled(
+        hessian = reml_score_hessian_joint(
             y, x, family, coef, penalty_blocks, lambdas, offset=offset, weights=weights
         )
-    try:
-        corr = unconditional_covariance(
-            v_beta=v_unit,
-            design=x,
-            dbeta_drho=j,
-            dw_drho_all=dw,
-            penalties=penalty_blocks,
-            log_lambda=rho,
-            rho_hessian=0.5 * (hessian + hessian.T),
-        )
-    except np.linalg.LinAlgError as exc:
-        raise HgamComputationError(
-            "coefficient_covariance: the REML Hessian in rho is singular, so the "
-            "unconditional correction is undefined (a plateau block on a select=TRUE fit)."
-        ) from exc
+    corr = unconditional_covariance(
+        v_beta=v_unit,
+        design=x,
+        dbeta_drho=j,
+        dw_drho_all=None,
+        penalties=penalty_blocks,
+        log_lambda=rho,
+        rho_hessian=0.5 * (hessian + hessian.T),
+    )
     return CoefficientCovariance(
         vp=vp,
         first_order=corr.first_order,

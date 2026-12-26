@@ -33,10 +33,14 @@ orientation bug hiding behind an invariant (`log|S|+` is insensitive to a
 transposed similarity transform — see the ``EtE`` test below and mutation 6
 in the ADR).
 
-**Implemented from the paper, not from mgcv's source** — the same footing as
-ADR-196 (Wood 2011 eq. 4) and ADR-202 (Wood, Pya & Sadfken 2016 eq. 7);
-transcribing mgcv's own C/R implementation would cross its GPL licence
-(Anchor 8's companion rule, this project is MIT).
+mgcv counterpart: ``get_stableS`` (gdi.c, mgcv 1.9-4), which ``gam.reparam`` (gam.fit3.r) calls. The loop was
+first written from the paper. Up to 0.4.0 it dropped the block between the directions resolved at one step and
+those left for the next (``U_r' S_gamma U_n``, mgcv's "upper right component B"). A dominant penalty's own
+small eigenvalues can be no larger than a subordinate penalty's large ones, so that block is not negligible:
+on ``make_fixtures.R`` section 9's ``sz`` fit with ``select=TRUE`` it moved two entries of ``d log|S|+ / d
+rho`` by 0.054 (4.038 for 3.985). The transformed ``S`` and the transformed penalties are now kept whole, as
+mgcv keeps them, and the determinant and its two derivatives are taken from those
+(``tests/test_gam_rho_derivatives.py``, section 75d).
 
 Wood, S.N. (2011), *JRSS-B* 73(1), 3-36, "Fast stable restricted maximum
 likelihood and marginal likelihood estimation of semiparametric generalized
@@ -78,6 +82,16 @@ def _pivoted_qr_logdet(matrix: np.ndarray) -> float:
     return float(np.sum(np.log(np.abs(np.diag(r)))))
 
 
+def _pivoted_qr_inverse(matrix: np.ndarray) -> np.ndarray:
+    """``matrix^-1`` by pivoted QR, as ``qr_ldet_inv`` (gdi.c) forms it beside the determinant."""
+    if matrix.shape[0] == 0:
+        return np.zeros((0, 0), dtype=np.float64)
+    q, r, piv = scipy.linalg.qr(matrix, pivoting=True)
+    out = np.empty_like(matrix)
+    out[piv] = scipy.linalg.solve_triangular(r, q.T)
+    return (out + out.T) / 2.0
+
+
 @dataclass(frozen=True)
 class AppendixBResult:
     """Everything Appendix B produces, so ``E`` and the accumulated
@@ -90,6 +104,9 @@ class AppendixBResult:
             ``S = sum_j lambda_j S_j``.
         rank: the dimension of that positive eigenspace (``r`` accumulated
             across every iteration of the algorithm).
+        s: ``(rank, rank)``, the similarity-transformed ``S`` (``get_stableS``'s ``S``).
+        blocks: each penalty transformed the same way, ``(rank, rank)``, zero past the directions it was
+            dominant in (``get_stableS``'s ``rS``, here as ``rS rS'``).
         e: the stable square root, shape ``(rank, q)`` where ``q`` is the
             common dimension of the supplied blocks, satisfying
             ``E^T @ E == S`` restricted to its positive eigenspace (to
@@ -100,7 +117,22 @@ class AppendixBResult:
 
     logdet_s_plus: float
     rank: int
+    s: np.ndarray
+    blocks: tuple[np.ndarray, ...]
     e: np.ndarray
+
+    def dlogdet(self, lambdas: np.ndarray) -> np.ndarray:
+        """``lambda_j tr(S^-1 S_j)``: ``get_stableS``'s ``det1``."""
+        s_inv = _pivoted_qr_inverse(self.s)
+        return np.array([lam * float(np.sum(s_inv * b)) for lam, b in zip(lambdas, self.blocks, strict=True)])
+
+    def d2logdet(self, lambdas: np.ndarray) -> np.ndarray:
+        """``delta_jk det1_j - lambda_j lambda_k tr(S^-1 S_j S^-1 S_k)``: ``get_stableS``'s ``det2``."""
+        s_inv = _pivoted_qr_inverse(self.s)
+        a = [lam * (s_inv @ b) for lam, b in zip(lambdas, self.blocks, strict=True)]
+        out = np.array([[-float(np.sum(aj * ak.T)) for ak in a] for aj in a]).reshape(len(a), len(a))
+        out[np.diag_indices(len(a))] += [float(np.trace(aj)) for aj in a]
+        return (out + out.T) / 2.0
 
 
 def _dominant_split(
@@ -213,18 +245,11 @@ def appendix_b_transform(
     s_bar: dict[int, np.ndarray] = {i: u_plus.T @ blocks[i] @ u_plus for i in range(m)}
     active = list(range(m))
 
-    logdet = 0.0
-    rank = 0
-    # q_accum: the running (q0, q0) orthogonal similarity transform mapping
-    # the pre-step coordinates to the fully block-resolved ones. Columns
-    # [0:K) are already finalized (each iteration's own eigenbasis, in
-    # order); columns [K:q0) are still "active" and get rotated in place
-    # each iteration — contiguous, since resolved dimensions are always
-    # peeled from the front.
+    # get_stableS's S, Qf and rS, in the pre-step's coordinates. Directions [0:k) are resolved; [k:q0) are
+    # still active and are rotated in place at each step, in S and in every penalty not yet dealt with.
+    s_new = np.zeros((q0, q0), dtype=np.float64)
     q_accum = np.eye(q0, dtype=np.float64)
-    # e_blocks[k] is the Cholesky-transpose factor for the k-th finalized
-    # block, in order — concatenated block-diagonally at the end to build E.
-    e_blocks: list[np.ndarray] = []
+    blocks_new = {i: s_bar[i].copy() for i in range(m)}
     k = 0
     dim = q0
 
@@ -233,74 +258,71 @@ def appendix_b_transform(
         r = _formal_rank(alpha, s_bar, dim, rank_eps_power)
 
         if r == dim:
-            # Terminate: the currently active subspace is genuinely full
-            # rank under every remaining block combined.
-            s_total = np.zeros((dim, dim), dtype=np.float64)
-            for i in active:
-                s_total = s_total + lambdas[i] * s_bar[i]
-            logdet += _pivoted_qr_logdet(s_total)
-            rank += dim
-            e_blocks.append(np.linalg.cholesky(s_total).T)
+            # The active directions are full rank. After the first step the lower right block of S already
+            # holds the remaining penalties' sum (U_n' S_gamma U_n, below).
+            if k == 0:
+                for i in active:
+                    s_new = s_new + lambdas[i] * s_bar[i]
+            k += dim
             break
 
-        # Step 5: eigendecompose the DOMINANT terms' own (unnormalized,
-        # lambda-weighted) sum — descending order, so the first r columns
-        # are the r "confidently nonzero" directions.
+        # Step 5: eigendecompose the dominant terms' lambda-weighted sum, eigenvalues descending, so the first
+        # r columns of U are the directions it resolves.
         s_dominant = np.zeros((dim, dim), dtype=np.float64)
         for i in alpha:
             s_dominant = s_dominant + lambdas[i] * s_bar[i]
-        dom_eigenvalues, dom_eigenvectors = np.linalg.eigh(s_dominant)
-        order = np.argsort(dom_eigenvalues)[::-1]
-        dom_eigenvalues = dom_eigenvalues[order]
-        dom_eigenvectors = dom_eigenvectors[:, order]
-        u_r = dom_eigenvectors[:, :r]
-        u_n = dom_eigenvectors[:, r:]
-        d_r = np.diag(dom_eigenvalues[:r])
+        ev, u = np.linalg.eigh(s_dominant)
+        ev, u = ev[::-1], u[:, ::-1]
+        u_n = u[:, r:]
 
-        # Steps 6-7: the subordinate terms leak a little into the r
-        # dominant directions too — correct for it before finalizing them,
-        # then re-express every subordinate block in the U_n (still-null)
-        # basis for the next iteration.
+        # Steps 6-7. S' = [[D_r + U_r' S_g U_r, U_r' S_g U_n], [., U_n' S_g U_n]] with S_g the subordinate
+        # terms' sum, kept whole: the off-diagonal block is not small beside the smallest entries of D_r.
         s_subordinate = np.zeros((dim, dim), dtype=np.float64)
         for i in gamma_prime:
             s_subordinate = s_subordinate + lambdas[i] * s_bar[i]
-        c_resolved = d_r + u_r.T @ s_subordinate @ u_r
+        s_new[:k, k:] = s_new[:k, k:] @ u
+        s_new[k:, :k] = s_new[:k, k:].T
+        s_new[k:, k:] = u.T @ s_subordinate @ u
+        s_new[np.arange(k, k + r), np.arange(k, k + r)] += ev[:r]
+        q_accum[:, k:] = q_accum[:, k:] @ u
+        for i in active:
+            block = blocks_new[i]
+            block[:, k:] = block[:, k:] @ u
+            block[k:, :] = u.T @ block[k:, :]
+            if i in alpha:  # no weight outside the directions it resolved, by construction
+                block[k + r :, :] = 0.0
+                block[:, k + r :] = 0.0
 
-        logdet += _pivoted_qr_logdet(c_resolved)
-        rank += r
-        e_blocks.append(np.linalg.cholesky(c_resolved).T)
-
-        u_full = np.concatenate([u_r, u_n], axis=1)
-        q_accum[:, k : k + dim] = q_accum[:, k : k + dim] @ u_full
         k += r
         dim -= r
-
         if not gamma_prime or dim == 0:
-            # Nothing left to process: the remaining `dim` dimensions are
-            # the model's TRUE null space (no active block has any weight
-            # there), contributing 0 to log|S|+ — discard rather than force
-            # a spurious final full-rank block.
+            # Nothing left to process: the remaining `dim` directions are the model's TRUE null space (no
+            # active block has any weight there), contributing 0 to log|S|+.
             break
-
         s_bar = {i: u_n.T @ s_bar[i] @ u_n for i in gamma_prime}
         active = gamma_prime
 
-    # e_blocks concatenates to a (rank, rank) block-diagonal factor of the
-    # RESOLVED part only; pad with zero columns for any discarded true
-    # null-space directions (q_accum's trailing q0-rank columns) so the
-    # shapes line up with q_accum's full q0 columns.
-    e_square = scipy.linalg.block_diag(*e_blocks) if e_blocks else np.zeros((0, 0), dtype=np.float64)
-    e_reduced = np.hstack([e_square, np.zeros((rank, q0 - rank), dtype=np.float64)])
-    # Map back: q_accum @ (block-diagonal S in the resolved basis) @
-    # q_accum^T equals the original (U_plus-projected) sum
-    # `sum_i lambda_i * s_bar_i`, restricted to its positive eigenspace —
-    # so e_full = e_reduced @ q_accum^T satisfies e_full^T @ e_full equal
-    # to that restriction, and e = e_full @ u_plus^T maps it back through
-    # the pre-step projection to the original q-dimensional coordinates.
-    e_full = e_reduced @ q_accum.T
-    e = e_full @ u_plus.T
+    rank = k
+    s_new = s_new[:rank, :rank]
+    s_new = (s_new + s_new.T) / 2.0
+    logdet = _pivoted_qr_logdet(s_new)
+    # gam.reparam's E: a Cholesky root of the diagonally preconditioned S', mapped back through the transform
+    # and the pre-step to the original coordinates.
+    if rank:
+        d = np.sqrt(np.abs(np.diag(s_new)))
+        d = np.where(d == 0.0, 1.0, d)
+        root = np.linalg.cholesky(s_new / np.outer(d, d)).T * d
+    else:
+        root = np.zeros((0, 0), dtype=np.float64)
+    e = root @ (u_plus @ q_accum[:, :rank]).T
 
-    return AppendixBResult(logdet_s_plus=logdet, rank=rank, e=e)
+    return AppendixBResult(
+        logdet_s_plus=logdet,
+        rank=rank,
+        s=s_new,
+        blocks=tuple(blocks_new[i][:rank, :rank] for i in range(m)),
+        e=e,
+    )
 
 
 def logdet_s_plus(blocks: tuple[np.ndarray, ...], lambdas: np.ndarray) -> float:
@@ -319,19 +341,9 @@ def dlogdet_s_plus_drho(blocks: tuple[np.ndarray, ...], lambdas: np.ndarray) -> 
     The standard generalized-determinant derivative identity (Wood 2011's own
     statement, quoted in the PLAN slice), with ``S⁺`` the Moore-Penrose
     pseudoinverse of ``S = Σⱼ λⱼblocks[j]`` restricted to its positive
-    eigenspace. **``S⁺`` is built from :func:`appendix_b_transform`'s own
-    ``e`` (``eᵀe = S``, already resolved by the structural rank decision),
-    never by eigendecomposing the raw summed ``S`` at a fixed tolerance** —
-    that eigen-cut is exactly Defect A (this module's own docstring), and
-    reintroducing it here for the derivative would carry the identical
-    numerical-zero-leakage failure into the gradient that Appendix B exists
-    to keep out of the score.
-
-    Economy SVD of ``e`` (``(rank, q)``, full row rank by construction):
-    ``e = UΣVᵀ`` gives ``S⁺ = VΣ⁻²Vᵀ`` directly (``V``'s columns are an
-    orthonormal basis of ``S``'s row/column space, ``Σ`` its nonzero
-    singular values) — so ``tr(S⁺Sⱼ) = Σᵢ σᵢ⁻² vᵢᵀSⱼvᵢ``, computed per block
-    without ever forming the ``(q, q)`` pseudoinverse explicitly.
+    eigenspace: ``get_stableS``'s ``det1`` (gdi.c), from the transformed ``S`` and penalties
+    (:meth:`AppendixBResult.dlogdet`), never from an eigen-cut of the raw summed ``S`` at a fixed tolerance,
+    which is the leakage this module exists to keep out of the score.
 
     Args:
         blocks: as :func:`appendix_b_transform`.
@@ -342,23 +354,4 @@ def dlogdet_s_plus_drho(blocks: tuple[np.ndarray, ...], lambdas: np.ndarray) -> 
         ``rho`` (matching :mod:`~hgam.engine.gam_derivatives`'s own
         convention, ``rhoⱼ = log(λⱼ)``).
     """
-    result = appendix_b_transform(blocks, lambdas)
-    e = result.e
-    n_blocks = len(blocks)
-    if e.shape[0] == 0:
-        # The model's positive eigenspace is empty (every block is exactly
-        # zero) — log|S|+ is identically 0 regardless of rho, so every
-        # derivative is 0.
-        return np.zeros(n_blocks, dtype=np.float64)
-
-    _u, sigma, vt = np.linalg.svd(e, full_matrices=False)
-    v = vt.T  # (q, rank), orthonormal columns spanning S's row/column space
-    inv_sigma_sq = 1.0 / (sigma**2)
-
-    grad = np.empty(n_blocks, dtype=np.float64)
-    for j, block in enumerate(blocks):
-        block_v = block @ v  # (q, rank)
-        diag_vals = np.einsum("qi,qi->i", v, block_v)  # v_i^T @ block @ v_i, one per column
-        trace_s_plus_block = float(np.sum(inv_sigma_sq * diag_vals))
-        grad[j] = lambdas[j] * trace_s_plus_block
-    return grad
+    return appendix_b_transform(blocks, lambdas).dlogdet(np.asarray(lambdas, dtype=np.float64))

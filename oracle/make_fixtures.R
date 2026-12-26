@@ -7,8 +7,12 @@ dir.create(out, showWarnings = FALSE, recursive = TRUE)
 meta <- list(mgcv = as.character(packageVersion("mgcv")), r = R.version.string,
              tier = if (nzchar(Sys.getenv("HGAM_ORACLE_DIGEST"))) 3 else 1,
              oracle_digest = Sys.getenv("HGAM_ORACLE_DIGEST"))
-put <- function(name, x) write_json(c(list(meta = meta), x), file.path(out, paste0(name, ".json")),
-                                    auto_unbox = TRUE, digits = NA, matrix = "rowmajor")
+last75 <- NULL; all75 <- list()  # section 75c: each REML gam fixture's smoothing-parameter uncertainty (gam_case)
+put <- function(name, x) {
+  write_json(c(list(meta = meta), x), file.path(out, paste0(name, ".json")), auto_unbox = TRUE, digits = NA,
+             matrix = "rowmajor")
+  if (!is.null(last75)) { all75[[name]] <<- last75; last75 <<- NULL }
+}
 
 # 1. cr basis with supplied knots: design, penalty and constraint, before and after absorbing the constraint
 set.seed(1); x <- sort(runif(40, 1, 21)); knots <- c(1, 2, 3, 5, 10, 21)
@@ -128,7 +132,22 @@ put("bgam_fitd_binomial_cloglog", bam_case(b6, d5$p, rep(0, n), d5$n))
 
 # 5. gam(method = "REML"): the outer Newton search (newton, gam.fit3.r) on a cr + ti binomial-cloglog model
 # with prior weights. Per-term sp and edf, the fitted linear predictor and its standard errors.
+# record75 (written by section 75c): at every tenth row, mgcv's unconditional se, and d(eta)/d(rho) as the model
+# matrix times m$db.drho (left out with a t2 smooth, whose db.drho is in gam.setup's fit parameterisation and the
+# model matrix in its prediction one); and m$outer.info$hess, whose last row and column are log(phi) when the scale
+# is estimated. A fixture that holds a tight refit too calls gam_case twice: its first fit is the one recorded.
+# When newton ends in "step failed" mgcv keeps its last trial fit, which has no derivatives, so no Vc; whether section
+# 11b's fit ends that way is decided by rounding (docs/DEFERRED.md). The record then says so in no_vc.
+record75 <- function(m) {
+  if (is.null(m$Vc)) { stopifnot(m$outer.info$conv == "step failed"); return(list(no_vc = "step failed")) }
+  rows <- seq(1, length(m$y), by = 10)
+  t2 <- any(sapply(m$smooth, inherits, "t2.smooth"))
+  list(rows = rows, sp = I(unname(m$sp)), hess = as.matrix(m$outer.info$hess), sig2 = m$sig2,
+       se_unconditional = as.numeric(predict(m, se.fit = TRUE, unconditional = TRUE)$se.fit)[rows],
+       deta_drho = if (!t2) unname((predict(m, type = "lpmatrix") %*% m$db.drho)[rows, , drop = FALSE]))
+}
 gam_case <- function(m, d, formula, family) {
+  if (is.null(last75)) last75 <<- record75(m)
   list(data = d, formula = formula, family = family, method = "REML", sp = unname(m$sp),
        sp_labels = names(m$sp), labels = sapply(m$smooth, function(s) s$label),
        edf = sapply(m$smooth, function(sm) sum(m$edf[sm$first.para:sm$last.para])), edf_total = sum(m$edf),
@@ -2127,4 +2146,106 @@ put("bam_discrete_constant_offset", list(n = 1e4, companies = 10, treaties = 100
     set.seed(8547); draws <- sample(v, 12, replace = TRUE)
     list(v = v, draws = draws, next_runif = runif(1))
   })))
+# 75. The derivatives of a REML gam fit in the log smoothing parameters, and Vc, which is built from them:
+# gam.fit3.post.proc and Vb.corr (gam.fit3.r). Until 0.5.0 these were compared with mgcv only in Polaris-re, where the
+# engine came from (scripts/gam_hessian_probe.R, gam_vc_probe.R and gam_deriv_probe.R).
+# 75a: those probes' two parametric designs with two paraPen penalties (n = 300; seeds 20261004 and 20260822), so that
+# the design and the penalties are data and only the derivatives are under test. The hessian probe's five families and
+# the vc probe's three, and beside the first five Gamma(log) and quasibinomial. Each records mgcv's selected sp,
+# m$outer.info$hess (log(phi) last when the scale is estimated), X m$db.drho, Vp, Vc and m$sig2.
+# With an estimated scale newton's conv.tol is 1e-9: mgcv's Hessian is taken at the log(phi) its search stopped at and
+# hgam's at the stationary one, and at the default 1e-6 that alone moves the quasibinomial entries by 1.6e-6.
+pen75 <- function(p) { S2 <- matrix(0, p, p); S2[2, 2] <- 1; list(crossprod(diff(diag(p), differences = 2)), S2) }
+case75 <- function(X, family, y, w) {
+  S <- pen75(ncol(X))
+  m <- gam(y ~ 0 + X, family = family, weights = w, paraPen = list(X = S), method = "REML",
+           control = gam.control(scalePenalty = FALSE,
+                                 newton = list(conv.tol = if (family$family %in% c("poisson", "binomial")) 1e-6 else 1e-9)))
+  stopifnot(isTRUE(m$converged))
+  list(family = family$family, link = family$link, y = as.numeric(y), weights = w, sp = unname(m$sp),
+       hess = m$outer.info$hess, deta_drho = unname(X %*% m$db.drho), Vp = unname(vcov(m)),
+       Vc = unname(vcov(m, unconditional = TRUE)), sig2 = m$sig2)
+}
+x75 <- function(n) { x <- sort(runif(n, -2, 2)); unname(cbind(1, x, x^2, x^3, sin(x), cos(x), sin(2 * x), cos(2 * x))) }
+one75 <- rep(1, 300)
+set.seed(20261004); X75 <- x75(300); eta75 <- 0.8 * sin(1.5 * X75[, 2]) - 0.3 * X75[, 2]
+hess75 <- list(
+  poisson_log = case75(X75, poisson(), rpois(300, exp(eta75)), one75),
+  binomial_logit = case75(X75, binomial(), rbinom(300, 30, plogis(eta75)) / 30, 30 * one75),
+  binomial_cloglog = case75(X75, binomial(link = "cloglog"), rbinom(300, 20, 1 - exp(-exp(eta75))) / 20, 20 * one75),
+  quasipoisson_log = case75(X75, quasipoisson(), rpois(300, exp(eta75)), one75),
+  gaussian_identity = case75(X75, gaussian(), eta75 + rnorm(300, sd = 0.4), one75),
+  Gamma_log = case75(X75, Gamma(link = "log"), rgamma(300, 5, rate = 5 / exp(eta75)), one75),
+  quasibinomial_logit = case75(X75, quasibinomial(), rbinom(300, 30, plogis(eta75)) / 30, 30 * one75))
+set.seed(20260822); X75v <- x75(300); eta75v <- 0.8 * sin(1.5 * X75v[, 2]) - 0.3 * X75v[, 2]
+vc75 <- list(
+  poisson_log = case75(X75v, poisson(), rpois(300, exp(eta75v)), one75),
+  binomial_logit = case75(X75v, binomial(), rbinom(300, 30, plogis(eta75v)) / 30, 30 * one75),
+  binomial_cloglog = case75(X75v, binomial(link = "cloglog"), rbinom(300, 20, 1 - exp(-exp(eta75v))) / 20, 20 * one75))
+put("gam_rho_derivatives", list(penalties = pen75(8), hessian_probe = list(X = X75, cases = hess75),
+                                vc_probe = list(X = X75v, cases = vc75)))
+# 75b: gam_deriv_probe.R's design (n = 200, seed 20260822): d(eta)/d(rho) and d(w)/d(rho) as central differences of
+# mgcv's own linear predictor and working weights (m$weights) between refits at rho +/- h, sp supplied so that nothing
+# is searched, and epsilon tightened so that PIRLS's own stopping error is not divided by h. h = 1e-2 and 5e-3 show the
+# h^2 truncation error; at 1e-4 the difference is down to rounding.
+set.seed(20260822); n <- 200; x1 <- sort(runif(n, -2, 2))
+X75b <- unname(cbind(1, x1, x1^2, sin(x1), cos(x1), x1^3)); rho75 <- c(1, 0.5); h75 <- c(1e-2, 5e-3, 1e-4)
+fd75 <- function(family, y, w) {
+  at <- function(rho) {
+    m <- gam(y ~ 0 + X75b, family = family, weights = w, method = "REML",
+             paraPen = list(X75b = c(pen75(6), list(sp = exp(rho)))),
+             control = gam.control(scalePenalty = FALSE, epsilon = 1e-13))
+    list(eta = as.numeric(m$linear.predictors), w = as.numeric(m$weights))
+  }
+  diffs <- lapply(h75, function(h) {
+    d <- lapply(1:2, function(j) { e <- replace(c(0, 0), j, h); up <- at(rho75 + e); dn <- at(rho75 - e)
+      list(eta = (up$eta - dn$eta) / (2 * h), w = (up$w - dn$w) / (2 * h)) })
+    list(h = h, deta_drho = sapply(d, `[[`, "eta"), dw_drho = sapply(d, `[[`, "w"))
+  })
+  c(list(family = family$family, link = family$link, y = as.numeric(y), weights = w, eta = at(rho75)$eta),
+    list(differences = diffs))
+}
+eta75b <- 0.4 * x1 - 0.2 * x1^2; w75b <- rep(25, n)
+put("gam_rho_differences", list(X = X75b, penalties = pen75(6), rho = rho75, cases = list(
+  poisson_log = fd75(poisson(), rpois(n, exp(eta75b)), rep(1, n)),
+  binomial_logit = fd75(binomial(), rbinom(n, 25, plogis(eta75b)) / 25, w75b),
+  binomial_cloglog = fd75(binomial(link = "cloglog"), rbinom(n, 25, 1 - exp(-exp(eta75b))) / 25, w75b))))
+# 75c: record75 for every REML gam fixture above, by fixture name. With an estimated scale and select = TRUE one
+# smoothing parameter sits on a flat REML ridge (sections 36b, 37b, 40b), and mgcv's own unconditional se moves with
+# the place newton stops there; those three are also refitted at conv.tol = 1e-9, and the refit's sp and
+# unconditional se recorded, with the largest relative change from the default fit. (newton passes conv.tol / 100 on as
+# PIRLS's epsilon. At 1e-12 that is 1e-14, which the Gamma deviance's rounding never meets: every trial step then runs
+# to maxit, and a fit takes 13 s against 0.2 s here, and could take far longer where the search stops later.)
+tight75 <- function(name, f, family, d) {
+  m <- gam(as.formula(f), family = family, data = d, method = "REML", select = TRUE,
+           control = gam.control(newton = list(conv.tol = 1e-9)))
+  se <- as.numeric(predict(m, se.fit = TRUE, unconditional = TRUE)$se.fit)[all75[[name]]$rows]
+  all75[[name]]$tight <<- list(sp = unname(m$sp), se_unconditional = se,
+                               change = max(abs(se / all75[[name]]$se_unconditional - 1)))
+}
+tight75("gam_gaussian_cr_select_reml", f36, gaussian(), d28)
+tight75("gam_gamma_log_cr_select_reml", f37, Gamma(link = "log"), d28)
+tight75("gam_gamma_inverse_cr_select_reml", f37, Gamma(), d28)
+put("gam_unconditional_se", list(fits = all75))
+# 75d: gam.reparam (gam.fit3.r) over get_stableS (gdi.c): log|S|+ and its first two derivatives in the log smoothing
+# parameters, on overlapping penalties whose smoothing parameters are far apart: section 9b's (cr beside sz) and
+# section 26d's (te), both with select = TRUE. The first row of log_sp for each is that fit's own. S is each penalty
+# in the full coefficient layout; UrS is estimate.gam's (mini.roots in the penalties' joint range space).
+reparam75 <- function(G, lsp) {
+  p <- ncol(G$X)
+  Y <- mgcv:::totalPenaltySpace(G$S, G$H, G$off, p)$Y
+  UrS <- lapply(mgcv:::mini.roots(G$S, G$off, p, G$rank), function(r) t(Y) %*% r)
+  list(S = lapply(seq_along(G$S), function(i) pad(G$S[[i]], G$off[i], p)), rank = ncol(Y), log_sp = lsp,
+       values = lapply(seq_len(nrow(lsp)), function(i) {
+         rp <- mgcv:::gam.reparam(UrS, lsp[i, ], 2)
+         list(det = as.numeric(rp$det), det1 = as.numeric(rp$det1), det2 = rp$det2)
+       }))
+}
+G75sz <- gam(as.formula(f10), family = binomial(link = "cloglog"), weights = n, data = d10,
+             knots = list(x = sz_knots), method = "REML", select = TRUE, fit = FALSE)
+G75te <- gam(as.formula(f26b1), family = binomial(link = "cloglog"), weights = n, data = d26b, knots = te_knots,
+             method = "REML", select = TRUE, fit = FALSE)
+put("gam_reparam_logdet", list(cases = list(
+  sz_select = reparam75(G75sz, unname(rbind(log(m10s$sp), c(0, 0, 0, 0, 0, 0), c(18, 0, 0, 6, 9, 2), c(0, 18, 12, 4, -4, 8)))),
+  te_select = reparam75(G75te, unname(rbind(log(m26d2$sp), c(0, 0, 0), c(16, 2, 8), c(-6, 10, 3)))))))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

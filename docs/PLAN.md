@@ -68,7 +68,7 @@ About 40 pull-request-sized slices. The slice counts are rough estimates.
 
 ## 0.3: the production specification ("slice 7", Jonathan, 2026-12-11)
 
-Jonathan decided on PR #107 (2026-12-11): this comes before threads and the fair benchmark (now 0.5). His answers
+Jonathan decided on PR #107 (2026-12-11): this comes before threads and the fair benchmark (now 0.6). His answers
 there: the formula in his gap report is the one to gate, all smooths `cr`; production has prior weights beside
 the offset; about 100 companies and a little over 1000 treaties; 8 GB memory; run time within 2.5 times mgcv.
 
@@ -209,7 +209,7 @@ slice 2 is the one that unblocks the fit at full size.
 - No regression: every fixture test passes.
 - Real data: Jonathan's ILEC runs on PR #105.
 - Release: changelog and version 0.2.0. Jonathan pushes tag `v0.2.0` when #105 merges.
-- Slice 6 (threads) was not done: finding 0004 is for 0.5 (planned as 0.3, renumbered on PR #107 and on 2026-12-23), with finding 0005's one-machine time gate.
+- Slice 6 (threads) was not done: finding 0004 is for 0.6 (planned as 0.3, renumbered on PR #107, on 2026-12-23 and on 2026-12-26), with finding 0005's one-machine time gate.
 
 0.1.0 is released. 0.2 makes the discrete `bam` path fit at the size Jonathan's real models have, about 30 million
 rows, at least as fast as mgcv and inside a fixed memory budget, without moving any key result.
@@ -317,16 +317,28 @@ already held to mgcv.
 
 Expected size: 6 to 8 pull requests, slices 5 and 6 only if measured to be needed.
 
-## 0.5: threads and a fair benchmark (Jonathan, 2026-12-11; planned as 0.3 on PR #106, renumbered on PR #107 and on 2026-12-23)
+## 0.5: smoothing-parameter uncertainty held to mgcv (Jonathan, 2026-12-26)
+
+Polaris-re is deleting its own copy of the engine, and with it the only mgcv comparisons of three quantities the
+engine still computes here. Jonathan (2026-12-26) made them 0.5.0, together with `Vc` for discrete bam:
+
+1. mgcv fixtures and tests for a REML gam's `Vc`, the REML score's Hessian and d(eta)/d(log sp) (done 2026-12-26,
+   section 75; it found and fixed two errors).
+2. `Vc` for a discrete bam: `Sl.postproc`'s and `bgam.fitd`'s correction (bam.r), replacing the refusal.
+3. Release: version 0.5.0 and the changelog; Jonathan tags `v0.5.0`.
+
+Threads and the fair benchmark move to 0.6.
+
+## 0.6: threads and a fair benchmark (Jonathan, 2026-12-11; planned as 0.3 on PR #106, renumbered on PR #107, on 2026-12-23 and on 2026-12-26)
 
 Jonathan decided on PR #107 (2026-12-11) that the production specification comes first, as 0.3; this milestone
-is 0.5 and starts when 0.4.0 is released (Jonathan, 2026-12-23: the 0.3.0 follow-ups add API
+is 0.6 and starts when 0.5.0 is released (Jonathan, 2026-12-23: the 0.3.0 follow-ups add API
 and change results, so they ship as 0.4.0). Its memory gate (7000 MB at 3 x 10^7, the synthetic frame) is separate
-from 0.3's (8 GB at 9 x 10^6, the production frame); both hold once 0.5 is done.
+from 0.3's (8 GB at 9 x 10^6, the production frame); both hold once 0.6 is done.
 
-0.2.0 is released. 0.5 takes the speed items 0.2 deferred: a `bench` that times both sides on one machine,
+0.2.0 is released. 0.6 takes the speed items 0.2 deferred: a `bench` that times both sides on one machine,
 `nthreads` that really threads the discrete fit (finding 0004), more memory headroom at 3 x 10^7, and the `X beta`
-excess. The 0.2 gates stay. 0.5 adds a multi-thread gate and tightens the default path's memory at the top rung.
+excess. The 0.2 gates stay. 0.6 adds a multi-thread gate and tightens the default path's memory at the top rung.
 
 ### Where it starts (0.2.0's final ladder at `016fd24`, tier 3 unless stated)
 
@@ -342,7 +354,7 @@ excess. The 0.2 gates stay. 0.5 adds a multi-thread gate and tightens the defaul
 
 ### Definition of done
 
-0.5 is done when all of these hold, and then the work stops:
+0.6 is done when all of these hold, and then the work stops:
 
 1. **One-machine benchmark.** `bench` runs mgcv (the pinned image, through `docker run`) and hgam on one runner,
    alternating three pairs, and judges time on the median of the three per-pair ratios (finding 0005's design). The
@@ -361,7 +373,7 @@ excess. The 0.2 gates stay. 0.5 adds a multi-thread gate and tightens the defaul
    (`make_fixtures.R` section 52).
 6. **No regression.** Every fixture test passes. The 0.2 one-thread gates hold: synthetic within 2.5x, whole years
    no slower, 8192 MB at 3 x 10^7.
-7. **Released.** `CHANGELOG.md` has a 0.5.0 section, `hgam.__version__` is 0.5.0, and Jonathan pushes tag `v0.5.0`.
+7. **Released.** `CHANGELOG.md` has a 0.6.0 section, `hgam.__version__` is 0.6.0, and Jonathan pushes tag `v0.6.0`.
 
 **Stop rules.** Do not tune past the gates. A thread count other than 1 never changes a result. If the four-thread
 rung misses after slice 3, record the numbers and ask Jonathan before trying anything else. If mgcv cannot fit a
@@ -387,7 +399,7 @@ runs when a slice asks for them under "Questions for Jonathan".
    Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads.
 5. **X beta**, only under item 5's condition.
 6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
-   threads at 10^6 and 10^7), CHANGELOG, version 0.5.0. Jonathan tags.
+   threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags.
 
 Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
 

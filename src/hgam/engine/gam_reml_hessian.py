@@ -63,6 +63,7 @@ __all__ = [
     "d2log_det_s_plus_drho2",
     "d2w_deta2_observed",
     "reml_score_hessian",
+    "reml_score_hessian_joint",
     "reml_score_hessian_profiled",
 ]
 
@@ -202,28 +203,11 @@ def d2log_det_s_plus_drho2(blocks: tuple[np.ndarray, ...], lambdas: np.ndarray) 
     """``d²log|S|+/drho_j drho_k``, i.e.
     ``delta_jk lambda_j tr(S+ S_j) - lambda_j lambda_k tr(S+ S_j S+ S_k)``.
 
-    Same stable route as
-    :func:`~hgam.engine.gam_reml_appendix_b.dlogdet_s_plus_drho`:
-    ``S+ = V Sigma^-2 V'`` from Appendix B's own ``e`` (never an eigen-cut of the
-    raw ``S``), so with ``B_j = Sigma^-1 V' S_j V Sigma^-1`` the trace of the
-    product is ``tr(B_j B_k)``. Valid while the rank of ``S`` is constant in
-    ``rho`` (the structural null space), which is what Appendix B's rank
-    decision assumes.
+    mgcv counterpart: ``get_stableS``'s ``det2`` (gdi.c), mgcv 1.9-4, from the transformed ``S`` and penalties
+    (:meth:`~hgam.engine.gam_reml_appendix_b.AppendixBResult.d2logdet`). Valid while the rank of ``S`` is
+    constant in ``rho`` (the structural null space), which is what Appendix B's rank decision assumes.
     """
-    m = len(blocks)
-    e = appendix_b_transform(blocks, lambdas).e
-    if e.shape[0] == 0:
-        return np.zeros((m, m), dtype=np.float64)
-    _u, sigma, vt = np.linalg.svd(e, full_matrices=False)
-    v = vt.T
-    inv_sigma = 1.0 / sigma
-    b_mats = [inv_sigma[:, None] * (v.T @ block @ v) * inv_sigma[None, :] for block in blocks]
-    out = np.zeros((m, m), dtype=np.float64)
-    for j in range(m):
-        for k in range(m):
-            out[j, k] = -lambdas[j] * lambdas[k] * float(np.sum(b_mats[j] * b_mats[k].T))
-        out[j, j] += lambdas[j] * float(np.trace(b_mats[j]))
-    return out
+    return appendix_b_transform(blocks, lambdas).d2logdet(np.asarray(lambdas, dtype=np.float64))
 
 
 def _hessian_at_scale(
@@ -374,34 +358,18 @@ def reml_score_hessian_profiled(
     ``rho``: the known-scale Hessian at ``s = phi_hat`` less the Schur term
     ``(beta'A_j beta)(beta'A_k beta) / (2 phi_hat² (n - Mp))`` (module docstring).
     """
-    if family.dispersion_fixed:
-        raise HgamValidationError(
-            f"reml_score_hessian_profiled: family {family.name!r} has a fixed "
-            "dispersion — use reml_score_hessian."
-        )
-    _validate_blocks("reml_score_hessian_profiled", penalty_blocks, lambdas)
-    n = y.shape[0]
-    offset_vec = np.zeros(n, dtype=np.float64) if offset is None else np.asarray(offset)
-    weights_vec = np.ones(n, dtype=np.float64) if weights is None else np.asarray(weights)
-    coef = np.asarray(coef, dtype=np.float64)
-    lambdas = np.asarray(lambdas, dtype=np.float64)
-    mu = family.link.linkinv(offset_vec + x @ coef)
-    deviance = family.deviance(y, mu, weights_vec)
-    sqrt_blocks = (
-        penalty_sqrt_blocks if penalty_sqrt_blocks is not None else penalty_block_square_roots(penalty_blocks)
+    scale, profile_df, _q, sqrt_blocks = _free_scale_pieces(
+        "reml_score_hessian_profiled",
+        y,
+        x,
+        family,
+        coef,
+        penalty_blocks,
+        lambdas,
+        offset=offset,
+        weights=weights,
+        penalty_sqrt_blocks=penalty_sqrt_blocks,
     )
-    penalized_deviance = deviance + sum(
-        lam * float(np.sum((root.T @ coef) ** 2)) for lam, root in zip(lambdas, sqrt_blocks, strict=True)
-    )
-    null_space_dim = float(x.shape[1] - appendix_b_transform(penalty_blocks, lambdas).rank)
-    residual_df = float(n) - null_space_dim
-    if residual_df <= 0.0:
-        raise HgamValidationError(
-            f"reml_score_hessian_profiled: n={n} does not exceed Mp={null_space_dim:.1f}."
-        )
-    scale, profile_df = penalized_deviance / residual_df, residual_df
-    if has_free_scale_ls(family):
-        scale, profile_df = profiled_scale(family, y, weights_vec, penalized_deviance, null_space_dim)
     return _hessian_at_scale(
         y,
         x,
@@ -415,6 +383,102 @@ def reml_score_hessian_profiled(
         profile_df=profile_df,
         penalty_sqrt_blocks=sqrt_blocks,
     )
+
+
+def reml_score_hessian_joint(
+    y: np.ndarray,
+    x: np.ndarray,
+    family: Family,
+    coef: np.ndarray,
+    penalty_blocks: tuple[np.ndarray, ...],
+    lambdas: np.ndarray,
+    *,
+    offset: np.ndarray | None = None,
+    weights: np.ndarray | None = None,
+    penalty_sqrt_blocks: tuple[np.ndarray, ...] | None = None,
+) -> np.ndarray:
+    """mgcv counterpart: ``gam(method = "REML")$outer.info$hess`` for an estimated scale (``REML2`` with its
+    ``log(phi)`` row, gam.fit3 in gam.fit3.r), mgcv 1.9-4.
+
+    The ``(M + 1, M + 1)`` Hessian over ``(rho, log phi)``, ``log phi`` last, at the scale that is stationary
+    for these ``rho``: the known-scale block at ``s = phi_hat``, the cross terms ``-beta'A_j beta / (2
+    phi_hat)`` and ``phi_hat^2 d2V/dphi2`` (``(n - Mp) / 2`` except for Gamma, whose ``ls`` depends on the
+    scale otherwise). Its Schur complement over ``log phi`` is :func:`reml_score_hessian_profiled`.
+
+    Raises:
+        HgamValidationError: a known-scale family, or mismatched ``penalty_blocks``.
+    """
+    scale, profile_df, q, sqrt_blocks = _free_scale_pieces(
+        "reml_score_hessian_joint",
+        y,
+        x,
+        family,
+        coef,
+        penalty_blocks,
+        lambdas,
+        offset=offset,
+        weights=weights,
+        penalty_sqrt_blocks=penalty_sqrt_blocks,
+    )
+    at_scale = _hessian_at_scale(
+        y,
+        x,
+        family,
+        coef,
+        penalty_blocks,
+        lambdas,
+        offset=offset,
+        weights=weights,
+        scale=scale,
+        profile_df=None,
+        penalty_sqrt_blocks=sqrt_blocks,
+    )
+    cross = -q / (2.0 * scale)
+    return np.block([[at_scale, cross[:, None]], [cross[None, :], np.array([[profile_df / 2.0]])]])
+
+
+def _free_scale_pieces(
+    name: str,
+    y: np.ndarray,
+    x: np.ndarray,
+    family: Family,
+    coef: np.ndarray,
+    penalty_blocks: tuple[np.ndarray, ...],
+    lambdas: np.ndarray,
+    *,
+    offset: np.ndarray | None,
+    weights: np.ndarray | None,
+    penalty_sqrt_blocks: tuple[np.ndarray, ...] | None,
+) -> tuple[float, float, np.ndarray, tuple[np.ndarray, ...]]:
+    """``(phi_hat, 2 phi_hat^2 d2V/dphi2, beta'A_j beta, roots of S_j)`` for the free-scale Hessians."""
+    if family.dispersion_fixed:
+        raise HgamValidationError(
+            f"{name}: family {family.name!r} has a fixed dispersion — use reml_score_hessian."
+        )
+    _validate_blocks(name, penalty_blocks, lambdas)
+    n = y.shape[0]
+    offset_vec = np.zeros(n, dtype=np.float64) if offset is None else np.asarray(offset)
+    weights_vec = np.ones(n, dtype=np.float64) if weights is None else np.asarray(weights)
+    coef = np.asarray(coef, dtype=np.float64)
+    lambdas = np.asarray(lambdas, dtype=np.float64)
+    mu = family.link.linkinv(offset_vec + x @ coef)
+    deviance = family.deviance(y, mu, weights_vec)
+    sqrt_blocks = (
+        penalty_sqrt_blocks if penalty_sqrt_blocks is not None else penalty_block_square_roots(penalty_blocks)
+    )
+    q = np.array(
+        [lam * float(np.sum((root.T @ coef) ** 2)) for lam, root in zip(lambdas, sqrt_blocks, strict=True)],
+        dtype=np.float64,
+    )
+    penalized_deviance = deviance + sum(q.tolist())
+    null_space_dim = float(x.shape[1] - appendix_b_transform(penalty_blocks, lambdas).rank)
+    residual_df = float(n) - null_space_dim
+    if residual_df <= 0.0:
+        raise HgamValidationError(f"{name}: n={n} does not exceed Mp={null_space_dim:.1f}.")
+    scale, profile_df = penalized_deviance / residual_df, residual_df
+    if has_free_scale_ls(family):
+        scale, profile_df = profiled_scale(family, y, weights_vec, penalized_deviance, null_space_dim)
+    return float(scale), float(profile_df), q, sqrt_blocks
 
 
 def _validate_blocks(name: str, penalty_blocks: tuple[np.ndarray, ...], lambdas: np.ndarray) -> None:

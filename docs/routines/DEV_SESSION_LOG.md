@@ -1,5 +1,16 @@
 # Development session log
 
+## 2026-12-26 (hundred-and-twenty-second slice): Vc, the REML Hessian and d(eta)/d(rho) held to mgcv
+
+PLAN 0.5, item 1 (Jonathan, 2026-12-26): sections 75a to 75d, the comparisons Polaris-re held on its copy of the
+engine, on the same designs and seeds plus every REML gam fixture. They found two errors, both fixed: `Vc` included
+dw/d(rho), which `Vb.corr` leaves out, and with a free scale ridged the profiled Hessian instead of the joint one (up
+to 1.3% of `Vc - Vp`); Appendix B's derivatives of log|S|+ dropped the cross block `get_stableS` keeps (two `sz`
+`select=TRUE` fits: eta 6.6e-5 and 3.0e-5 -> 6.5e-11 and 3.2e-11). Tier 1 (mgcv 1.9.1), relative: known scale, Hessian
+1.1e-9, d(eta)/d(rho) 1.2e-10, `Vc - Vp` 3.5e-10; free scale 9.7e-9, 3.7e-10, 2.7e-9; log|S|+ and its derivatives
+3.2e-9. `fs` REML fits now refuse `Vc` (DEFERRED). Tests: 1359 + 7 skipped -> 1467 + 7 skipped. Branch
+`dev/2026-12-26-gam-vc-mgcv`. Next: `Vc` for discrete bam.
+
 ## 2026-12-24 (hundred-and-twenty-first slice): a constant offset in a discrete bam
 
 Polaris-re's swap to hgam found that a discrete `bam` refused an offset (or any numeric column) with one distinct

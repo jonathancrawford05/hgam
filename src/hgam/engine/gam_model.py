@@ -719,10 +719,10 @@ class EngineGAMFit:
 
         ``unconditional=False`` is ``Vp = phi (XᵀWX + S_lambda)⁻¹`` (the Bayesian
         posterior covariance, scaled by the fit's dispersion); ``True`` adds the
-        Wood-Pya-Säfken smoothing-parameter-uncertainty correction (``Vc``, ADR-202)
-        using the exact REML Hessian. Coefficient covariances are basis-dependent
-        (Anchor 2): compare ``mgcv`` through :meth:`predict`'s ``se_fit``, which is
-        not. See :mod:`hgam.engine.gam_vcov`.
+        Wood-Pya-Säfken smoothing-parameter-uncertainty correction (``Vc``) as mgcv's
+        ``gam.fit3.post.proc`` forms it, using the exact REML Hessian. Coefficient
+        covariances are basis-dependent (Anchor 2): compare ``mgcv`` through :meth:`predict`'s
+        ``se_fit``, which is not. See :mod:`hgam.engine.gam_vcov`.
         """
         cov = self._covariance(unconditional)
         v = cov.vc if unconditional else cov.vp
@@ -784,6 +784,15 @@ class EngineGAMFit:
                 "depends on the square root of V_beta, hence on which coefficient is "
                 "eliminated: re-fitting one design with different pivots moved Vc se by "
                 "1.8e-2..9.5e-2 against mgcv (tier 1, ADR-255). Use unconditional=False."
+            )
+        fs_terms = [t.label for t in self.model.terms if t.basis == "fs"]
+        if unconditional and fs_terms:
+            raise HgamComputationError(
+                "EngineGAMFit.vcov: the unconditional covariance (Vc) is refused for a REML fit with an fs "
+                f"term ({', '.join(fs_terms)}). Rounding decides the order of an fs smooth's two null-space "
+                "columns, in mgcv as here, and Vc's second-order term depends on the coefficients' order: "
+                "swapping the two moved the unconditional se by up to 17% on make_fixtures.R section 24, "
+                "with eta, edf and the Vp-based se unchanged. Use unconditional=False."
             )
         if "x" not in self.design:
             raise HgamNotImplementedError(

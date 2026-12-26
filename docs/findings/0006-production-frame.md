@@ -152,7 +152,7 @@ The ladder again, same setup as the fourth step (one warm-up and one timed fit e
 "All gates met" at both rungs. hgam's own time fell 10% at 10^6 and 6% at 9 x 10^6; mgcv's rose 20% at both
 between the two runs (different containers), which is most of the change in the ratio. Against the fourth step's
 mgcv times the ratios would be 1.88 and 2.47, both under the gate but the second close to it. Each side is one
-timed fit, so the ratio carries that spread (finding 0005); the 0.4 one-machine `bench` is the measurement that
+timed fit, so the ratio carries that spread (finding 0005); the 0.6 one-machine `bench` is the measurement that
 removes it.
 
 

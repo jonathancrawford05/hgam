@@ -1,7 +1,7 @@
 """Wood, Pya and Saefken (2016) eq. (7) — the full smoothing-parameter-uncertainty
 covariance, of which plain Kass-Steffey is the first-order part.
 
-**What this closes, and what ADR-190 already established.** ADR-190 measured that
+**What the second term is for.** ADR-190 measured that
 ``mgcv``'s ``vcov(unconditional = TRUE)`` is *not* ``Vb + J Vrho Jᵀ``: built
 entirely from ``mgcv``'s own coefficients, ``Vrho`` and lambda, that expression
 reproduces *our* number (inflation 1.11-1.21x), not ``mgcv``'s (1.49-1.87x), with
@@ -34,19 +34,19 @@ no explicit element loops::
 
 which is what :func:`second_order_correction` computes.
 
-Why this needs ``dw/drho`` — the ADR-190 link, concretely
------------------------------------------------------------
+``dw/drho`` — in the paper, not in mgcv's ``Vc``
+------------------------------------------------
 ``V_beta = (I_hat + S_lambda)⁻¹``, and ``I_hat = XᵀWX`` depends on ``rho`` through
-the working weights ``W``. So::
+the working weights ``W``, so in the paper::
 
     dV_beta/drho_k = -V_beta (Xᵀ (dW/drho_k) X + lambda_k S_k) V_beta
 
-and ``dW/drho_k`` is exactly
-:func:`~hgam.engine.gam_derivatives.dw_drho` (ADR-201, Wood 2011
-Appendix D). That is the whole reason ADR-190 named ``dw/drho`` as the blocking
-ingredient: **without it there is no ``dR/drho``, and without ``dR/drho`` there is
-no V''.** Plain Kass-Steffey needs only ``J``, which is why the engine could
-compute the first-order term all along.
+mgcv leaves the first part out. ``gam.fit3.post.proc`` (gam.fit3.r, mgcv 1.9-4) calls
+``Vb.corr(R, L, lsp0, S, off, dw.drho, w = NULL, ...)``, and ``Vb.corr`` with ``w = NULL`` uses
+``dH = H * 0`` for it (its comment: "If w==NULL use constant H approx..."), so
+``dA/drho_k = lambda_k S_k`` alone. hgam follows mgcv: :func:`unconditional_covariance` leaves it out
+unless it is handed ``dw_drho_all``. Up to 0.4.0 hgam included it, which put the correction ``Vc - Vp`` up to
+1.3% (largest element) from mgcv's on ``make_fixtures.R`` section 75a; without it the two agree to rounding.
 
 ``dR/drho`` — differentiating a Cholesky factor
 -------------------------------------------------
@@ -66,47 +66,15 @@ thing that stood between this module and parity:
 * ``V'`` (first order) uses the **unregularised** ``H^-1``.
 * ``V''`` (second order) uses the **ridged** ``(H + 0.1 I)^-1``.
 
-Found by localisation, not by trying combinations blindly: with a single ridged
-``Vrho`` the residual against ``mgcv``'s own ``Vc - Vp`` was 31.8% on
-``binomial-logit``, and that residual was **essentially rank-1** (relative
-singular values 1.000, 0.084, 0.0006). Its dominant direction had ``|cos| =
-0.9994`` with ``J[1]``, and the best-fitting multiple of ``J[1] J[1]^T`` was
-**3210** — against an unregularised ``H^-1[1,1]`` of **3184**, a ~1% match. That
-named the term and the treatment together.
+``gam.fit3.post.proc`` forms both from ``eigen(hess)``, with eigenvalues at or below zero set to zero
+(:func:`rho_covariance`): ``1/sqrt(d)`` (zero where ``d <= 0``) for the first and ``1/sqrt(d + 1/10)`` for
+the second. For an estimated scale ``H`` is the joint Hessian over ``(rho, log phi)``, ridged as a whole
+before the scale's row and column are dropped (``Vb.corr``'s ``scale.est``); ridging the profile Hessian
+instead is a different matrix.
 
-Validated on **five held-out cases** that played no part in identifying it —
-different seeds, sizes and dimensions, including a ``cloglog`` (non-canonical)
-case:
-
-==============  ==================  ====================  =================
-case            family/link         element-wise residual  inflation rel err
-==============  ==================  ====================  =================
-``v-pois-a``    poisson/log         0.730%                0.071%
-``v-pois-b``    poisson/log         0.334%                0.010%
-``v-binom-a``   binomial/logit      0.075%                0.000%
-``v-binom-b``   binomial/logit      0.076%                0.007%
-``v-cloglog-a`` binomial/cloglog    0.219%                0.002%
-==============  ==================  ====================  =================
-
-**The residual is small but not float noise** (0.07-0.73% element-wise). The
-likeliest source is the remainder ``r`` the paper's own first-order Taylor
-expansion drops — eq. (7) is an approximation, not an identity — so exact
-agreement was never the target. It is recorded rather than explained away.
-
-Scope — what is and is not closed
------------------------------------
-**The level-4 FORMULA gap is closed**: this module reproduces ``mgcv``'s
-``vcov(unconditional = TRUE)`` to <1% element-wise and <0.1% on the inflation
-ratio, where ADR-190 measured the old first-order-only correction inflating
-1.11-1.21x against ``mgcv``'s 1.49-1.87x.
-
-**The conformance suite's level 4 will still DISAGREE**, and that is correct
-rather than a contradiction: it exercises
-polaris-re's ``analytics.experience_gam_penalized.smoothing_uncertainty``,
-the shipped path, which this module does not touch. **Re-pointing production at
-this is a separate decision requiring PLAN Anchor 7 sign-off**, and it carries
-its own question about determinism (ADR-186). Labelling any resulting interval a
-95% band remains maintainer-reserved (ADR-188) regardless.
+Held to mgcv
+------------
+``make_fixtures.R`` section 75: ``tests/test_gam_vc.py``.
 """
 
 import numpy as np
@@ -119,6 +87,7 @@ __all__ = [
     "cholesky_factor_derivative",
     "d_vbeta_d_rho",
     "regularized_v_rho",
+    "rho_covariance",
     "second_order_correction",
     "unconditional_covariance",
     "wood_factor_and_derivative",
@@ -213,10 +182,23 @@ def cholesky_factor_derivative(r_factor: np.ndarray, d_v: np.ndarray) -> np.ndar
     return np.asarray(b @ r_factor, dtype=np.float64)
 
 
+def rho_covariance(hessian: np.ndarray, ridge: float = 0.0) -> np.ndarray:
+    """mgcv counterpart: the ``eigen(hess)`` lines of ``gam.fit3.post.proc`` (gam.fit3.r), and with ``ridge =
+    0`` those of ``bgam.fitd`` and ``Sl.postproc`` (bam.r, fast-REML.r), mgcv 1.9-4.
+
+    ``U diag(1 / (d + ridge)) U'`` with eigenvalues ``d <= 0`` set to zero first, and a zero ``d + ridge``
+    inverted to zero. For a positive definite ``hessian`` it is ``(hessian + ridge I)^-1``.
+    """
+    h = np.asarray(hessian, dtype=np.float64)
+    d, u = np.linalg.eigh((h + h.T) / 2.0)
+    d = np.where(d <= 0.0, 0.0, d) + ridge
+    inv = np.divide(1.0, d, out=np.zeros_like(d), where=d > 0.0)
+    return np.asarray((u * inv) @ u.T, dtype=np.float64)
+
+
 def regularized_v_rho(hessian: np.ndarray, ridge: float = MGCV_RHO_RIDGE) -> np.ndarray:
-    """``Vrho = (H + ridge * I)^-1`` — see :data:`MGCV_RHO_RIDGE`."""
-    m = hessian.shape[0]
-    return np.asarray(np.linalg.inv(hessian + ridge * np.eye(m)), dtype=np.float64)
+    """``Vrho = (H + ridge * I)^-1``, as :func:`rho_covariance` forms it — see :data:`MGCV_RHO_RIDGE`."""
+    return rho_covariance(hessian, ridge)
 
 
 def wood_factor_and_derivative(
@@ -311,13 +293,14 @@ def unconditional_covariance(
     v_beta: np.ndarray,
     design: np.ndarray,
     dbeta_drho: np.ndarray,
-    dw_drho_all: np.ndarray,
+    dw_drho_all: np.ndarray | None,
     penalties: tuple[np.ndarray, ...],
     log_lambda: np.ndarray,
     rho_hessian: np.ndarray,
     ridge: float = MGCV_RHO_RIDGE,
 ) -> UncertaintyCorrection:
-    """Wood, Pya and Saefken (2016) eq. (7), assembled.
+    """mgcv counterpart: the smoothing-parameter uncertainty correction of ``gam.fit3.post.proc`` with
+    ``Vb.corr`` (gam.fit3.r), mgcv 1.9-4: Wood, Pya and Saefken (2016) eq. (7), assembled.
 
     ## The scale convention, which is load-bearing
 
@@ -359,11 +342,13 @@ def unconditional_covariance(
             compared** — PLAN Anchor 2 forbids comparing coefficients against
             ``mgcv``, not using them internally, and eq. (7) is written in terms
             of ``J``.
-        dw_drho_all: ``(M, n)`` from
-            :func:`~hgam.engine.gam_derivatives.dw_drho`.
+        dw_drho_all: ``None`` for mgcv's ``Vc``, which leaves ``dw/drho`` out (module docstring). Given as
+            ``(M, n)`` from :func:`~hgam.engine.gam_derivatives.dw_drho`, it adds the paper's term; ``design``
+            is read only then.
         penalties: the ``S_k``, each ``(p, p)``.
         log_lambda: ``(M,)``.
-        rho_hessian: ``(M, M)`` — the Hessian of the REML criterion in ``rho``.
+        rho_hessian: the Hessian of the REML criterion in ``rho``, ``(M, M)``, or for an estimated scale
+            ``(M + 1, M + 1)`` over ``(rho, log phi)`` as ``mgcv``'s ``outer.info$hess``.
             Taken raw rather than pre-inverted **because the two terms need
             different inverses of it** (see the module docstring).
         ridge: the regularisation applied before inverting for the second-order
@@ -375,29 +360,30 @@ def unconditional_covariance(
         raise HgamValidationError(
             f"unconditional_covariance: dbeta_drho is {dbeta_drho.shape}, expected {(m, p)}."
         )
-    if dw_drho_all.shape[0] != m:
+    if dw_drho_all is not None and dw_drho_all.shape[0] != m:
         raise HgamValidationError(
             f"unconditional_covariance: dw_drho_all has {dw_drho_all.shape[0]} row(s), expected {m}."
         )
-    if rho_hessian.shape != (m, m):
+    if rho_hessian.shape not in ((m, m), (m + 1, m + 1)):
         raise HgamValidationError(
-            f"unconditional_covariance: rho_hessian is {rho_hessian.shape}, expected {(m, m)}."
+            f"unconditional_covariance: rho_hessian is {rho_hessian.shape}, expected {(m, m)}, or "
+            f"{(m + 1, m + 1)} with log(phi) last."
         )
 
-    # THE ASYMMETRY, measured (see the module docstring): the first-order term
-    # uses the UNREGULARISED inverse Hessian, the second-order term the ridged
-    # one. Identified on two cases and then held on five independent held-out
-    # ones, worst element-wise residual 0.730%.
-    v_rho_first = np.linalg.inv(rho_hessian)
-    v_rho_second = regularized_v_rho(rho_hessian, ridge)
+    # Two inverses of one Hessian (gam.fit3.post.proc): unregularised for the first-order term, ridged for the
+    # second; for an estimated scale the scale's row and column are dropped after inverting.
+    v_rho_first = rho_covariance(rho_hessian)[:m, :m]
+    v_rho_second = regularized_v_rho(rho_hessian, ridge)[:m, :m]
 
     first_order = dbeta_drho.T @ v_rho_first @ dbeta_drho
 
     lam = np.exp(log_lambda)
     information = np.linalg.inv(v_beta)
-    d_information = tuple(
-        design.T @ (dw_drho_all[k][:, None] * design) + lam[k] * penalties[k] for k in range(m)
-    )
+    d_information = tuple(lam[k] * penalties[k] for k in range(m))
+    if dw_drho_all is not None:
+        d_information = tuple(
+            d_info + design.T @ (dw_drho_all[k][:, None] * design) for k, d_info in enumerate(d_information)
+        )
     try:
         _, d_factor = wood_factor_and_derivative(information, d_information)
     except np.linalg.LinAlgError as exc:

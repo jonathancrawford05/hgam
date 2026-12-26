@@ -3,6 +3,32 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## Unreleased
+
+### Fixed
+
+- **`vcov(unconditional=True)` and unconditional standard errors of a REML `gam` follow mgcv.** hgam's `Vc`
+  included the derivative of the working weights, which mgcv's `Vb.corr` leaves out, and with an estimated scale it
+  regularised a different Hessian from mgcv's `gam.fit3.post.proc`. Measured size: up to 1.3% of the largest
+  element of `Vc - Vp`, up to 0.12% on a standard error. Now held to mgcv over the REML fixtures
+  (`make_fixtures.R` section 75).
+- **The derivatives of the REML score's `log|S|+` term with several penalties on one smooth** (`sz` with
+  `select=True` most of all). hgam dropped a block mgcv keeps, so the search could stop early along a flat
+  direction. Two fixture fits move: `s(x) + s(f, x, bs="sz")` with `select=True`, without and with `f`, from
+  6.6e-5 and 3.0e-5 to under 1e-10 of mgcv on the linear predictor, and two smoothing parameters in each that were
+  off by a factor of up to 2.4. Every key result was inside its gate before. Only REML `gam` fits are affected, not discrete `bam`.
+
+### Changed
+
+- **`vcov(unconditional=True)` is refused for a REML `gam` with an `fs` term.** Rounding decides the order of two
+  of its columns, in mgcv as in hgam, and the correction depends on that order (up to 17% on a standard error).
+  `vcov()` and conditional standard errors are unaffected.
+
+### Added
+
+- mgcv fixtures for the REML score's Hessian, the derivatives of the linear predictor, the working weights and
+  `log|S|+` in the log smoothing parameters, and `Vc` (section 75).
+
 ## 0.4.0
 
 The follow-ups to 0.3.0, planned as 0.3.1 and released as 0.4.0 because they add API and change results.

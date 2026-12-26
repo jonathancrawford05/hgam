@@ -14,6 +14,9 @@ Two exceptions, both with ``eta``, edf and the ``Vp``-based se inside their gate
   default ``newton`` tolerance and 1e-12. Those are gated at that tolerance on both sides, and the default
   fits' difference is reported (``docs/DEFERRED.md``);
 - ``fs``, ``t2`` and rank-deficient fits, whose ``Vc`` hgam refuses (:data:`REFUSED`).
+
+A ``cs`` basis is compared in either order of its penalty's null pair, which rounding decides in LAPACK
+(``docs/DEFERRED.md``; Jonathan, PR #61 Q1): the order is part of the penalty, so it moves the Hessian too.
 """
 
 import warnings
@@ -22,6 +25,8 @@ import numpy as np
 import pytest
 from conftest import FIXTURES  # honours HGAM_FIXTURE_DIR
 
+from hgam.engine import gam_basis_cr
+from hgam.engine.gam_basis_cr import cs_shrink_penalty
 from hgam.engine.gam_derivatives import d_eta_d_rho, newton_working_weights
 from hgam.engine.gam_fit import penalized_irls_general
 from hgam.engine.gam_model import resolve_family
@@ -99,6 +104,14 @@ def _fit(fx: dict, name: str, **kwargs) -> tuple[GamFit, dict[str, np.ndarray]]:
     return fit, data
 
 
+def _swapped_shrink(s: np.ndarray, shrink: float) -> np.ndarray:
+    """``cs_shrink_penalty`` with its null pair in the other order (section 33's ``csswap``)."""
+    out = cs_shrink_penalty(s, shrink)
+    values, vectors = np.linalg.eigh(out)  # ascending: shrink^2 and shrink times the smallest positive one
+    step = values[1] - values[0]
+    return out + step * (np.outer(vectors[:, 0], vectors[:, 0]) - np.outer(vectors[:, 1], vectors[:, 1]))
+
+
 def _at_mgcv_sp(fit: GamFit, ref: dict) -> dict[str, np.ndarray]:
     """The Hessian, d(eta)/d(rho) and (full rank) the unconditional se from hgam's fit at mgcv's ``sp``."""
     x, penalties = fit.design["x"], fit.design["penalty_blocks"]
@@ -129,24 +142,36 @@ def _at_mgcv_sp(fit: GamFit, ref: dict) -> dict[str, np.ndarray]:
 
 
 @pytest.mark.parametrize("name", _held())
-def test_unconditional_se_hessian_and_deta_drho_match_mgcv(load_fixture, margin, name: str) -> None:
+def test_unconditional_se_hessian_and_deta_drho_match_mgcv(
+    load_fixture, margin, monkeypatch, name: str
+) -> None:
     ref = load_fixture("gam_unconditional_se")["fits"][name]
     fit, data = _fit(load_fixture(name), name)
     rows = np.asarray(ref["rows"]) - 1
     want_se = np.asarray(ref["se_unconditional"], dtype=np.float64)
     fixture = "gam_unconditional_se"
 
-    got = _at_mgcv_sp(fit, ref)
     want = np.asarray(ref["hess"], dtype=np.float64)
     # Scaled by the diagonal, no entry of which counts as less than 1% of the largest smoothing parameter's:
     # on a flat ridge the entry is a small difference of terms of order one, so its own rounding (4e-10 where
     # it is 5e-4) moves with the BLAS and the processor.
     diag = np.abs(np.diag(want))
     d = np.sqrt(np.maximum(diag, 0.01 * diag[: len(np.atleast_1d(ref["sp"]))].max()))
-    hess_miss = float(np.max(np.abs(got["hess"] - want) / np.outer(d, d)))
     want_deta = np.asarray(ref["deta_drho"], dtype=np.float64).reshape(rows.size, -1)
-    deta_miss = float(np.max(np.abs(got["deta"][rows] - want_deta)) / np.max(np.abs(want_deta)))
-    se_miss = float(np.max(np.abs(got["se"][rows] / want_se - 1.0)))
+
+    def misses(candidate: GamFit) -> tuple[float, float, float]:
+        got = _at_mgcv_sp(candidate, ref)
+        return (
+            float(np.max(np.abs(got["hess"] - want) / np.outer(d, d))),
+            float(np.max(np.abs(got["deta"][rows] - want_deta)) / np.max(np.abs(want_deta))),
+            float(np.max(np.abs(got["se"][rows] / want_se - 1.0))),
+        )
+
+    hess_miss, deta_miss, se_miss = misses(fit)
+    if any(t.basis == "cr" and t.shrink is not None for t in fit.model.terms) and hess_miss >= HESS_TOL:
+        with monkeypatch.context() as patch:
+            patch.setattr(gam_basis_cr, "cs_shrink_penalty", _swapped_shrink)
+            hess_miss, deta_miss, se_miss = misses(_fit(load_fixture(name), name)[0])
     margin("gam Vc", "REML Hessian at mgcv's sp, scaled", hess_miss, "1e-06", fixture)
     margin("gam Vc", "d(eta)/d(rho) at mgcv's sp, max rel", deta_miss, "1e-06", fixture)
     margin("gam Vc", "unconditional se at mgcv's sp, max rel", se_miss, "1e-05", fixture)

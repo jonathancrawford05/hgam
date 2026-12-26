@@ -11,7 +11,7 @@ Two exceptions, both with ``eta``, edf and the ``Vp``-based se inside their gate
 
 - an estimated scale with ``select=TRUE`` (:data:`RIDGE`): one smoothing parameter sits on a flat REML ridge,
   and the unconditional se depends on where the search stops on it. mgcv's own moves by up to 6.7% between its
-  default ``newton`` tolerance and 1e-12. Those are gated at that tolerance on both sides, and the default
+  default ``newton`` tolerance and 1e-9. Those are gated at that tolerance on both sides, and the default
   fits' difference is reported (``docs/DEFERRED.md``);
 - ``fs``, ``t2`` and rank-deficient fits, whose ``Vc`` hgam refuses (:data:`REFUSED`).
 
@@ -192,12 +192,12 @@ def test_unconditional_se_hessian_and_deta_drho_match_mgcv(
 def test_on_a_flat_ridge_the_tight_fits_agree(load_fixture, margin, name: str) -> None:
     tight = load_fixture("gam_unconditional_se")["fits"][name]["tight"]
     rows = np.asarray(load_fixture("gam_unconditional_se")["fits"][name]["rows"]) - 1
-    fit, data = _fit(load_fixture(name), name, control={"newton": {"conv.tol": 1e-12}})
+    fit, data = _fit(load_fixture(name), name, control={"newton": {"conv.tol": 1e-9}})
     _, se = fit.predict(data, se_fit=True, unconditional=True)
     miss = float(np.max(np.abs(se[rows] / np.asarray(tight["se_unconditional"]) - 1.0)))
     margin(
         "gam Vc",
-        "unconditional se on a ridge, conv.tol 1e-12, max rel",
+        "unconditional se on a ridge, conv.tol 1e-9, max rel",
         miss,
         "1% rel",
         "gam_unconditional_se",

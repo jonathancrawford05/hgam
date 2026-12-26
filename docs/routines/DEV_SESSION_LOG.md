@@ -1,5 +1,10 @@
 # Development session log
 
+## 2026-12-26 (hundred-and-twenty-fourth slice): release 0.5.0
+
+PLAN 0.5, item 3: `__version__ = "0.5.0"`, `## 0.5.0` in the CHANGELOG. No code change. Jonathan merges and tags
+`v0.5.0`; `release.yml` publishes. Branch `dev/2026-12-26-release-0.5.0`. Next: PLAN 0.6 (threads, fair benchmark).
+
 ## 2026-12-26 (hundred-and-twenty-third slice): Vc for a discrete bam
 
 PLAN 0.5, item 2: `bgam.fitd`'s "sp uncertainty correction" (bam.r) from the last `Sl.fitChol`'s `db` and Hessian, in

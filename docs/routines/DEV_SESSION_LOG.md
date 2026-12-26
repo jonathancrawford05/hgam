@@ -11,8 +11,8 @@ PLAN 0.5, item 2: `bgam.fitd`'s "sp uncertainty correction" (bam.r) from the las
 place of the refusal; `vcov(unconditional=True)` and `predict(se_fit=True, unconditional=True)`, t2 and rank-deficient
 discrete fits included in `predict`. Tier 1 (mgcv 1.9.1), relative: at mgcv's own last update Hessian 1.2e-13, d(beta)/
 d(rho) 3.3e-11, `Vc - Vp` 9.9e-10 (76c); unconditional se on 92 fits 5.6e-7 (76a, 76b); the exit fit's `Vc` diagonal
-1.9e-5 (section 20). mgcv's `predict` on a bam ignores `unconditional`; hgam's does not (DEFERRED). Tests: 1467 + 7
-skipped -> 1562 + 7 skipped. Branch `dev/2026-12-26-bam-discrete-vc`. Next: release 0.5.0.
+1.9e-5 (section 20). mgcv's `predict` on a bam ignores `unconditional`; hgam's does not (DEFERRED). Tests: 1468 + 7
+skipped -> 1563 + 7 skipped. Branch `dev/2026-12-26-bam-discrete-vc`. Next: release 0.5.0.
 
 ## 2026-12-26 (hundred-and-twenty-second slice): Vc, the REML Hessian and d(eta)/d(rho) held to mgcv
 
@@ -22,7 +22,7 @@ dw/d(rho), which `Vb.corr` leaves out, and with a free scale ridged the profiled
 to 1.3% of `Vc - Vp`); Appendix B's derivatives of log|S|+ dropped the cross block `get_stableS` keeps (two `sz`
 `select=TRUE` fits: eta 6.6e-5 and 3.0e-5 -> 6.5e-11 and 3.2e-11). Tier 1 (mgcv 1.9.1), relative: known scale, Hessian
 1.1e-9, d(eta)/d(rho) 1.2e-10, `Vc - Vp` 3.5e-10; free scale 9.7e-9, 3.7e-10, 2.7e-9; log|S|+ and its derivatives
-3.2e-9. `fs` REML fits now refuse `Vc` (DEFERRED). Tests: 1359 + 7 skipped -> 1467 + 7 skipped. Branch
+3.2e-9. `fs` REML fits now refuse `Vc` (DEFERRED). Tests: 1359 + 7 skipped -> 1468 + 7 skipped. Branch
 `dev/2026-12-26-gam-vc-mgcv`. Next: `Vc` for discrete bam.
 
 ## 2026-12-24 (hundred-and-twenty-first slice): a constant offset in a discrete bam

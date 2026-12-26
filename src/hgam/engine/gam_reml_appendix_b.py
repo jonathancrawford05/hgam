@@ -39,8 +39,8 @@ those left for the next (``U_r' S_gamma U_n``, mgcv's "upper right component B")
 small eigenvalues can be no larger than a subordinate penalty's large ones, so that block is not negligible:
 on ``make_fixtures.R`` section 9's ``sz`` fit with ``select=TRUE`` it moved two entries of ``d log|S|+ / d
 rho`` by 0.054 (4.038 for 3.985). The transformed ``S`` and the transformed penalties are now kept whole, as
-mgcv keeps them, and the determinant and its two derivatives are taken from those (``tests/test_gam_vc.py``,
-section 75c).
+mgcv keeps them, and the determinant and its two derivatives are taken from those
+(``tests/test_gam_rho_derivatives.py``, section 75d).
 
 Wood, S.N. (2011), *JRSS-B* 73(1), 3-36, "Fast stable restricted maximum
 likelihood and marginal likelihood estimation of semiparametric generalized

@@ -125,6 +125,7 @@ from hgam.engine.gam_vcov import (
     CoefficientCovariance,
     coefficient_covariance,
     linear_predictor_se,
+    performance_iteration_covariance,
 )
 from hgam.errors import (
     HgamComputationError,
@@ -511,9 +512,9 @@ def _warn_if_rank_deficient(
         "happens with a factor main effect beside s(f, x, bs='sz') or with two sz smooths of one "
         "factor (mgcv keeps such models; matching its per-term edf there is not yet ported). "
         "The fit is valid: fitted values, edf_total and the Vp-based standard errors are well "
-        "defined. Per-term edf and the unconditional covariance (Vc) depend on which coefficient "
-        "is eliminated and are NOT identified (ADR-256): Vc is refused and per-term edf should "
-        "not be interpreted.",
+        "defined. Per-term edf, and for a REML fit the unconditional covariance (Vc), depend on "
+        "which coefficient is eliminated and are NOT identified (ADR-256): a REML fit's Vc is "
+        "refused and per-term edf should not be interpreted.",
         HgamRankDeficiencyWarning,
         stacklevel=stacklevel,
     )
@@ -682,13 +683,16 @@ class EngineGAMFit:
     update). Set only by the ``bam`` path; ``gam_check`` prints it. ``None`` everywhere else."""
     outer_hess: np.ndarray | None = None
     """``bgam.fitd``'s ``object$outer.info$hess``, beside :attr:`outer_grad`."""
+    db_drho: np.ndarray | None = None
+    """``bgam.fitd``'s ``object$db.drho``, ``d(beta)/d(log sp)`` at the last update, ``(p, M)`` in the fit's
+    (pivoted) column layout. Set only by the ``bam`` path; with :attr:`outer_hess` it gives ``Vc``."""
     fit_method: str = "REML"
     """``"REML"`` for :func:`fit_engine_gam`'s Laplace-REML search; ``"fREML-discrete"`` for
     the ``gam`` package's ``fit_engine_bam`` (``bam(method="fREML", discrete=TRUE)``'s
     performance iteration, which does NOT minimise the exact REML — the smoothing parameters
-    are the iteration's end state). A fit with the second value refuses the quantities that
-    are defined by the exact REML (``vcov(unconditional=True)``), and its ``reml_score`` is
-    NaN (not ported): check this field before reading ``reml_score``."""
+    are the iteration's end state). Its ``Vc`` is ``bgam.fitd``'s, from the iteration's last
+    update, and its ``reml_score`` is NaN (not ported): check this field before reading
+    ``reml_score``."""
     scale_override: float | None = None
     """The scale the fitter estimated (``object$sig2``), when it is not Fletcher's estimate from the
     fit. Set only by the ``bam`` path for a free-scale family (gaussian): ``bgam.fitd`` estimates
@@ -720,7 +724,8 @@ class EngineGAMFit:
         ``unconditional=False`` is ``Vp = phi (XᵀWX + S_lambda)⁻¹`` (the Bayesian
         posterior covariance, scaled by the fit's dispersion); ``True`` adds the
         Wood-Pya-Säfken smoothing-parameter-uncertainty correction (``Vc``) as mgcv's
-        ``gam.fit3.post.proc`` forms it, using the exact REML Hessian. Coefficient
+        ``gam.fit3.post.proc`` forms it, using the exact REML Hessian, or for a discrete ``bam``
+        as ``bgam.fitd`` does, from the performance iteration's last update. Coefficient
         covariances are basis-dependent (Anchor 2): compare ``mgcv`` through :meth:`predict`'s
         ``se_fit``, which is not. See :mod:`hgam.engine.gam_vcov`.
         """
@@ -758,15 +763,16 @@ class EngineGAMFit:
         return tuple(sorted(set(range(self.design["full_width"])) - set(kept)))
 
     def _covariance(self, unconditional: bool) -> CoefficientCovariance:
-        if unconditional and self.fit_method != "REML":
-            raise HgamNotImplementedError(
-                "EngineGAMFit.vcov: unconditional=True is refused for a "
-                f"{self.fit_method!r} fit. Vc is defined at a REML optimum by the exact REML "
-                "Hessian; a performance-iteration fit is not at one, and bam's own Vc comes "
-                "from the iteration's last working-model Hessian (not ported). Use "
-                "unconditional=False (Vp)."
-            )
         if self.vp_override is not None:
+            if unconditional:
+                if self.db_drho is None or self.outer_hess is None:
+                    raise HgamValidationError(
+                        "EngineGAMFit.vcov: this fit carries a Vp but not the db_drho and outer_hess its Vc "
+                        "is built from (it was not built by bam)."
+                    )
+                return performance_iteration_covariance(
+                    self.vp_override, self.db_drho, self.outer_hess, self.estimated_scale()
+                )
             # bgam.fitd's Vp = PP * scale already carries the scale (1, or the estimated sig2).
             return CoefficientCovariance(
                 vp=self.vp_override, first_order=None, second_order=None, scale=self.estimated_scale()

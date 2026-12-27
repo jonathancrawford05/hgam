@@ -6,8 +6,8 @@ factors given mgcv's level order. ``make_fixtures.R`` section 20 exports ``vcov(
 rescalings and the dimnames. Gates: names exact (structure); the diagonal 1% relative (the se gate:
 the diagonal is the squared se of each coefficient). The off-diagonal is reported, not gated.
 Section 20b holds the names and ``dispersion`` on a gaussian REML ``gam`` fit, where ``sig2`` is estimated.
-``unconditional=True`` is refused for a discrete fit: mgcv's Vc there comes from ``Sl.postproc``'s
-smoothing-parameter correction (bam.r), not ported, and is up to 4.07 times Vp on the diagonal."""
+Vc here is up to 4.07 times Vp on the diagonal; ``tests/test_bam_vc.py`` holds it on the other discrete
+fits."""
 
 import json
 
@@ -102,11 +102,19 @@ def test_dispersion_rescales_as_mgcv(exit_fit, ref):
     np.testing.assert_allclose(exit_fit.vcov(dispersion=2.0), 2.0 * exit_fit.vcov(), rtol=1e-15)
 
 
-def test_unconditional_is_refused_for_a_discrete_fit(exit_fit, ref):
-    # mgcv sets Vc here (Sl.postproc); it is not ported, so it is refused rather than returned as Vp.
+def test_vc_meets_the_se_gate(exit_fit, ref, margin):
+    # bgam.fitd's Vc. Four of the Hessian's 21 eigenvalues are below zero here (flat directions), so dropping
+    # them, as mgcv does, is under test too.
     assert ref["vc_is_null"] is False
-    with pytest.raises(HgamNotImplementedError, match="unconditional=True"):
-        exit_fit.vcov(unconditional=True)
+    vc, expected = exit_fit.vcov(unconditional=True), np.asarray(ref["Vc"])
+    rel = np.max(np.abs(np.diag(vc) / np.diag(expected) - 1))
+    margin("vcov", "Vc diagonal, max rel", rel, "1% rel", "bam_discrete_exit_vcov")
+    np.testing.assert_allclose(np.diag(vc), np.diag(expected), rtol=1e-2)
+    added, want = vc - exit_fit.vcov(), expected - np.asarray(ref["Vp"])
+    miss = np.max(np.abs(added - want)) / np.max(np.abs(want))
+    margin("vcov", "Vc - Vp, max rel", miss, "1% rel", "bam_discrete_exit_vcov")
+    assert miss < 1e-2
+    np.testing.assert_allclose(vc, vc.T, rtol=0, atol=1e-14)
 
 
 @pytest.mark.parametrize(
@@ -125,7 +133,11 @@ def test_refusals(exit_fit, kwargs, error, match):
 
 def test_off_diagonal_is_reported(exit_fit, ref):
     """Not gated: the off-diagonal's largest difference, relative to the diagonal's scale."""
-    for key, v in (("Vp", exit_fit.vcov()), ("Ve", exit_fit.vcov(freq=True))):
+    for key, v in (
+        ("Vp", exit_fit.vcov()),
+        ("Ve", exit_fit.vcov(freq=True)),
+        ("Vc", exit_fit.vcov(unconditional=True)),
+    ):
         expected = np.asarray(ref[key])
         d = np.sqrt(np.outer(np.diag(expected), np.diag(expected)))
         corr_diff = np.max(np.abs(v - expected) / d)

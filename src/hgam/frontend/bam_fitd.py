@@ -180,6 +180,9 @@ class BamFitdResult:
     smoothing-parameter update (the ``prop`` the loop ends with)."""
     hess: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))
     """``object$outer.info$hess``: that ``prop``'s REML Hessian (before the step's eigen-fix)."""
+    db_drho: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))
+    """``object$db.drho``: that ``prop``'s ``d(beta)/d(log sp)``, ``(p, M)``. ``Vc`` is built from it and
+    :attr:`hess` (:func:`hgam.engine.gam_vcov.performance_iteration_covariance`)."""
     trace: tuple[BamFitdIteration, ...] = field(default_factory=tuple)
     scale: float = 1.0
     """``object$sig2``: 1 for a fixed-scale family, ``exp(log.phi)`` at the stop when it is estimated."""
@@ -268,6 +271,7 @@ class _FitChol:
     pp: np.ndarray
     ldet_s: float
     ldet_xxs: float
+    db: np.ndarray
 
 
 def _r_cond(r: np.ndarray, c: int) -> float:
@@ -333,7 +337,8 @@ def _fit_chol(
     ``rho = log(sp)``, and the capped Newton step. With ``phi_fixed=False`` the scale is a
     further coordinate ``log(phi)``: ``rss.bSb = yy - beta'f``, its gradient
     ``(-rss.bSb/phi + nobs - Mp)/2``, its cross derivatives ``-(rss1 + bSb1)/(2 phi)`` and
-    its own second derivative ``rss.bSb/(2 phi)``; the step and its cap of 4 cover it too."""
+    its own second derivative ``rss.bSb/(2 phi)``; the step and its cap of 4 cover it too.
+    ``db`` is ``Sl.iftChol``'s ``d1b``, ``d(beta)/d(rho_j) = -lambda_j PP S_j beta`` by column."""
     phi = float(np.exp(log_phi))
     lam = np.exp(rho)
     p = xx.shape[0]
@@ -429,7 +434,10 @@ def _fit_chol(
         if ms > _SP_STEP_CAP:
             step = _SP_STEP_CAP * step / ms
     ldet_xxs = 2.0 * float(np.sum(np.log(np.diag(rr)) + np.log(d[piv])))
-    return _FitChol(beta=beta, grad=grad, hess=hess, step=step, pp=pp, ldet_s=ldet_s, ldet_xxs=ldet_xxs)
+    db = np.column_stack([-lam[j] * pu[j] for j in range(n_sp)])
+    return _FitChol(
+        beta=beta, grad=grad, hess=hess, step=step, pp=pp, ldet_s=ldet_s, ldet_xxs=ldet_xxs, db=db
+    )
 
 
 def bam_fitd(
@@ -686,6 +694,7 @@ def bam_fitd(
         xwx=xx.copy(),
         grad=prop.grad.copy(),
         hess=prop.hess.copy(),
+        db_drho=prop.db.copy(),
         trace=tuple(trace),
         scale=scale,
     )

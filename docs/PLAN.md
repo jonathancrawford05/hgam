@@ -324,7 +324,7 @@ engine still computes here. Jonathan (2026-12-26) made them 0.5.0, together with
 
 1. mgcv fixtures and tests for a REML gam's `Vc`, the REML score's Hessian and d(eta)/d(log sp) (done 2026-12-26,
    section 75; it found and fixed two errors).
-2. `Vc` for a discrete bam: `Sl.postproc`'s and `bgam.fitd`'s correction (bam.r), replacing the refusal.
+2. `Vc` for a discrete bam: `bgam.fitd`'s correction (bam.r), replacing the refusal (done 2026-12-26, section 76).
 3. Release: version 0.5.0 and the changelog; Jonathan tags `v0.5.0`.
 
 Threads and the fair benchmark move to 0.6.

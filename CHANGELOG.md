@@ -26,6 +26,12 @@ release may change the API.
 
 ### Added
 
+- **`vcov(unconditional=True)` for a discrete `bam`**, and `predict(..., se_fit=True, unconditional=True)`: the
+  covariance that adds the uncertainty of the smoothing parameters, as mgcv's `bgam.fitd` forms it. 0.4.0 refused
+  both. Held to mgcv on 92 discrete fits (`make_fixtures.R` section 76: every basis and family of the discrete
+  path, `select=True`, random effects, a fixed scale, weights and offset, a rank-deficient formula), standard
+  errors to 6e-7 relative, and on the exit model's `Vc` to 2e-5. mgcv's own `predict` on a `bam` silently ignores
+  `unconditional = TRUE`; hgam's does not.
 - mgcv fixtures for the REML score's Hessian, the derivatives of the linear predictor, the working weights and
   `log|S|+` in the log smoothing parameters, and `Vc` (section 75).
 

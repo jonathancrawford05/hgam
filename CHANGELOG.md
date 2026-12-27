@@ -3,14 +3,20 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## Unreleased
+## 0.5.0
+
+Standard errors that allow for the uncertainty of the smoothing parameters (`unconditional=True`) are held to mgcv
+on a REML `gam` and are new on a discrete `bam`. Checking them found and fixed two errors on the REML `gam` path. On
+the fits measured they moved unconditional standard errors by up to 0.36%, and two `select=True` fits with `sz`
+terms by less than this project's gates (`docs/PRIORITIES.md`). Discrete `bam` fits are unchanged. Every fixture
+test of 0.4.0 still passes at its gates.
 
 ### Fixed
 
 - **`vcov(unconditional=True)` and unconditional standard errors of a REML `gam` follow mgcv.** hgam's `Vc`
   included the derivative of the working weights, which mgcv's `Vb.corr` leaves out, and with an estimated scale it
-  regularised a different Hessian from mgcv's `gam.fit3.post.proc`. Measured size: up to 1.3% of the largest
-  element of `Vc - Vp`, up to 0.12% on a standard error. Now held to mgcv over the REML fixtures
+  regularised a different Hessian from mgcv's `gam.fit3.post.proc`. Measured size: up to 3.0% of the largest
+  element of `Vc - Vp`, up to 0.36% on a standard error. Now held to mgcv over the REML fixtures
   (`make_fixtures.R` section 75).
 - **The derivatives of the REML score's `log|S|+` term with several penalties on one smooth** (`sz` with
   `select=True` most of all). hgam dropped a block mgcv keeps, so the search could stop early along a flat

@@ -1,5 +1,13 @@
 # Development session log
 
+## 2026-12-26 (hundred-and-twenty-fourth slice): release 0.5.0
+
+PLAN 0.5, item 3: `__version__ = "0.5.0"`, `## 0.5.0` in the CHANGELOG. No code change. Jonathan merges and tags
+`v0.5.0`; `release.yml` publishes. Branch `dev/2026-12-26-release-0.5.0`, PR #140. Its review found that the
+changelog gave the old `Vc` error's size on section 75a's designs only (1.3% of `Vc - Vp`, 0.12% on a standard error).
+Over the 78 fits `tests/test_gam_vc.py` holds, 0.4.0 against 0.5.0, it is 3.0% and 0.36%
+(`gam_binomial_cloglog_te_reml`); the changelog now says so. Next: PLAN 0.6 (threads, fair benchmark).
+
 ## 2026-12-26 (hundred-and-twenty-third slice): Vc for a discrete bam
 
 PLAN 0.5, item 2: `bgam.fitd`'s "sp uncertainty correction" (bam.r) from the last `Sl.fitChol`'s `db` and Hessian, in

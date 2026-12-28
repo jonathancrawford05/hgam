@@ -3,6 +3,24 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## Unreleased
+
+### Fixed
+
+- **The smoothing-parameter search of a REML `gam` with a redundant coefficient starts where mgcv's does.** A model
+  such as `f + s(x) + s(x, by=f)` holds a direction the data cannot identify. mgcv takes its starting values from the
+  whole design; hgam took them after leaving a redundant column out, which could move every start by a factor of 10
+  and stop the search in another place. Fits of these models can change. On 24 made-up data sets near the threshold,
+  the largest difference from mgcv on the linear predictor falls from 0.49 to 2.5e-4, with two over 1e-3 before and
+  none now. Models without a redundant coefficient (no `HgamRankDeficiencyWarning`) and discrete `bam` are unchanged.
+
+### Added
+
+- mgcv fixtures for `ti()` beside its main effects on a grid with gaps, such as attained age by duration with a
+  limited range of issue ages (`make_fixtures.R` section 77). hgam keeps the interaction's columns, as mgcv has since
+  1.9-2. mgcv 1.9-1 and earlier delete some of them, so a comparison with one of those versions shows a different
+  model (ADR 0006).
+
 ## 0.5.0
 
 Standard errors that allow for the uncertainty of the smoothing parameters (`unconditional=True`) are held to mgcv

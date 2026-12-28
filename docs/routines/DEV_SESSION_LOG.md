@@ -1,5 +1,15 @@
 # Development session log
 
+## 2026-12-28 (hundred-and-twenty-fifth slice): the start of a rank-deficient REML gam, and `gam.side`
+
+Two reports from Polaris-re's ILEC trial (Jonathan, 2026-12-28: "Fix both"). (1) The search of a REML gam with a
+redundant coefficient stopped early: `initial.spg` was given the pivoted design where `estimate.gam` gives it all of
+`G$X`, and one column can move every start by a decade. Now the whole design. Section 77a (tier 1, mgcv 1.9.1): the
+start 4e-15, eta 8.0e-9 (0.49 and 9.3e-3 before). (2) `ti()` columns "kept where mgcv drops them" was mgcv 1.9-1's
+`gam.side`, whose `with.pen` default changed in 1.9-2; hgam already matched 1.9-4. No engine change: ADR 0006 and
+sections 77b (eta 3.5e-10) and 77c (1.6e-6). Tests: 1569 + 1 skipped -> 1573 + 1 skipped with Numba. Branch
+`dev/2026-12-28-gam-side`. Next: PLAN 0.6.
+
 ## 2026-12-26 (hundred-and-twenty-fourth slice): release 0.5.0
 
 PLAN 0.5, item 3: `__version__ = "0.5.0"`, `## 0.5.0` in the CHANGELOG. No code change. Jonathan merges and tags

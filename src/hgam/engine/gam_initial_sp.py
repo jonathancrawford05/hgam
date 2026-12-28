@@ -63,7 +63,10 @@ def initial_log10_lambda(
     *,
     weights: np.ndarray | None = None,
 ) -> np.ndarray:
-    """``log10`` of ``mgcv``'s ``initial.spg`` starting ``lambda``, one per block."""
+    """``log10`` of ``mgcv``'s ``initial.spg`` starting ``lambda``, one per block.
+
+    ``x`` and ``penalty_blocks`` are the whole design's, as ``estimate.gam`` passes ``G$X`` and ``G$S``:
+    with a redundant coefficient left out, the balance step can stop a factor of 10 away."""
     y = np.asarray(y, dtype=np.float64)
     w_prior = np.ones_like(y) if weights is None else np.asarray(weights, dtype=np.float64)
     mu = _initial_mu(family, y, w_prior)

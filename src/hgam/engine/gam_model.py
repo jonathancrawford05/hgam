@@ -1140,12 +1140,19 @@ def fit_engine_gam(
             f"fit_engine_gam: non-positive values not allowed for the 'Gamma' family "
             f"({int(np.sum(y <= 0.0))} response value(s) <= 0)."
         )
-    if initial_sp_start:
-        x0 = np.clip(
-            initial_log10_lambda(y, design["x"], family, design["penalty_blocks"], weights=weights),
-            bounds[0],
-            bounds[1],
+
+    def initial_start() -> np.ndarray:
+        # estimate.gam (mgcv.r) calls initial.spg on the whole of G$X; gdi1 (gdi.c) drops a redundant
+        # coefficient later, inside each fit. initial.sp scales every start by 10 until a mean over the
+        # coefficients passes a threshold, so a start from the pivoted design can be a decade away in every
+        # coordinate (make_fixtures.R section 77a).
+        start = initial_log10_lambda(
+            y, full_design["x"], family, full_design["penalty_blocks"], weights=weights
         )
+        return np.clip(start, bounds[0], bounds[1])
+
+    if initial_sp_start:
+        x0 = initial_start()
 
     n_function_evals: int
     selection: ContinuousLambdaSelection | NewtonLambdaSelection
@@ -1155,11 +1162,7 @@ def fit_engine_gam(
             design["x"],
             family,
             design["penalty_blocks"],
-            x0=np.clip(
-                initial_log10_lambda(y, design["x"], family, design["penalty_blocks"], weights=weights),
-                bounds[0],
-                bounds[1],
-            ),
+            x0=initial_start(),
             offset=offset,
             weights=weights,
             gamma=gamma,

@@ -19,37 +19,13 @@ import numpy as np
 from scipy.linalg import lapack
 from scipy.stats import chi2, ncx2
 
+from hgam.engine.gam_side import mroot
 from hgam.errors import HgamComputationError, HgamValidationError
 from hgam.frontend.davies import davies
 
 __all__ = ["liu2", "mroot", "psum_chisq", "re_test", "recov"]
 
 _EPS = float(np.finfo(np.float64).eps)
-
-
-def mroot(a: np.ndarray) -> np.ndarray:
-    """mgcv counterpart: ``mroot`` (mgcv.r), ``method = "chol"``, mgcv 1.9-1 (unchanged in 1.9-4).
-
-    ``B`` with ``B B' = A`` for a symmetric non-negative definite ``A``, ``rank(A)`` columns.
-    ``chol(A, pivot = TRUE, tol = 0)`` is LAPACK's ``dpstrf`` with ``TOL = 0``, called here
-    through SciPy: the pivoted Cholesky stops at the first non-positive pivot, which sets the
-    rank. As in mgcv the trailing block is zeroed, the columns are put back in their original
-    order and the first ``rank`` rows are transposed."""
-    a = np.asarray(a, dtype=np.float64)
-    if a.ndim != 2 or a.shape[0] != a.shape[1]:
-        raise HgamValidationError(f"mroot: a square matrix is required, got shape {a.shape}.")
-    # all.equal(A, t(A)): mean relative difference against tolerance 1.5e-8 (PR #23 review nit).
-    if np.sum(np.abs(a - a.T)) > 1.5e-8 * np.sum(np.abs(a)):
-        raise HgamValidationError("mroot: supplied matrix not symmetric.")
-    p = a.shape[0]
-    u, piv, rank, info = lapack.dpstrf(a, tol=0.0, lower=0)
-    if info < 0:
-        raise HgamComputationError(f"mroot: dpstrf argument {-info} was illegal.")
-    u = np.triu(u)
-    if rank < p:
-        u[rank:, rank:] = 0.0
-    order = np.argsort(piv - 1)
-    return np.ascontiguousarray(u[:, order][:rank, :].T)
 
 
 def bam_r(xwx: np.ndarray) -> np.ndarray:

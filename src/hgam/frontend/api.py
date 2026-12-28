@@ -745,8 +745,8 @@ def _refuse_te(call: TensorCall, parsed: ParsedFormula) -> None:
     which ``null_space_penalty`` follows). Refused by name: a te beside another smooth of one of its
     covariates. That last one is not verified: for some such smooths mgcv's ``gam.side`` (mgcv.r) removes
     nested columns (smooths with ``side.constrain``, matched on ``term`` with ``by`` appended), for others
-    (fs, sz, re, or a ``by`` smooth) it does nothing; neither case is measured here, and ``gam.side`` is not
-    ported."""
+    (fs, sz, re, or a ``by`` smooth) it does nothing. ``hgam.engine.gam_side`` ports it, held to mgcv for
+    ``ti`` beside its main effects; neither case is measured for te."""
     mine = set(call.variables)
     for other in parsed.terms:
         if other is call or isinstance(other, ParametricCall):
@@ -756,7 +756,7 @@ def _refuse_te(call: TensorCall, parsed: ParsedFormula) -> None:
             raise HgamNotImplementedError(
                 f"gam(): {call.text} beside {other.text}, which also smooths {sorted(shared)}: a "
                 f"{call.kind} term beside another smooth of its covariates is not verified against mgcv "
-                "(gam.side, mgcv.r, is not ported). Use ti() for the interaction beside main-effect smooths."
+                "(gam.side, mgcv.r). Use ti() for the interaction beside main-effect smooths."
             )
 
 

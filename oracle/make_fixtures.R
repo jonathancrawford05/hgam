@@ -2286,4 +2286,72 @@ vc76 <- lapply(c(cr = FALSE, cr_select = TRUE), function(sel) {
        hess = unname(as.matrix(b$outer.info$hess)), db_drho = unname(b$db.drho), Vp = unname(b$Vp), Vc = unname(b$Vc))
 })
 put("bam_discrete_vc", list(formula = f36, fits = vc76))
+# 77. A REML gam whose design holds a direction the data cannot identify.
+# 77a: where newton starts. estimate.gam (mgcv.r) takes initial.spg's smoothing parameters from the whole of G$X;
+# gdi1 drops the redundant coefficient later, inside each fit. initial.sp scales all of them by 10 until the mean of
+# ldxx / (ldxx + ldss) over the penalised coefficients is just above 0.4, so leaving one column out can move every
+# start by a decade, and with it the place the search stops. y ~ f + s(x) + s(z) + ti(x, z) + s(x, by = f) has one
+# such direction (s(x) and its by copies share a linear part), and at these k the mean sits at 0.40 to 0.41. Two
+# draws where it matters: hgam 0.5.0, which left the column out, stopped 0.49 and 9.3e-3 from mgcv on eta.
+f77 <- "y ~ f + s(x, bs='cr', k=8) + s(z, bs='cr', k=5) + ti(x, z, bs='cr', k=c(8, 5)) + s(x, bs='cr', k=8, by=f) + offset(lE)"
+start77 <- function(G) as.numeric(mgcv:::initial.spg(G$X, G$y, G$w, G$family, G$S, G$rank, G$off, offset = G$offset,
+                                                      L = G$L, lsp0 = G$lsp0, E = G$Eb))
+r77a <- lapply(c(21, 13), function(seed) {
+  set.seed(seed); n <- 800
+  d <- data.frame(x = round(runif(n, 20, 95)), z = round(runif(n, 1, 26)), f = factor(sample(c("NS", "S"), n, TRUE)))
+  d$lE <- rnorm(n, 4, 1.2) - ((d$x - 52) / 30)^2
+  d$y <- rpois(n, exp(d$lE - 7.6 + 0.085 * (d$x - 40) - 0.7 * exp(-d$z / 5) +
+                      (d$f == "S") * (0.6 - 0.008 * (d$x - 45)) + 0.01 * (d$x - 50) * exp(-d$z / 4)))
+  m <- gam(as.formula(f77), family = poisson, data = d, method = "REML")
+  G <- gam(as.formula(f77), family = poisson, data = d, method = "REML", fit = FALSE)
+  c(gam_case(m, d, f77, "poisson"), list(rank = m$rank, start = start77(G)))
+})
+put("gam_poisson_redundant_start_reml", list(cases = r77a))
+# 77b: ti(x, z) beside s(x) and s(z) on a grid with gaps: attained age by duration, issue ages 20 to 70 only.
+# gam.side (mgcv.r) looks for columns of the ti term that depend on the main effects. Its with.pen argument decides
+# whether the penalties count: TRUE since 1.9-2, where only a direction no penalty touches is a dependence, FALSE up
+# to 1.9-1, where columns that depend on the data alone are deleted, which changes the model. hgam follows the pinned
+# version. A local R with 1.9-1 is given the newer default here, so that tier 1 holds the same model; in the pinned
+# image nothing is changed. deleted_without_penalties records what the older default would delete.
+# 77c: designs where the newer rule deletes a column too: z varies only at x = 5, and x only at z = 8, so the product
+# of the two linear parts is zero in every row. The column is gone before initial.spg sees G$X, so it moves the start.
+# Three cases: a first draw; one where a start that counts the column stops 2.5e-3 from mgcv on eta (PR #141 review);
+# and one beside a factor by of the same covariate, whose redundant direction gam.side leaves in G$X.
+side77 <- function(value) {
+  g <- get("gam.side", asNamespace("mgcv")); formals(g)$with.pen <- value; assignInNamespace("gam.side", g, "mgcv")
+}
+own77 <- eval(formals(get("gam.side", asNamespace("mgcv")))$with.pen)
+stopifnot(own77 == (packageVersion("mgcv") >= "1.9.2"))
+deleted77 <- function(G) as.integer(unlist(lapply(G$smooth, function(s) attr(s, "del.index"))))
+gap77 <- function(f, d) {
+  if (own77) side77(FALSE)
+  old <- deleted77(gam(as.formula(f), family = poisson, data = d, method = "REML", fit = FALSE))
+  side77(TRUE)
+  m <- gam(as.formula(f), family = poisson, data = d, method = "REML")
+  G <- gam(as.formula(f), family = poisson, data = d, method = "REML", fit = FALSE)
+  r <- c(gam_case(m, d, f, "poisson"),
+         list(rank = m$rank, start = start77(G), deleted = I(deleted77(m)), deleted_without_penalties = I(old)))
+  side77(own77)
+  r
+}
+set.seed(77); g77 <- expand.grid(age = 20:96, dur = 1:26)
+g77 <- g77[g77$age - g77$dur + 1 >= 20 & g77$age - g77$dur + 1 <= 70, ]
+g77$lE <- rnorm(nrow(g77), 5.4, 1.2) - ((g77$age - 52) / 30)^2
+g77$y <- rpois(nrow(g77), exp(g77$lE - 7.6 + 0.085 * (g77$age - 40) - 0.7 * exp(-g77$dur / 5) +
+                              0.01 * (g77$age - 50) * exp(-g77$dur / 4)))
+f77b <- "y ~ s(age, bs='cr', k=13) + s(dur, bs='cr', k=6) + ti(age, dur, bs='cr', k=c(13, 6)) + offset(lE)"
+r77b <- gap77(f77b, g77)
+stopifnot(length(r77b$deleted) == 0, length(r77b$deleted_without_penalties) > 0)
+put("gam_poisson_ti_gaps_reml", r77b)
+cross77 <- function(n) rbind(data.frame(x = rep(5, n), z = runif(n, 1, 20)), data.frame(x = runif(n, 0, 10), z = rep(8, n)))
+set.seed(1); d77c1 <- cross77(300); d77c1$y <- rpois(600, exp(1 + sin(d77c1$x / 2) + cos(d77c1$z / 4)))
+set.seed(12); n <- sample(c(60, 150, 300), 1); k77 <- c(sample(5:8, 1), sample(4:6, 1)); s77 <- runif(1, .2, 1.5); stopifnot(k77 == 6); b77 <- runif(1, -1, 3)
+d77c2 <- cross77(n); d77c2$y <- rpois(2 * n, exp(b77 + s77 * sin(d77c2$x / 2) + s77 * cos(d77c2$z / 4)))
+set.seed(3); d77c3 <- cross77(250); d77c3$g <- factor(sample(c("a", "b"), 500, TRUE))
+d77c3$y <- rpois(500, exp(1 + 0.7 * sin(d77c3$x / 2) + 0.6 * cos(d77c3$z / 4) + 0.3 * (d77c3$g == "b")))
+f77c <- "s(x, bs='cr', k=6) + s(z, bs='cr', k=6) + ti(x, z, bs='cr', k=c(%d, %d))"
+r77c <- list(gap77(paste("y ~", sprintf(f77c, 5, 5)), d77c1), gap77(paste("y ~", sprintf(f77c, 6, 6)), d77c2),
+             gap77(paste("y ~ g +", sprintf(f77c, 5, 5), "+ s(x, bs='cr', k=6, by=g)"), d77c3))
+stopifnot(sapply(r77c, function(r) length(r$deleted)) == 1)
+put("gam_poisson_ti_cross_reml", list(cases = r77c))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -1,5 +1,20 @@
 # Development session log
 
+## 2026-12-28 (hundred-and-twenty-fifth slice): the start of a rank-deficient REML gam, and `gam.side`
+
+Two reports from Polaris-re's ILEC trial (Jonathan, 2026-12-28: "Fix both"). (1) The search of a REML gam with a
+redundant coefficient stopped early: `initial.spg` was given the pivoted design where `estimate.gam` gives it all of
+`G$X`, and one column can move every start by a decade. Now the whole design. Section 77a (tier 1, mgcv 1.9.1): the
+start 4e-15, eta 8.0e-9 (0.49 and 9.3e-3 before). (2) `ti()` columns "kept where mgcv drops them" was mgcv 1.9-1's
+`gam.side`, whose `with.pen` default changed in 1.9-2; hgam already matched 1.9-4 on such a grid (section 77b, eta
+3.5e-10). The review of PR #141 then showed the other side of it: where 1.9-4 does delete a `ti` column, the start
+from the whole design counts a column mgcv has already deleted (7 of 151 sparse grids outside the eta gate, 1 on
+main). So `gam.side` is ported, `hgam.engine.gam_side`, with `with.pen = TRUE` (ADR 0006, section 77c, three designs:
+start 1e-14, eta 3.1e-8). Over the review's 200 draws: 153 fit, every start and deleted column mgcv's, eta at most
+8.4e-5; the other 47 raise an error on main too (DEFERRED). The port takes 0.27 s of a 19 s fit at 40,665 rows by 103
+columns. Tests: 1569 + 1 skipped -> 1575 + 1 skipped with Numba. PR #141, branch `dev/2026-12-28-gam-side`. Next:
+PLAN 0.6.
+
 ## 2026-12-26 (hundred-and-twenty-fourth slice): release 0.5.0
 
 PLAN 0.5, item 3: `__version__ = "0.5.0"`, `## 0.5.0` in the CHANGELOG. No code change. Jonathan merges and tags

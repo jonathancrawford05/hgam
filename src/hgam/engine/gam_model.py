@@ -76,7 +76,7 @@ penalty at all, unchanged.
 
 import warnings
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, NotRequired, TypedDict, overload
 
 import numpy as np
@@ -104,6 +104,7 @@ from hgam.engine.gam_reml_optimize import (
     select_lambdas_continuous_multistart,
 )
 from hgam.engine.gam_select_penalty import null_space_penalty
+from hgam.engine.gam_side import gam_side
 from hgam.engine.gam_term_build import (
     TermExtract,
     build_python_cc_term,
@@ -1125,7 +1126,7 @@ def fit_engine_gam(
         bounds = (
             TP_LOG10_BOUNDS if any(term.basis == "tp" for term in model.terms) else PRODUCTION_LOG10_BOUNDS
         )
-    full_design = assemble_model_design(model, data)
+    full_design, deleted = gam_side(model, assemble_model_design(model, data))
     design = pivot_design(full_design)
     _warn_if_rank_deficient(full_design, design, stacklevel=warn_stacklevel + 1)
     family = resolve_family(model.family, model.link)
@@ -1145,7 +1146,7 @@ def fit_engine_gam(
         # estimate.gam (mgcv.r) calls initial.spg on the whole of G$X; gdi1 (gdi.c) drops a redundant
         # coefficient later, inside each fit. initial.sp scales every start by 10 until a mean over the
         # coefficients passes a threshold, so a start from the pivoted design can be a decade away in every
-        # coordinate (make_fixtures.R section 77a).
+        # coordinate (make_fixtures.R section 77a). What gam.side deleted is in neither design (77c).
         start = initial_log10_lambda(
             y, full_design["x"], family, full_design["penalty_blocks"], weights=weights
         )
@@ -1270,7 +1271,10 @@ def fit_engine_gam(
         at_bound=bool(upper_bound_blocks),
         at_bound_blocks=tuple(label for label, _ in upper_bound_blocks),
         dispersion=_dispersion_or_nan(y, mu, family, selection.edf_total, weights),
-        term_states=tuple(fit_term_state(term, data) for term in model.terms),
+        term_states=tuple(
+            replace(fit_term_state(term, data), deleted=cut)
+            for term, cut in zip(model.terms, deleted, strict=True)
+        ),
         y=owned(y),
         prior_weights=owned(weights),
         offset=owned(offset),

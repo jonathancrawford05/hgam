@@ -91,6 +91,9 @@ class TermState:
     ``Predict.matrix.fs.interaction`` applies to the base cr matrix; ``None`` for every other basis."""
     t2_p: tuple[np.ndarray, ...] = ()
     """A ``t2`` term's margin ``nat.param`` matrices (``smooth$P``); empty for every other basis."""
+    deleted: tuple[int, ...] = ()
+    """The columns :func:`~hgam.engine.gam_side.gam_side` deleted from the term
+    (``attr(smooth, "del.index")``), which ``PredictMat`` (smooth.r) leaves out at new rows."""
 
 
 def _knots_for(term: TermSpec, variable: str, k: int, x: np.ndarray) -> np.ndarray:
@@ -218,7 +221,12 @@ def _codes(data: Mapping[str, np.ndarray], name: str, n_levels: int, term: TermS
 
 
 def predict_term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.ndarray:
-    """``state.term``'s design block evaluated at ``data``'s rows."""
+    """``state.term``'s design block evaluated at ``data``'s rows, less the columns ``gam.side`` deleted."""
+    design = _term_design(state, data)
+    return np.delete(design, state.deleted, axis=1) if state.deleted else design
+
+
+def _term_design(state: TermState, data: Mapping[str, np.ndarray]) -> np.ndarray:
     term = state.term
     if term.basis == "cr":
         x = np.asarray(_column(data, term.variables[0], term), dtype=np.float64)

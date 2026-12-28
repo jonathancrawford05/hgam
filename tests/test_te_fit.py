@@ -116,7 +116,7 @@ def test_discrete_te_constraint_is_mgcvs(name: str, load_fixture, margin) -> Non
 def test_te_refusals(formula: str, kwargs: dict, needle: str, load_fixture) -> None:
     """What te does not port yet is refused by name: a te beside another smooth
     of one of its covariates, which is not measured (mgcv's gam.side constrains nested columns for some such
-    smooths, e.g. a bare s(x), and leaves others alone, e.g. fs; gam.side is not ported)."""
+    smooths, e.g. a bare s(x), and leaves others alone, e.g. fs)."""
     data = _columns(load_fixture("gam_binomial_cloglog_factor_te_reml")["data"])
     with pytest.raises(HgamNotImplementedError, match=needle.replace("(", r"\(").replace(")", r"\)")):
         gam(formula, data, FAMILY, weights="n", **{"method": "REML", **kwargs})

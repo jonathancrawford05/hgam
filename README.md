@@ -3,7 +3,7 @@
 Hierarchical generalized additive models in Python: a GPL port of the hierarchical-GAM core of R's
 [mgcv](https://cran.r-project.org/package=mgcv), tested against mgcv itself.
 
-**Status: alpha (0.2.0).** `hgam.bam` fits with `method="fREML", discrete=True` only, and `hgam.gam` with
+**Status: alpha.** `hgam.bam` fits with `method="fREML", discrete=True` only, and `hgam.gam` with
 `method="REML"` only (it must be written out; mgcv's default `GCV.Cp` is refused). Every other method, term,
 family or option is refused by name with `NotImplementedError`. The exit test, the target model fitted through
 `hgam.bam`, meets every gate against mgcv. What is still to come is in [docs/PLAN.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/PLAN.md).
@@ -71,6 +71,13 @@ print(np.round(big.predict(new), 3))
 `fit.summary()` and `fit.vcov()` follow mgcv's `summary.gam` and `vcov.gam`, and `big.gam_check(data, seed=...)`
 follows `gam.check` on a discrete `bam` fit, with the limits their docstrings state. The code above is run by
 `tests/test_readme.py`, which checks the printed output and holds both fits to mgcv's on the same frame.
+
+### Shrinkage smooths: `ts` rather than `cs`
+
+Both shrink a term towards zero. Prefer `bs="ts"` where you need the same numbers from hgam and mgcv, or from two
+machines. mgcv's `cs` penalises the constant and the linear direction by different amounts, and rounding decides
+which gets which, so mgcv itself can return either of two fits for the same data. hgam follows mgcv's
+construction, and has the same choice. `ts` treats both alike. `bs="cr"` with `select=True` is also free of it.
 
 ## Run time
 

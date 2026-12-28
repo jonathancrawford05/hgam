@@ -438,8 +438,9 @@ def cs_shrink_penalty(s: np.ndarray, shrink: float) -> np.ndarray:
     ``scipy.linalg.eigh(driver="evr")`` is LAPACK's ``dsyevr``, R's ``eigen`` routine. Because the two null
     eigenvalues are set to different values, the result depends on which null eigenvector LAPACK returns
     first, and that order is decided by two eigenvalues near ``1e-15`` (rounding). Measured on section 33a:
-    hgam and mgcv get the same two null vectors, and a 1e-15 relative change in the knots flips their order
-    (``docs/DEFERRED.md``).
+    hgam and mgcv get the same two null vectors, and a 1e-15 relative change in the knots flips their order.
+    The fits of the two orders can differ by more than the eta gate (``docs/DEFERRED.md``); ``ts`` has no
+    such choice.
     """
     k = s.shape[0]
     if k < _MIN_K:

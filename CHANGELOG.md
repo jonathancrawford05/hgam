@@ -3,7 +3,11 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## Unreleased
+## 0.5.1
+
+Two fixes to REML `gam` fits whose design holds a direction the data cannot identify. Only fits that gave an
+`HgamRankDeficiencyWarning` in 0.5.0 can change. There is no new API, and discrete `bam` fits are unchanged. Every
+fixture test of 0.5.0 still passes at its gates.
 
 ### Fixed
 
@@ -20,14 +24,21 @@ release may change the API.
   sparse grids the starting values and the deleted columns are mgcv's on every one, and the largest difference on the
   linear predictor falls from 0.044 to 8.4e-5.
 
-REML gams without an `HgamRankDeficiencyWarning` in 0.5.0, and discrete `bam`, are unchanged.
-
 ### Added
 
 - mgcv fixtures for `ti()` beside its main effects on a grid with gaps, such as attained age by duration with a
   limited range of issue ages (`make_fixtures.R` section 77). hgam keeps the interaction's columns there, as mgcv has
   since 1.9-2. mgcv 1.9-1 and earlier delete some of them, so a comparison with one of those versions shows a
   different model (ADR 0006).
+
+### Documentation
+
+- **Prefer `bs="ts"` to `bs="cs"` where a result has to be reproduced.** mgcv shrinks the two unpenalised directions
+  of a `cs` smooth by different amounts, and rounding in the eigendecomposition decides which gets which. hgam and
+  mgcv can therefore fit different `cs` models to the same data, and so can mgcv on two machines. The effect was
+  documented as about 2e-3 on the linear predictor; on made-up age by duration data with about 18,000 deaths it is up
+  to 0.08 (about 0.2 standard errors), and more with fewer deaths (`docs/DEFERRED.md`). `ts` shrinks both directions
+  equally and has no such choice. No code change.
 
 ## 0.5.0
 

@@ -1,5 +1,17 @@
 # Development session log
 
+## 2026-12-28 (hundred-and-twenty-sixth slice): release 0.5.1, and the size of the `cs` order dependence
+
+Jonathan, 2026-12-28: "Look into the cs fits" (four that the second review of PR #141 found outside the eta gate on
+sparse designs), then the go for 0.5.1. The cause is the one section 33 records: rounding decides which null vector of a
+`cs` penalty gets the larger shrinkage. 21 made-up sparse fits agree with mgcv to 9.2e-5 on eta once the order is the
+same. The size in DEFERRED (about 2e-3) was too low: on age by duration cells the swap moves mgcv's own eta by up to
+7.8e-2 at 10,000 to 18,000 deaths. hgam and mgcv pick different orders on 69 of 195 integer grids, and on 98 with
+mgcv's own knots, so there is no port that settles it. DEFERRED corrected, `ts` recommended in the README.
+`__version__ = "0.5.1"`, `## 0.5.1` in the CHANGELOG, one test for `gam_side`'s t2 refusal (the review's nit). No
+engine change. Tests: 1575 + 1 skipped -> 1576 + 1 skipped with Numba. Jonathan merges and tags `v0.5.1`. Next: PLAN
+0.6.
+
 ## 2026-12-28 (hundred-and-twenty-fifth slice): the start of a rank-deficient REML gam, and `gam.side`
 
 Two reports from Polaris-re's ILEC trial (Jonathan, 2026-12-28: "Fix both"). (1) The search of a REML gam with a

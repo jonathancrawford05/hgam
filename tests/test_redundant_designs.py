@@ -20,7 +20,8 @@ import numpy as np
 import pytest
 
 from hgam.engine import gam_model
-from hgam.errors import HgamRankDeficiencyWarning
+from hgam.errors import HgamNotImplementedError, HgamRankDeficiencyWarning
+from hgam.frontend import api
 from hgam.frontend.api import gam
 
 ETA_ATOL = 1e-3
@@ -141,3 +142,13 @@ def test_gam_side_deletes_the_column_mgcv_deletes(load_fixture, margin, starts, 
     np.testing.assert_allclose(starts[0], fx["start"], rtol=1e-8)
     _hold_fit(fit, data, fx, margin, "A ti column deleted by gam.side (77c)", name)
     _hold_edf(fit, fx, shared=("s(x)", "s(x):ga", "s(x):gb") if case == 2 else ())
+
+
+def test_a_t2_column_to_delete_is_refused(load_fixture, monkeypatch) -> None:
+    """``gam()`` refuses a t2 beside another smooth of its covariates before ``gam_side`` sees it. Behind
+    that, ``gam_side`` refuses the deletion rather than fit a model mgcv does not."""
+    monkeypatch.setattr(api, "_refuse_t2", lambda call, parsed: None)
+    data = _columns(load_fixture("gam_poisson_ti_cross_reml")["cases"][0])
+    formula = 'y ~ s(x, bs="cr", k=6) + s(z, bs="cr", k=6) + t2(x, z, bs="cr", k=c(5, 5))'
+    with pytest.raises(HgamNotImplementedError, match=r"gam\.side \(mgcv\.r\) deletes"):
+        gam(formula, data, "poisson", method="REML")

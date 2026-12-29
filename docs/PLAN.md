@@ -329,6 +329,9 @@ engine still computes here. Jonathan (2026-12-26) made them 0.5.0, together with
 
 Threads and the fair benchmark move to 0.6.
 
+0.5.1 (prepared 2026-12-28, Jonathan's go): the start of a rank-deficient REML gam and the port of `gam.side`
+(PR #141, section 77), with the size of the `cs` order dependence corrected. Jonathan merges and tags `v0.5.1`.
+
 ## 0.6: threads and a fair benchmark (Jonathan, 2026-12-11; planned as 0.3 on PR #106, renumbered on PR #107, on 2026-12-23 and on 2026-12-26)
 
 Jonathan decided on PR #107 (2026-12-11) that the production specification comes first, as 0.3; this milestone

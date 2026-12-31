@@ -13,7 +13,9 @@ files.
 
 import argparse
 import gc
+import importlib.metadata
 import json
+import os
 import platform
 import resource
 import statistics
@@ -171,6 +173,40 @@ def peak_rss_mb() -> float:
     return maxrss_mb(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)
 
 
+def cpu_name() -> str:
+    """The processor's name: ``/proc/cpuinfo``'s first model name on Linux, as ``large_frame.R``'s
+    ``bench_setup`` reads it; elsewhere the machine type, as R's ``Sys.info()`` gives it."""
+    try:
+        with open("/proc/cpuinfo") as fh:
+            for line in fh:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.machine()
+
+
+def package_version(name: str) -> str | None:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def setup_record() -> dict[str, Any]:
+    """The machine, the BLAS and the thread settings of this run, as ``large_frame.R``'s ``bench_setup``
+    records mgcv's. ``compare.py`` checks that both sides had the same machine and thread counts."""
+    blas = np.show_config(mode="dicts")["Build Dependencies"]["blas"]
+    return {
+        "cpu": cpu_name(),
+        "cores": os.cpu_count(),
+        "nthreads": 1,
+        "OPENBLAS_NUM_THREADS": os.environ.get("OPENBLAS_NUM_THREADS", ""),
+        "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", ""),
+        "blas": f"{blas.get('name', '?')} {blas.get('version', '')}".strip(),
+    }
+
+
 def deviance_record(b: Any) -> dict[str, float]:
     """``summary()``'s deviance figures, as ``large_frame.R``'s ``bench_deviance`` records mgcv's: the
     residual and null deviance (the null as the fit's path sets it), deviance explained and ``r.sq``.
@@ -209,6 +245,9 @@ def run_data(
         "version": hgam.__version__,
         "python": platform.python_version(),
         "numpy": np.__version__,
+        "scipy": package_version("scipy"),
+        "numba": package_version("numba"),
+        "setup": setup_record(),
         "n": int(n),
         "time_s": statistics.median(times),
         "times_s": times,

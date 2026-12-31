@@ -18,6 +18,7 @@ reconstructed from PLAN 0.3's gap table and column list. The ``k`` values are mg
 import argparse
 import importlib.util
 import json
+import platform
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -185,6 +186,11 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
     return {
         "side": "hgam",
         "version": hgam.__version__,
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "scipy": lf.package_version("scipy"),
+        "numba": lf.package_version("numba"),
+        "setup": lf.setup_record(),
         "n": int(n),
         "frame": "production",
         "companies": companies,

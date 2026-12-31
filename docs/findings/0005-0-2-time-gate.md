@@ -1,7 +1,7 @@
 # 0005: The 0.2 time gate: wording and a measurement robust to runner variance
 
-Status: proposal for Jonathan (PR #105, 2026-12-11). Nothing here is applied to `docs/PRIORITIES.md`,
-`benchmarks/compare.py` or `.github/workflows/bench.yml`.
+Status: proposal for Jonathan (PR #105, 2026-12-11). Section 2's gates were approved and applied then; the one-job
+pairing of section 1 is built since 2026-12-31 (0.6 slice 1): `benchmarks/pairs.py`, which `bench.yml` calls.
 
 Jonathan's decisions for 0.2:
 - No slice 6.

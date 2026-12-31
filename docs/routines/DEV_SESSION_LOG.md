@@ -5,8 +5,9 @@
 `pairs.py --nthreads k` and `bench`'s `nthreads` input set `bam`'s `nthreads` on both sides, with BLAS on one thread on
 both (PLAN had four there; mgcv's help for `bam` advises against it). `pairs.py` also takes `--kernel-all-rows`. Tier 1
 (mgcv 1.9-1, R's reference BLAS), one pair each on four threads, `[fast]` and every row compiled, with slice 5's change:
-24.6 s against mgcv's 33.8 s at 10^6 (0.73) and 267 s against 393 s at 10^7 (0.68). Every key-result gate met. The
-gate's row in PRIORITIES is Jonathan's.
+24.6 s against mgcv's 33.8 s at 10^6 (0.73) and 267 s against 393 s at 10^7 (0.68). Every key-result gate met.
+Tier 3 without slice 5's change, 10^6 rows (run 53019484032, Xeon 6975P-C): 0.78 in all three pairs, 26.5 s against
+34.0 s. PRIORITIES has the four-thread gate (Jonathan, 2026-12-31: "Add the limit"), and `compare.py` applies it.
 
 ## 2026-12-31 (hundred-and-twenty-ninth slice): PLAN 0.6 slice 3, threads
 

@@ -911,8 +911,9 @@ prepared (`dev/2026-12-26-release-0.5.0`): Jonathan merges and tags `v0.5.0`. **
 - **Slice 2 (2026-12-31, PR #144, merged).** 6571 MB at 3 x 10^7 on the default path at tier 3 (finding 0003, "fifth
   step"), results main's bit for bit.
 - **Slice 3 (2026-12-31, PR #145, merged)** (finding 0004, "As built").
-- **Slice 4 (2026-12-31, on `dev/2026-12-31-four-threads`): built**, with BLAS on one thread on both sides. Still open:
-  the dispatches at 10^6 and 10^7 (`extras=fast,threads`, `distinct_share=1.0`, `nthreads=4`).
+- **Slice 4 (2026-12-31, on `dev/2026-12-31-four-threads`): built**, with BLAS on one thread on both sides and
+  the gate in PRIORITIES and `compare.py`. Tier 3: 0.78 at 10^6 (`extras=fast,threads`, `distinct_share=1.0`,
+  `nthreads=4`); 10^7 is run 53019486892, on this slice's pull request.
 - **Next: slice 5**: X beta was 18% of a one-thread fit at 10^7 after slice 3, above PLAN's 10%.
 
 Unused speed leads

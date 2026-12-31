@@ -42,7 +42,8 @@ sides run single-threaded BLAS and OpenMP.
 | Wall time of `hgam.bam(..., discrete=True, nthreads=1)`, default install (no `[fast]`), synthetic frame | at most 2.5 times `mgcv::bam(discrete = TRUE, nthreads = 1)` on the same frame, at every rung of the ladder both can fit, up to 30 million rows |
 | Wall time, same call, whole-year frame | no slower than mgcv on the same frame, at every rung of the ladder (10^5 and up) both can fit |
 | Peak resident memory of the hgam fit at 30 million rows, default configuration | 8 GB or less |
-| `[fast]` and `kernel_all_rows=True` | not gated on time or memory; every key-result gate holds (CI's `test-fast` job) |
+| Wall time of `hgam.bam(..., discrete=True, nthreads=4, kernel_all_rows=True)` with `[fast]`, synthetic frame, 10^6 and 10^7 rows | no slower than `mgcv::bam(discrete = TRUE, nthreads = 4)` on the same frame, BLAS on one thread on both sides (Jonathan, 2026-12-31) |
+| `[fast]` and `kernel_all_rows=True` otherwise | not gated on time or memory; every key-result gate holds (CI's `test-fast` job) |
 | Key results at every rung | the gates above, against mgcv's fit of the same frame |
 
 Timing is judged on the median of three hgam / mgcv ratios, from three pairs of runs made in turn on one machine in

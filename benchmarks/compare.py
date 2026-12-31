@@ -7,14 +7,15 @@ fit. ``benchmarks/pairs.py`` writes the files, both sides in turn on one machine
 Checks the key results (structure exact; eta 1e-3 absolute; per-term edf 0.05 absolute or 1%, whichever is
 larger; se 1% relative) and the run-time and memory gates of "Run time and memory on large data" (hgam's
 median time at most 2.5 times mgcv's on the synthetic frame and no slower on the whole-year frame or private
-data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; time
-and memory are reported, not gated, for ``[fast]`` or an override). With several pairs, time is judged on
-the median of the per-pair ratios (finding 0005, section 1), so a slow spell of the machine or one bad run
-does not decide it; the key results are gated on every pair, and memory on hgam's largest peak. Prints a
-Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated
-term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of both fits is checked
-first (full under ``select=TRUE``, as the exit fit is in section 14). The smoothing parameters are recorded,
-not gated (not a key result).
+data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; hgam no
+slower than mgcv with ``[fast]`` on every row and four threads on both sides, at 10^6 and 10^7 synthetic
+rows; time and memory are otherwise reported, not gated, for ``[fast]`` or an override). With several pairs,
+time is judged on the median of the per-pair ratios (finding 0005, section 1), so a slow spell of the
+machine or one bad run does not decide it; the key results are gated on every pair, and memory on hgam's
+largest peak. Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any miss.
+Per-term edf is gated term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of
+both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The smoothing
+parameters are recorded, not gated (not a key result).
 """
 
 import json
@@ -170,6 +171,23 @@ def default_configuration(h: dict[str, Any]) -> bool:
     )
 
 
+FOUR_THREAD_ROWS = (1_000_000, 10_000_000)
+
+
+def four_thread_rung(h: dict[str, Any]) -> bool:
+    """Whether hgam's record is one of docs/PRIORITIES.md's four-thread rungs: ``[fast]`` on every row, four
+    threads, the synthetic frame. ``DISTINCT_SHARE`` 1.0 and ``kernel_all_rows`` choose the same rows
+    (``hgam.frontend.discrete_design``), so either counts."""
+    every_row = h.get("kernel_all_rows", False) or h.get("distinct_share", DEFAULT_DISTINCT_SHARE) >= 1.0
+    return (
+        h.get("kernel", False)
+        and every_row
+        and h.get("setup", {}).get("nthreads") == 4
+        and h.get("frame", "synthetic") == "synthetic"
+        and h["n"] in FOUR_THREAD_ROWS
+    )
+
+
 def run_time_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
     """:func:`paired_time_rows` for one pair of records."""
     return paired_time_rows([(h, m)])
@@ -184,6 +202,9 @@ def paired_time_rows(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> list
     frame = hs[0].get("frame", "synthetic")
     limit = TIME_RATIO[frame]
     default = all(default_configuration(h) for h in hs)
+    four_threads = all(four_thread_rung(h) for h in hs)
+    if four_threads:
+        limit = 1.0
     ratios = [h["time_s"] / m["time_s"] for h, m in pairs]
     ratio = statistics.median(ratios)
     each = "; ".join(
@@ -192,7 +213,9 @@ def paired_time_rows(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> list
     gate = "reported ([fast] or an override: not gated)"
     if default:
         gate = f"at most {limit:g}x ({frame} frame)" if limit != 1.0 else f"hgam no slower ({frame} frame)"
-    ok = ratio <= limit or not default
+    elif four_threads:
+        gate = "hgam no slower ([fast] on every row, four threads)"
+    ok = ratio <= limit or not (default or four_threads)
     if len(pairs) == 1:
         rows = [Row("time_s, median (hgam / mgcv)", each, gate, ok)]
     else:

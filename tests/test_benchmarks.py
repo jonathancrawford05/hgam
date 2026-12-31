@@ -140,6 +140,20 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
         h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0, **override)
         rows = compare.run_time_rows(h, dict(ref, time_s=h["time_s"] / 10))
         assert all(r.ok for r in rows) and "not gated" in rows[0].gate, override
+    # [fast] on every row and four threads: no slower than mgcv at 10^6 and 10^7, reported elsewhere.
+    four = dict(default, frame="synthetic", kernel=True, setup={"nthreads": 4})
+    for every_row in ({"kernel_all_rows": True}, {"distinct_share": 1.0}):
+        for n in (1_000_000, 10_000_000):
+            h = dict(four, n=n, **every_row)
+            assert time_ok(h, 1.0) and not time_ok(h, 1.1), (every_row, n)
+    h = dict(four, n=1_000_000, kernel_all_rows=True)
+    for other in (
+        {"n": 100_000},
+        {"kernel_all_rows": False},
+        {"setup": {"nthreads": 2}},
+        {"frame": "whole_years"},
+    ):
+        assert time_ok(dict(h, **other), 1.1), other
     # Default configuration at 3e7: the memory gate holds.
     h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0)
     assert not compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok

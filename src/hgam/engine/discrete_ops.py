@@ -101,6 +101,10 @@ def single_xb(X: np.ndarray, beta: np.ndarray, k: np.ndarray, kstart: int, kstop
     return f
 
 
+# Rows formed at a time by tensor_xb.
+_XB_ROWS = 8192
+
+
 def tensor_xb(
     Xs: Sequence[np.ndarray],
     beta: np.ndarray,
@@ -117,23 +121,32 @@ def tensor_xb(
     fastest); ``C = X_d B`` (``dgemm``), and each data row sums, over the truncated product's columns ``i``,
     ``C`` at its last-marginal index times the product of the other marginals at theirs (``tensorXj``, first
     marginal slowest).
+
+    The rows are taken a block at a time, where the C makes each pass over all ``n``: the work vectors then
+    stay in cache. Each row's sum is formed in the same order, so the blocks do not change it.
     """
     p = [M.shape[1] for M in Xs]
     pb = int(np.prod(p[:-1]))
     pd = p[-1]
     b = zb(beta, v, qc, pb * pd) if qc != 0 else beta
-    C = Xs[-1] @ b.reshape(pb, pd).T  # md by pb
-    kd = k[:, kstart[-1]]
+    C = np.ascontiguousarray((Xs[-1] @ b.reshape(pb, pd).T).T)  # pb by md, a row for each column of mgcv's C
+    lead = [np.ascontiguousarray(M.T) for M in Xs[:-1]]
     n = k.shape[0]
     f = np.zeros(n, dtype=np.float64)
-    for i in range(pb):
-        work = np.ones(n, dtype=np.float64)
-        q, jp = pb, i
-        for ell in range(len(Xs) - 1):
-            q //= p[ell]
-            col, jp = divmod(jp, q)
-            work *= Xs[ell][k[:, kstart[ell]], col]
-        f += C[kd, i] * work
+    work = np.empty(_XB_ROWS)
+    for start in range(0, n, _XB_ROWS):
+        fb = f[start : start + _XB_ROWS]
+        rows = [k[start : start + _XB_ROWS, c].astype(np.intp) for c in kstart]
+        wb = work[: fb.size]
+        for i in range(pb):
+            wb.fill(1.0)
+            q, jp = pb, i
+            for ell, M in enumerate(lead):
+                q //= p[ell]
+                col, jp = divmod(jp, q)
+                wb *= M[col].take(rows[ell])
+            wb *= C[i].take(rows[-1])
+            fb += wb
     return f
 
 

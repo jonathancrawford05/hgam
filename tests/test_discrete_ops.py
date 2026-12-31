@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 import hgam
-from hgam.engine.discrete_ops import xbd, zb
+from hgam.engine.discrete_ops import _XB_ROWS, xbd, zb
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.api import Factor
 
@@ -69,6 +69,18 @@ def test_xbd_meets_the_gate(name, load_fixture, margin):
     # ... and without lpip, beta is taken as already laid out that way (the C code's assumption).
     a["lpip"] = None
     assert _rel(xbd(beta=ref["beta_lt"], lt=lt, **a), ref["xb_lt"]) < GATE
+
+
+@pytest.mark.parametrize("extra", [-1, 0, 1])
+def test_xbd_does_not_depend_on_the_blocks_of_rows(extra, load_fixture):
+    """The fixtures fit in one of ``tensor_xb``'s blocks. The same rows repeated over two full blocks, one row
+    less and one more, give each row the same bits."""
+    ref = load_fixture("xbd_te_factor_by")
+    a = _inputs(ref)
+    one = xbd(beta=ref["beta"], drop=_drop(ref), **a)
+    rows = np.arange(2 * _XB_ROWS + extra) % one.size
+    a["k"] = a["k"][rows]
+    assert np.array_equal(xbd(beta=ref["beta"], drop=_drop(ref), **a), one[rows])
 
 
 def test_xbd_reaches_every_constraint_type(load_fixture):

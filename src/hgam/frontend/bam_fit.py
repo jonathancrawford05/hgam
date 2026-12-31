@@ -174,8 +174,7 @@ def fit_engine_bam(
     )
     if binned_late:
         data = binned_frame(model, raw, index)
-    eta = res.eta
-    mu = family.link.linkinv(eta)
+    eta, mu = res.eta, res.mu
     lam = np.exp(res.log_sp)
     penalty = np.zeros_like(design["penalty_blocks"][0])
     for lj, block in zip(lam, design["penalty_blocks"], strict=True):
@@ -183,6 +182,7 @@ def fit_engine_bam(
     edf_total = float(np.sum(res.edf))
     with constraint_frame(mf0):
         term_states = tuple(fit_term_state(term, data) for term in model.terms)
+    del data  # the binned columns are not read again (the fit's memory at 3 x 10^7, finding 0003)
     # Per-term edf at the final working weights, X'WX from the compact design's blocks when it is there.
     # bam_fitd's own xwx is at the last iteration's weights, before the final coefficient update, so it
     # is not reused.

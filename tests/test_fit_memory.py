@@ -5,13 +5,18 @@ Held here bit for bit against the forms they replace: ``binned_frame`` (the binn
 ``np.column_stack(...).astype(np.intp)``; the in-place binomial deviance, binomial variance and cloglog link
 against R's expressions as written. Every fixture test holds the fit to mgcv."""
 
+import importlib.util
+import tracemalloc
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 import hgam
 import hgam.frontend.api as api
-from hgam.engine import gam_family
+from hgam.engine import discrete_ops, gam_family
 from hgam.errors import HgamValidationError
+from hgam.frontend import discrete_design
 from hgam.frontend.discrete import binned_frame, discrete_index, discretise_frame, stack_index
 from hgam.frontend.discrete_design import distinct_rows
 
@@ -263,3 +268,26 @@ def test_fit_owns_what_it_stores_and_leaves_the_frame_alone(discrete: bool) -> N
         stored_array = getattr(fit, attribute)
         assert stored_array is not None and not np.shares_memory(stored_array, frame[column])
         np.testing.assert_array_equal(stored_array, frame[column])
+
+
+def test_the_fit_holds_at_most_155_bytes_a_row(monkeypatch) -> None:
+    """The fit's traced peak a row on the synthetic frame, with the distinct-row reduction on as it is at
+    3 x 10^7 rows (PLAN 0.6, slice 2): 143 bytes, where 0.5.1 held 191. The difference between two sizes
+    leaves out what does not grow with n."""
+    path = Path(__file__).resolve().parent.parent / "benchmarks" / "large_frame.py"
+    spec = importlib.util.spec_from_file_location("bench_large_frame_memory", path)
+    assert spec is not None and spec.loader is not None
+    large_frame = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(large_frame)
+    monkeypatch.setattr(discrete_design, "DISTINCT_SHARE", 1.0)
+    monkeypatch.setattr(discrete_ops, "_KERNEL", None)
+    peaks = []
+    for n in (20_000, 60_000):
+        data = large_frame.frame(n)
+        tracemalloc.start()
+        try:
+            large_frame.fit(data)
+            peaks.append(tracemalloc.get_traced_memory()[1])
+        finally:
+            tracemalloc.stop()
+    assert (peaks[1] - peaks[0]) / 40_000 <= 155

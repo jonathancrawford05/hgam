@@ -282,10 +282,12 @@ def pair_rows(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> list[Row]:
     first = pairs[0]
     rows = held(*first) + deviance_rows(*first)
     for i, (h, m) in enumerate(pairs[1:], start=2):
-        missed = [r.quantity for r in held(h, m) if not r.ok]
+        rows_i = held(h, m)
+        missed = [r.quantity for r in rows_i if not r.ok]
         if h["n"] != first[0]["n"] or h.get("frame") != first[0].get("frame"):
             missed.append("same frame as pair 1")
         text = "every gate met" if not missed else f"missed: {', '.join(missed)}"
+        text += "".join(f"; {r.quantity} {r.value}" for r in rows_i if r.value.startswith("not checked"))
         rows.append(Row(f"set-up and key results, pair {i}", text, "as above", not missed))
     return rows + paired_time_rows(pairs)
 

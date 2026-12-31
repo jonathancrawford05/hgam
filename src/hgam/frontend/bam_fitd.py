@@ -532,7 +532,7 @@ def bam_fitd(
     eta = _linkfun(family, _initial_mu(family, y, wt))
     dev = family.deviance(y, mu, wt)
     coef = np.zeros(p)
-    coef0 = eta0 = mu0 = b0 = None
+    coef0 = eta0 = b0 = None
     nstep = np.zeros(n_par)
     lsp0 = np.zeros(n_par)
     lsp = np.zeros(n_par)
@@ -565,12 +565,13 @@ def bam_fitd(
         n_halv = 0
         if it == 1 or not additive:
             if it > 1:
+                del mu  # not read again, so not held beside the new eta and mu (finding 0003)
                 eta = x_beta(coef) + off
                 slam = s_lambda(lsp)
                 beta_cur = coef.copy()
                 if it > 2:
                     bsb0 = float(b0 @ slam @ b0)
-                    dev0 = family.deviance(y, mu0, wt)
+                    dev0 = dev  # bgam.fitd's sum(dev.resids(y, mu0, w)), at the last iteration's mu
             kk = 1
             while True:
                 mu = family.link.linkinv(eta)
@@ -587,9 +588,9 @@ def bam_fitd(
                         continue
                 break
             if it > 1:
-                # eta and mu are rebound, never written in place, so the step-control copies are references,
-                # as R's `eta0 <- eta` is (two n-vectors fewer).
-                coef0, eta0, mu0, b0 = coef.copy(), eta, mu, beta_cur.copy()
+                # eta is rebound, never written in place, so the step-control copy is a reference, as R's
+                # `eta0 <- eta` is. bgam.fitd also keeps mu0, only to recompute the deviance it has just had.
+                coef0, eta0, b0 = coef.copy(), eta, beta_cur.copy()
                 pen_dev = dev + float(beta_cur @ slam @ beta_cur)
             else:
                 pen_dev = dev
@@ -607,19 +608,22 @@ def bam_fitd(
             w /= mu_eta
             z += w  # z = (eta - off) + (y - mu) / mu_eta
             np.square(mu_eta, out=w)
+            del mu_eta
             np.multiply(wt, w, out=w)
             w /= family.variance(mu)  # w = (wt * mu_eta^2) / V(mu)
-            del mu_eta
             wz = np.square(z)
             np.multiply(w, wz, out=wz)
             y_norm2 = float(np.sum(wz))  # sum(w * z^2)
             np.multiply(w, z, out=wz)
+            del z
             if x is not None and compact is None:
                 xx, f = _weighted_cross_products(x, w, wz)
             else:
                 assert compact is not None
-                xx, f = compact.cross_products(w, wz)
-            del z, w, wz
+                w = compact.row_sums(w)
+                wz = compact.row_sums(wz)
+                xx, f = compact.cross_products(w, wz, summed=True)
+            del w, wz
         else:
             # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
             # is the penalised deviance at the current coefficients (no step control on beta).

@@ -508,6 +508,52 @@ coefficients, fitted eta, lambda, per-term edf, Vp and predict's eta and se are 
 years 370 / 362 to 332 / 324; synthetic 362 / 331 to 325 / 309. The synthetic frame was not run at 3 x 10^7.
 
 
+## The 0.2 ladder on one machine (0.6 slice 1, 2026-12-31)
+
+`bench` as one job (`benchmarks/pairs.py`), at `4562416`: three pairs in turn, one thread, default install, mgcv 1.9.4 in
+the pinned image, AMD EPYC 7763 with 4 cores. `src/` is 0.5.1's.
+
+| frame | n | run | hgam s, median | mgcv s, median | ratio, median (range) | gate | peak MB hgam / mgcv | eta max abs |
+|---|---|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 52976045516 | 5.76 | 6.82 | 0.84 (0.83 to 0.85) | 2.5x | 171 / 277 | 1.5e-6 |
+| synthetic | 10^6 | 52976373138 | 62.9 | 76.4 | 0.83 (0.82 to 0.85) | 2.5x | 377 / 895 | 1.4e-7 |
+| whole years | 10^7 | 52976424935 | 31.5 | 215.6 | 0.15 (0.14 to 0.15) | no slower | 2525 / 5754 | 3.8e-8 |
+
+All gates met. The three ratios of a run now lie within 4% of each other. The synthetic frame at 10^7 (52976390845) and
+at 3 x 10^7, hgam alone (52976407797), were still running when this was written.
+
+## The fit's memory at 3 x 10^7, fifth step (0.6 slice 2, 2026-12-31)
+
+The default fit peaked at 7807 MB on the synthetic frame at 3 x 10^7 (tier 3, `016fd24`), about 5% under the 8192 MB
+gate; PLAN 0.6 asks for 7000 MB or less. Resident memory sampled with the main thread's stack (6 x 10^5 rows of the
+synthetic frame with the reduction on, 1.5 x 10^6 of whole years) put the peak in three places close to each other:
+the last covariate's sort in `discrete_index`, the P-IRLS loop, and the per-term edf after it. Each one is cut:
+
+- `discrete_index` keeps its index columns as int32 while the later ones are found (`k`'s own dtype), and takes each
+  parametric column, the response and the weights as float64 only while that column is compressed.
+- Factor codes are int32, as R's are.
+- `bam_fitd` no longer keeps the last iteration's `mu` to recompute the deviance it has just had; it drops the old `mu`
+  before forming the new `eta`, `z` before the cross products, and the full-length `w` and `w z` once they are summed
+  onto the distinct rows (`CompactDesign.row_sums`).
+- `fit_engine_bam` drops the binned covariates before the per-term edf, and reads `mu` from the iteration.
+- `_k_rows` no longer copies the gathered index a second time.
+
+The traced peak of one fit grows by 143 bytes a row, against 191 on main (`tests/test_fit_memory.py`). Every number is
+main's bit for bit at 60,000 rows on both frames, with the reduction on and off: coefficients, `eta`, smoothing
+parameters, per-term edf, Vp, Vc, and predict's eta and se.
+
+Measured with `benchmarks/large_frame.py --n 30000000 --repeats 1` (a warm-up fit, then one more), default install,
+one thread:
+
+| where | code | peak MB |
+|---|---|---|
+| tier 3 | 0.2.0 (`016fd24`) | 7807 |
+| tier 1 (4 cores, 16 GB) | first cut (the last two items and two of the loop's vectors) | 7260 |
+| tier 1 | this step | **6538** |
+
+The peak comes early in the second fit; the first one peaks at 5848 MB. The milestone's own figure is
+tier 3's, by a `bench` dispatch at n = 30000000.
+
 ## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
 
 Jonathan ran `benchmarks/compare_private.py` at `9ba0124` on ILEC 2012-19 (SOA), mapped to the exit formula's columns, on his own machine: MacBook Air, macOS arm64, 24 GB. Sides: hgam 0.2.0 without `[fast]`, against mgcv 1.9.4 on R 4.6.1. One thread on each side (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` all 1); medians of 3 fits after one warm-up. The row frames are nested samples of 40.07M mapped rows, and the aggregated frame sums the same rows to the formula's keys. No data left his machine.

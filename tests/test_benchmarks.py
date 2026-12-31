@@ -198,6 +198,10 @@ def test_compare_judges_time_on_the_median_pair(run_4000, compare, load_fixture,
     # A record without its set-up is said to be unchecked, not passed over in silence.
     code, text = run([(h, {key: v for key, v in dict(m, time_s=10.0).items() if key != "setup"})])
     assert code == 0 and "not checked: mgcv's record has none" in text
+    pairs = ratios(1.0, 1.0, 1.0)
+    pairs[1] = (pairs[1][0], {key: v for key, v in pairs[1][1].items() if key != "setup"})
+    code, text = run(pairs)
+    assert code == 0 and "every gate met; machine and threads not checked: mgcv's record has none" in text
     # hgam's largest peak is the one the memory gate holds.
     big = [(dict(p, n=30_000_000), dict(q, n=30_000_000)) for p, q in ratios(1.0, 1.0, 1.0)]
     assert run(big)[0] == 0

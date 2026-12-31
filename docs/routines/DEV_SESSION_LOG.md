@@ -4,8 +4,8 @@
 
 After slice 3 X beta took 153 s of a profiled 849 s fit at 10^7 (18%, one thread, default path), above PLAN's 10%.
 `tensor_xb` was `tensorXb` step for step but made n-row temporaries for each product; it now forms 8192 rows at a time
-from marginals stored by column. The step takes a third of the time or less, and eta is the same bit for bit (finding
-0003, "X beta in blocks of rows").
+from marginals stored by column. The tensor terms take about a third of the time, X beta as a whole a little
+under half (PR #147's review), and eta is the same bit for bit (finding 0003, "X beta in blocks of rows").
 
 ## 2026-12-31 (hundred-and-thirtieth slice): PLAN 0.6 slice 4, `nthreads` in the benchmark
 

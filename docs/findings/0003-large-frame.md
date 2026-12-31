@@ -571,9 +571,9 @@ met. The gate is "no slower than mgcv" (docs/PRIORITIES.md).
 | 10^6 | 53019484032 | Xeon 6975P-C | 26.5 | 34.0 | 0.78 (0.78, 0.78, 0.78) | 1012 / 843 |
 | 10^7 | 53019486892 | EPYC 9V74 | 307 | 347 | 0.88 (0.92, 0.88, 0.88) | 4217 / 5788 |
 
-mgcv's own deviance is `nan` in the 10^7 run, and in the one-thread runs from 10^6 rows on the EPYC machines. `bam` sums
-the squares of the deviance residuals, so the likely cause, not traced, is the square root of a value that rounding left
-just below zero. The deviance is reported, not gated.
+mgcv's own deviance is `nan` in the 10^7 run, and in every one-thread run from 10^6 rows, on EPYC and Xeon machines. `bam`
+sums the squares of the deviance residuals, so the likely cause, not traced, is the square root of a value that rounding
+left just below zero. The deviance is reported, not gated.
 
 ## X beta in blocks of rows (0.6 slice 5, 2026-12-31)
 
@@ -592,6 +592,10 @@ against 28.6 and 29.6 s with `[fast]` and `kernel_all_rows=True`.
 
 At 10^7, without the profiler and on a quiet machine, the default fit took 749 s on one thread and 449 s on four, with
 the same bits.
+
+`xbd` also has parts this does not touch. PR #147's review timed it alone on the benchmark fit's own call at 10^6 rows, one
+thread: `tensor_xb` 0.075 s against 0.228 s, all of `xbd` 0.124 s against 0.274 s, so X beta went from 12.1% to 5.7% of a
+profiled fit.
 
 ## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
 

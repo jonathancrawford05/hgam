@@ -853,7 +853,8 @@ keeps `chol`'s trailing rows (section 72). #128's review nits are done (docstrin
 
 **Slice 9, eighth step done (2026-12-12, hundred-and-fifteenth slice, PR on `dev/2026-12-12-bench-production`).**
 `bench.yml` has a `frame` input (`synthetic`, default; `production`). With `production` the mgcv job runs
-`production_frame.R` in the pinned image and the hgam job `production_frame.py`; `compare.py` (unchanged) gates the
+`production_frame.R` in the pinned image and the hgam job `production_frame.py` (one job for both since 0.6 slice 1,
+through `benchmarks/pairs.py`); `compare.py` (unchanged) gates the
 `re` rows because the pinned R 4.6.1 zeroes `chol`'s trailing rows. `whole_years` / `distinct_share` with the
 production frame, a non-integer `n` and an unknown frame fail the job. The chain run locally at 10^5 (tier 1,
 mgcv 1.9.1, R 4.3.3): 0.68x, eta 5.2e-6, "All gates met", exit 0 (finding 0006, "eighth step"). The PR changes

@@ -249,12 +249,16 @@ def alone_rows(hs: list[dict[str, Any]]) -> list[Row]:
 
 
 def setup_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
-    """The machine and thread settings each side recorded (``setup``), when both did. A ratio is only a
+    """The machine and thread settings each side recorded (``setup``). ``pairs.py`` always records both; when
+    only one record has them (files put together by hand) a row says they were not checked. A ratio is only a
     comparison of the two programs if these are the same, so they are checked. The BLAS each side runs on is
     shown and not checked: it is part of the install a user gets."""
     a, b = h.get("setup"), m.get("setup")
-    if not a or not b:
+    if not a and not b:
         return []
+    if not a or not b:
+        side = "mgcv's" if a else "hgam's"
+        return [Row("machine and threads", f"not checked: {side} record has none", "reported", True)]
     rows = [
         Row(name, f"{a[key]} / {b[key]}", "equal", a[key] == b[key])
         for key, name in (

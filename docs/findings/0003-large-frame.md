@@ -511,13 +511,14 @@ years 370 / 362 to 332 / 324; synthetic 362 / 331 to 325 / 309. The synthetic fr
 ## The 0.2 ladder on one machine (0.6 slice 1, 2026-12-31)
 
 `bench` as one job (`benchmarks/pairs.py`), at `4562416`: three pairs in turn, one thread, default install, mgcv 1.9.4 in
-the pinned image, AMD EPYC 7763 with 4 cores. `src/` is 0.5.1's.
+the pinned image, 4 cores. `src/` is 0.5.1's. The processor differs between runs and is the same for both sides within
+one, so compare the ratios across rows and not the seconds.
 
-| frame | n | run | hgam s, median | mgcv s, median | ratio, median (range) | gate | peak MB hgam / mgcv | eta max abs |
-|---|---|---|---|---|---|---|---|---|
-| synthetic | 10^5 | 52976045516 | 5.76 | 6.82 | 0.84 (0.83 to 0.85) | 2.5x | 171 / 277 | 1.5e-6 |
-| synthetic | 10^6 | 52976373138 | 62.9 | 76.4 | 0.83 (0.82 to 0.85) | 2.5x | 377 / 895 | 1.4e-7 |
-| whole years | 10^7 | 52976424935 | 31.5 | 215.6 | 0.15 (0.14 to 0.15) | no slower | 2525 / 5754 | 3.8e-8 |
+| frame | n | run | processor | hgam s, median | mgcv s, median | ratio, median (range) | gate | peak MB hgam / mgcv | eta max abs |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic | 10^5 | 52976045516 | EPYC 7763 | 5.76 | 6.82 | 0.84 (0.83 to 0.85) | 2.5x | 171 / 277 | 1.5e-6 |
+| synthetic | 10^6 | 52976373138 | EPYC 7763 | 62.9 | 76.4 | 0.83 (0.82 to 0.85) | 2.5x | 377 / 895 | 1.4e-7 |
+| whole years | 10^7 | 52976424935 | EPYC 9V45 | 31.5 | 215.6 | 0.15 (0.14 to 0.15) | no slower | 2525 / 5754 | 3.8e-8 |
 
 All gates met. The three ratios of a run now lie within 4% of each other. The synthetic frame at 10^7 (52976390845) and
 at 3 x 10^7, hgam alone (52976407797), were still running when this was written.

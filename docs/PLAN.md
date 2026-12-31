@@ -384,8 +384,8 @@ rung on the runner, measure that rung for hgam alone. Anything outside these ite
 
 ### Slices
 
-Each slice is one pull request with the usual review. Tier-3 numbers come from `bench` dispatches, which Jonathan
-runs when a slice asks for them under "Questions for Jonathan".
+Each slice is one pull request with the usual review. Tier-3 numbers come from `bench` dispatches, which the
+development session starts when a slice needs them (Jonathan, 2026-12-31).
 
 1. **One-machine `bench`.** One job: mgcv through `docker run` on the pinned image, alternated with hgam three times;
    `compare.py` judges time on the median per-pair ratio. Keep the `n`, `whole_years`, `extras` and

@@ -407,9 +407,10 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
    Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads. (Built 2026-12-31 with BLAS on one thread
    on both sides instead of four: mgcv's help for `bam` advises against `nthreads` above 1 beside a BLAS with threads
    of its own, so four and four would have slowed mgcv. Jonathan approved the row with that wording: "Add the limit".
-   The dispatch is `extras=fast,threads`, `distinct_share=1.0`, `nthreads=4`, and `compare.py` gates it. Tier 3 at
-   10^6: 0.78.)
-5. **X beta**, only under item 5's condition.
+   The dispatch is `extras=fast,threads`, `distinct_share=1.0`, `nthreads=4`, and `compare.py` gates it. Tier 3:
+   0.78 at 10^6 and 0.88 at 10^7.)
+5. **X beta**, only under item 5's condition. (Met: 18% of a one-thread fit at 10^7. Built 2026-12-31: `tensor_xb` forms
+   blocks of rows; finding 0003, "X beta in blocks of rows".)
 6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
    threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags.
 

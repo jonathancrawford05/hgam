@@ -560,6 +560,39 @@ The peak comes early in the second fit; the first one peaks at 5848 MB (tier 1).
 fits was 1068 s, against 1579 s for 0.5.1. The logs do not show whether the two runs had the same processor, so that is
 not a measurement of speed.
 
+## Four threads (0.6 slice 4, 2026-12-31)
+
+`bench` with `nthreads=4` on both sides, `[fast]` and every row through the kernel (`distinct_share=1.0`), BLAS on one
+thread on both sides, on `835654d`, before slice 5. Medians of three pairs, each on one machine; every key-result gate
+met. The gate is "no slower than mgcv" (docs/PRIORITIES.md).
+
+| n | run | processor | hgam s | mgcv s | ratio (each pair) | peak MB hgam / mgcv |
+|---|---|---|---|---|---|---|
+| 10^6 | 53019484032 | Xeon 6975P-C | 26.5 | 34.0 | 0.78 (0.78, 0.78, 0.78) | 1012 / 843 |
+| 10^7 | 53019486892 | EPYC 9V74 | 307 | 347 | 0.88 (0.92, 0.88, 0.88) | 4217 / 5788 |
+
+mgcv's own deviance is `nan` in the 10^7 run, and in the one-thread runs from 10^6 rows on the EPYC machines. `bam` sums
+the squares of the deviance residuals, so the likely cause, not traced, is the square root of a value that rounding left
+just below zero. The deviance is reported, not gated.
+
+## X beta in blocks of rows (0.6 slice 5, 2026-12-31)
+
+PLAN 0.6 ports X beta's structure if it still takes above 10% of a one-thread fit at 10^7. Profiled after the threads
+slice (synthetic frame, default path, tier 1, one thread, cProfile; another one-thread job ran beside it): 153 s of
+849 s, 18%, nearly all in `tensor_xb`. X'WX and X'Wz took 616 s.
+
+`tensor_xb` was already mgcv's `tensorXb` step for step. The excess was NumPy's: each of the products of a tensor term
+made several arrays of n rows, and read the marginals by column from arrays stored by row. It now forms 8192 rows at a
+time, from marginals stored by column. mgcv makes each pass over all n rows. Each row's sum has the same
+terms in the same order, so eta is the same bit for bit. On 3 x 10^6 made-up rows, with other jobs running, a two-margin
+term took 0.041 s against 0.121 s and a three-margin one 0.137 s against 0.476 s.
+
+Whole fits at 10^6 on four threads, on a quiet machine: 39.2 s against 43.7 s before on the default install, and 24.6 s
+against 28.6 and 29.6 s with `[fast]` and `kernel_all_rows=True`.
+
+At 10^7, without the profiler and on a quiet machine, the default fit took 749 s on one thread and 449 s on four, with
+the same bits.
+
 ## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
 
 Jonathan ran `benchmarks/compare_private.py` at `9ba0124` on ILEC 2012-19 (SOA), mapped to the exit formula's columns, on his own machine: MacBook Air, macOS arm64, 24 GB. Sides: hgam 0.2.0 without `[fast]`, against mgcv 1.9.4 on R 4.6.1. One thread on each side (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` all 1); medians of 3 fits after one warm-up. The row frames are nested samples of 40.07M mapped rows, and the aggregated frame sums the same rows to the formula's keys. No data left his machine.

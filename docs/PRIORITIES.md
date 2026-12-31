@@ -45,13 +45,12 @@ sides run single-threaded BLAS and OpenMP.
 | `[fast]` and `kernel_all_rows=True` | not gated on time or memory; every key-result gate holds (CI's `test-fast` job) |
 | Key results at every rung | the gates above, against mgcv's fit of the same frame |
 
-Timing is recorded as the median of three fits after one warm-up and is not a pull-request gate (shared runners
-are noisy); it is a milestone gate, measured by the `bench` workflow. A slice is never held up because one run was
-slower; the milestone is not done until the ladder meets the gate. A rung mgcv cannot fit on the runner is measured
-for hgam alone. mgcv and hgam run as separate jobs, so a ratio can mix two machines (mgcv's 10^7 fit took 341 s,
-498 s and 716 s on three runners; finding 0005). A synthetic rung whose ratio lands above 2.25 is therefore
-dispatched twice more, and judged on the median of the three ratios. Frames below the ladder, such as aggregated
-experience data, are outside this gate (`docs/DEFERRED.md`).
+Timing is judged on the median of three hgam / mgcv ratios, from three pairs of runs made in turn on one machine in
+one `bench` job (finding 0005, section 1); each run is one timed fit after one warm-up. It is not a pull-request
+gate (shared runners are noisy); it is a milestone gate, measured by the `bench` workflow. A slice is never held up
+because one run was slower; the milestone is not done until the ladder meets the gate. A rung mgcv cannot fit on
+the runner is measured for hgam alone. Frames below the ladder, such as aggregated experience data, are outside
+this gate (`docs/DEFERRED.md`).
 
 ### The production specification (0.3, decided 2026-12-11 on PR #107)
 

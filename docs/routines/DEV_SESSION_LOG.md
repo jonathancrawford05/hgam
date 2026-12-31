@@ -6,7 +6,9 @@
 costliest first, with the compiled loops, and the blocks of rows without them. `predict(..., n_threads=k)` does the
 same for `diag_xvx`. BLAS stays on one thread at every `nthreads`; until now `nthreads=k` meant k BLAS threads. Every
 number is one thread's bit for bit (`tests/test_nthreads.py`). At 10^6, four threads take 59% of one thread's time on
-the default install and 46% with `[fast]` and `kernel_all_rows=True` (finding 0004, "As built").
+the default install and 46% with `[fast]` and `kernel_all_rows=True` (finding 0004, "As built"). The first review found
+that a model the compact design refuses (`tp`) left the pool unused; its blocks of rows now run on it. Jonathan chose
+threads for both installs (2026-12-31).
 
 ## 2026-12-31 (hundred-and-twenty-eighth slice): PLAN 0.6 slice 2, the fit's memory at 3 x 10^7
 

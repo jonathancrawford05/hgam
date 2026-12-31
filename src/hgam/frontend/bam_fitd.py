@@ -59,6 +59,7 @@ from scipy.linalg import lapack, solve_triangular
 
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_initial_sp import initial_log10_lambda_from_xx_diag
+from hgam.engine.parallel import ordered_map
 from hgam.errors import HgamComputationError, HgamNotImplementedError, HgamValidationError
 from hgam.frontend.discrete_design import CompactDesign
 
@@ -251,14 +252,20 @@ def _linkfun(family: Family, mu: np.ndarray) -> np.ndarray:
 def _weighted_cross_products(
     x: np.ndarray, w: np.ndarray, wz: np.ndarray, block_rows: int = 65_536
 ) -> tuple[np.ndarray, np.ndarray]:
-    """``X'WX`` and ``X'(w z)`` accumulated over row blocks (no ``n x p`` temporary)."""
+    """``X'WX`` and ``X'(w z)`` accumulated over row blocks (no ``n x p`` temporary), for a model the compact
+    design does not port. The blocks run on the fit's pool of threads (``nthreads``) and are added in their
+    order, so the sums do not depend on how many there are."""
     n, p = x.shape
     xx = np.zeros((p, p), dtype=np.float64)
     xy = np.zeros(p, dtype=np.float64)
-    for start in range(0, n, block_rows):
+
+    def block(start: int) -> tuple[np.ndarray, np.ndarray]:
         xb = x[start : start + block_rows]
-        xx += (xb * w[start : start + block_rows, None]).T @ xb
-        xy += xb.T @ wz[start : start + block_rows]
+        return (xb * w[start : start + block_rows, None]).T @ xb, xb.T @ wz[start : start + block_rows]
+
+    for xx_b, xy_b in ordered_map(block, range(0, n, block_rows), ahead=1):
+        xx += xx_b
+        xy += xy_b
     return xx, xy
 
 

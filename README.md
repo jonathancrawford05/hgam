@@ -98,7 +98,8 @@ needs `hgam[threads]` and works with or without `hgam[fast]`. The fit is the sam
 the number of threads. `fit.predict(..., se_fit=True, n_threads=4)` does the same for standard errors on new data.
 On the made-up benchmark frame of a million rows, on a 4-core machine, four threads took 44 s against 74 s for one,
 and with `hgam[fast]` and `kernel_all_rows=True` 29 s against 63 s. A frame with few distinct rows gains less, about a
-fifth to a quarter, since there is little left to split.
+fifth to a quarter, since there is little left to split. A frame of a few tens of thousands of rows gains little or
+nothing.
 
 ### Speed and memory
 

@@ -433,17 +433,24 @@ class GamFit(EngineGAMFit):
         blocks of rows on that many threads, with BLAS on one, as ``hgam.bam``'s ``nthreads``. The result is
         the same bit for bit whatever the number. ``None`` (the default) runs in this thread and leaves BLAS
         as it is. More than one needs ``hgam[threads]``, and is refused on a prediction it would not speed
-        up."""
+        up, one without ``se_fit=True`` included (``predict.bam`` takes ``n.threads`` there and ignores
+        it)."""
         if se_fit and unconditional and self.fit_method != "fREML-discrete":
             self._refuse_t2_coefficients("predict(se_fit=True, unconditional=True)")
         threads = None if n_threads is None else resolve_nthreads(n_threads, "predict(): n_threads")
         data = newdata if encoded else self.encode(newdata)
         bamd = discrete and self.fit_method == "fREML-discrete"
-        if threads is not None and threads > 1 and not (bamd and predict_compact_ported(self.model)):
-            raise HgamNotImplementedError(
-                f"predict(): n_threads={threads} is ported only for a discrete=True bam fit whose terms the "
-                "compact design ports (predict.bamd), predicted with discrete=True."
-            )
+        if threads is not None and threads > 1:
+            if not se_fit:
+                raise HgamNotImplementedError(
+                    f"predict(): n_threads={threads} speeds up the standard errors only, so it needs "
+                    "se_fit=True."
+                )
+            if not (bamd and predict_compact_ported(self.model)):
+                raise HgamNotImplementedError(
+                    f"predict(): n_threads={threads} is ported only for a discrete=True bam fit whose terms "
+                    "the compact design ports (predict.bamd), predicted with discrete=True."
+                )
         if bamd:
             if predict_compact_ported(self.model):
                 with contextlib.nullcontext() if threads is None else fit_threads(threads):

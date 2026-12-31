@@ -19,6 +19,7 @@ import hgam
 import hgam.api as hgam_api
 from hgam.engine import discrete_ops, parallel
 from hgam.errors import HgamNotImplementedError, HgamValidationError
+from hgam.frontend import bam_fitd
 from hgam.frontend.api import GamFit
 from hgam.frontend.threads import blas_thread_limit, resolve_nthreads
 
@@ -194,6 +195,31 @@ def test_a_fit_and_its_predictions_do_not_depend_on_the_threads(whole_years, pat
     np.testing.assert_allclose(fits[0].predict(new, se_fit=True)[1], se, rtol=1e-12)
 
 
+def test_a_model_the_compact_design_refuses_runs_on_the_threads_too(monkeypatch):
+    """A thin-plate smooth takes the dense route (``bam_fitd._weighted_cross_products``): its blocks of rows
+    reach the pool, and the fit is the one-thread fit's (review of PR #145)."""
+    rng = np.random.default_rng(145)
+    n = 150_000  # three blocks of rows
+    x, z = rng.uniform(0.0, 1.0, (2, n)).round(3)
+    data = {"x": x, "z": z, "y": rng.poisson(np.exp(np.sin(6 * x) + z)).astype(np.float64)}
+    pooled: list[int] = []
+    ordered_map = parallel.ordered_map
+
+    def spy(work, items, ahead=2):
+        pooled.append(parallel.pool_size())
+        return ordered_map(work, items, ahead)
+
+    monkeypatch.setattr(bam_fitd, "ordered_map", spy)
+    fits = []
+    for k in (1, 4):
+        pooled.clear()
+        fits.append(
+            hgam.bam("y ~ s(x, k=8) + s(z, k=8)", data=data, family="poisson", discrete=True, nthreads=k)
+        )
+        assert pooled and set(pooled) == {k}
+    _assert_same_fit(*fits)
+
+
 def test_random_effects_do_not_depend_on_the_threads():
     """The products accumulated by index column (``CompactDesign.indexed``), with and without a ``by``."""
     rng = np.random.default_rng(20261231)
@@ -235,5 +261,8 @@ def test_predict_refuses_threads_it_would_not_use(load_fixture):
     data = _exit_data(load_fixture("bam_discrete_exit_formula"))
     with pytest.raises(HgamNotImplementedError, match="n_threads=2"):
         fit.predict(data, se_fit=True, discrete=False, n_threads=2)
+    with pytest.raises(HgamNotImplementedError, match="needs se_fit=True"):
+        fit.predict(data, n_threads=2)
+    np.testing.assert_array_equal(fit.predict(data, n_threads=1), fit.predict(data))
     with pytest.raises(HgamValidationError, match="n_threads must be a whole number"):
         fit.predict(data, n_threads="two")

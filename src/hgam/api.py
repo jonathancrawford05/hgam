@@ -103,7 +103,8 @@ def bam(
 
     ``nthreads`` (default 1, as in ``bam``) is the number of threads that form X'WX and X'Wz, through the
     optional extra ``hgam[threads]`` (:mod:`hgam.frontend.threads`). The fit is the same bit for bit whatever
-    the number. BLAS is held to one thread while the fit runs, process-wide, and restored afterwards. Without
+    the number. The work is split by term pair or by blocks of rows, so a fit of few rows gains little or
+    nothing. BLAS is held to one thread while the fit runs, process-wide, and restored afterwards. Without
     the extra, ``nthreads=1`` leaves BLAS as the process set it and other values are refused; the
     two-element form is refused.
 

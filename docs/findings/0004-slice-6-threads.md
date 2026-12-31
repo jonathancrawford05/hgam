@@ -80,6 +80,9 @@ sub-blocks."
 - **X'WX without `[fast]`**: the design note expected BLAS threads only. Instead the blocks of rows, whose size never
   depended on the thread count, are formed on the pool with BLAS at one thread and added in their order. So the default
   install gains too, and its result no longer depends on the number of threads.
+- **X'WX on the dense route** (a model with a term the compact design does not port, such as `s(x)` with its default
+  `tp`): its blocks of 65,536 rows run on the pool too. The gain is small, since that route is limited to designs under
+  256 MiB: 3.0 s against 3.6 s on 3 x 10^5 rows with three `tp` smooths.
 - **`diag_xvx`** (predict's standard errors): blocks of rows on the pool, through `GamFit.predict(..., n_threads=)`, the
   name `predict.bam` uses.
 - **BLAS is held at one thread whatever `nthreads` is.** Until 0.5 `nthreads=k` meant k BLAS threads. mgcv's help for

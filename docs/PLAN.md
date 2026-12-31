@@ -363,7 +363,8 @@ excess. The 0.2 gates stay. 0.6 adds a multi-thread gate and tightens the defaul
    alternating three pairs, and judges time on the median of the three per-pair ratios (finding 0005's design). The
    0.2 time gates are re-measured under it and still hold.
 2. **Threads.** `hgam.bam(..., nthreads=k)` runs the `XWXd` term-pair sub-blocks on a thread pool with the `[fast]`
-   kernel, and predict's `diag_xvx` in row blocks (finding 0004). Results are identical to `nthreads=1`: tested at
+   kernel, blocks of rows without it (Jonathan, 2026-12-31: threads in both installs), and predict's `diag_xvx` in row
+   blocks (finding 0004). Results are identical to `nthreads=1`: tested at
    1e-12, with exact equality reported.
 3. **A four-thread rung.** New `docs/PRIORITIES.md` row: `hgam.bam(nthreads=4)` with `[fast]` and
    `kernel_all_rows=True`, against `mgcv::bam(nthreads=4)`, with BLAS and OpenMP at 4 threads on both sides, no

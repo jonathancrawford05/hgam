@@ -12,10 +12,10 @@ slower than mgcv with ``[fast]`` on every row and four threads on both sides, at
 rows; time and memory are otherwise reported, not gated, for ``[fast]``, an override or more threads. With
 several pairs, time is judged on the median of the per-pair ratios (finding 0005, section 1), so a slow spell
 of the machine or one bad run does not decide it; the key results are gated on every pair, and memory on
-hgam's largest peak. Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any miss.
-Per-term edf is gated term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of
-both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The smoothing
-parameters are recorded, not gated (not a key result).
+hgam's largest peak. Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any
+miss. Per-term edf is gated term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the
+rank of both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The
+smoothing parameters are recorded, not gated (not a key result).
 """
 
 import json

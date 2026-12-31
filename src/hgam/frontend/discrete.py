@@ -376,16 +376,17 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     _binned_groups(model)  # refuses a numeric parametric term that is also a smooth's covariate
     parametric = parametric_terms(model)
     parametric_vars = {v for term in parametric for v in term.variables}
-    pmf: dict[str, np.ndarray] = {"(response)": np.asarray(response, dtype=np.float64)}
+    # Each column as given; it is taken as float64 only while it is compressed (finding 0003).
+    pmf: dict[str, np.ndarray] = {"(response)": response}
     for term in parametric:
         for name in term.variables:
-            pmf.setdefault(name, np.asarray(data[name], dtype=np.float64))
+            pmf.setdefault(name, data[name])
     extras = (model.weights_column, model.offset_column)
     if model.offset_in_formula:
         extras = extras[::-1]
     for extra in extras:
         if extra is not None:
-            pmf.setdefault(extra, np.asarray(data[extra], dtype=np.float64))
+            pmf.setdefault(extra, data[extra])
     groups += [(n,) for n in pmf if n not in done]
     rng = RRandom(_DISCRETE_SEED)
     mf0: dict[str, np.ndarray] = {}
@@ -394,14 +395,15 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
     nr: dict[str, int] = {}
     for group in groups:
         values = {
-            n: pmf[n] if n in pmf and n not in done else np.asarray(data[n], dtype=np.float64) for n in group
+            n: np.asarray(pmf[n] if n in pmf and n not in done else data[n], dtype=np.float64) for n in group
         }
         compressed = compress_covariates(values, frozenset(n for n in group if n in factors), rng=rng)
         for n in group:
             mf0[n] = compressed.values[n]
             column_of[n] = len(columns)
             nr[n] = compressed.nr
-        columns.append(compressed.index)
+        del values
+        columns.append(_narrow(compressed.index))
     maxr = max(v.shape[0] for v in mf0.values())
     for name, values in mf0.items():
         me = values.shape[0]
@@ -423,7 +425,7 @@ def discrete_index(model: ModelSpec, data: Mapping[str, np.ndarray], response: n
             mf0[name] = np.concatenate([values, _sample_pad(name, values, maxr - me, name in factors, rng)])
     # discrete.mf's last step: k gains an intercept index column (all row 1); ks and nr gain an
     # "(Intercept)" entry.
-    columns.append(np.zeros(len(response), dtype=np.int64))
+    columns.append(np.zeros(len(response), dtype=np.int32))
     column_of["(Intercept)"] = len(columns) - 1
     nr["(Intercept)"] = 1
     return DiscreteIndex(mf0=mf0, k=stack_index(columns), column_of=column_of, nr=nr)
@@ -450,6 +452,13 @@ def _sample_pad(name: str, values: np.ndarray, size: int, factor: bool, rng: RRa
                 )
             return rng.sample_int(int(np.floor(v)), size, replace=True).astype(values.dtype)
     return values[rng.sample_int(values.shape[0], size, replace=True) - 1]
+
+
+def _narrow(index: np.ndarray) -> np.ndarray:
+    """An index column as int32 when its values fit, as :func:`stack_index` stores it, so the columns waiting
+    to be stacked hold half as much (the fit's memory at 3 x 10^7, finding 0003)."""
+    fits = index.shape[0] == 0 or int(index.max()) <= np.iinfo(np.int32).max
+    return index.astype(np.int32) if fits else index
 
 
 def stack_index(columns: list[np.ndarray]) -> np.ndarray:

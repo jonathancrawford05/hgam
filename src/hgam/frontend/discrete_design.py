@@ -276,7 +276,7 @@ class CompactDesign:
         once rather than hashing it on every call."""
         if self.rows is None:
             return self.k
-        k_rows = self.k[self.rows.first].copy()
+        k_rows = self.k[self.rows.first]  # indexing by an array copies
         k_rows.flags.writeable = False
         return k_rows
 
@@ -352,8 +352,13 @@ class CompactDesign:
         keep = self._keep()
         return (xt if keep is None else xt[keep]).T
 
+    def row_sums(self, values: np.ndarray) -> np.ndarray:
+        """``values`` (one entry per data row) summed onto the rows :meth:`cross_products` runs over: the
+        distinct rows with ``rows``, else ``values`` as it is."""
+        return values if self.rows is None else self.rows.sum(values)
+
     def cross_products(
-        self, w: np.ndarray, wz: np.ndarray, block_rows: int | None = None
+        self, w: np.ndarray, wz: np.ndarray, block_rows: int | None = None, *, summed: bool = False
     ) -> tuple[np.ndarray, np.ndarray]:
         """``X'WX`` and ``X'(w z)`` on this design, accumulated over blocks of data rows.
 
@@ -361,7 +366,8 @@ class CompactDesign:
         dense rows come from the compact design as in :meth:`dense_rows`, so no ``n x p`` matrix is formed.
         With ``rows``, ``w`` and ``wz`` are first summed over the data rows sharing a distinct row and the
         blocks run over the distinct rows. The result is the dense ``X'WX`` up to summation order.
-        ``block_rows`` defaults to the most rows that fit in :data:`CHUNK_BYTES`.
+        ``block_rows`` defaults to the most rows that fit in :data:`CHUNK_BYTES`. ``summed`` says ``w`` and
+        ``wz`` are already :meth:`row_sums`, so a caller need not hold the longer vectors meanwhile.
 
         With Numba installed (the extra ``fast``), ``block_rows`` not given and the distinct-row reduction on
         (``rows`` set), mgcv's own path is taken instead: :func:`~hgam.engine.discrete_ops.xwxd` and
@@ -373,13 +379,17 @@ class CompactDesign:
         w = np.asarray(w, dtype=np.float64)
         wz = np.asarray(wz, dtype=np.float64)
         n, p = self.k.shape[0], self.width
+        if summed and self.rows is not None:
+            n = self.rows.size
         if w.shape != (n,) or wz.shape != (n,):
             raise HgamValidationError(
                 f"cross_products: w and wz must each have {n} entries; got {w.shape} and {wz.shape}."
             )
         k_all = None
         if self.rows is not None:
-            w, wz, k_all = self.rows.sum(w), self.rows.sum(wz), self._k_rows
+            k_all = self._k_rows
+            if not summed:
+                w, wz = self.row_sums(w), self.row_sums(wz)
         if discrete_ops._KERNEL is not None and block_rows is None and self.rows is not None:
             a = (self.ks, self.ts, self.dt, self.v, self.qc)
             xx = xwxd(self.X, w, self._k_rows, *a, drop=self.drop, cache=self._pair_cache)

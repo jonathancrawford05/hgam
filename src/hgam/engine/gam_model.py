@@ -556,6 +556,7 @@ def _per_term_edf(
     w = np.ones(n, dtype=np.float64) if weights is None else weights
     deta_dmu = family.link.mu_eta(eta)
     irls_weights = w * deta_dmu**2 / family.variance(mu)
+    del deta_dmu  # not held while X'WX is formed (the fit's memory at 3 x 10^7, finding 0003)
     if xtwx_of is None:
         x = design["x"]
         xtwx = x.T @ (irls_weights[:, None] * x)

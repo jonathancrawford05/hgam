@@ -1,5 +1,15 @@
 # Development session log
 
+## 2026-12-31 (hundred-and-twenty-eighth slice): PLAN 0.6 slice 2, the fit's memory at 3 x 10^7
+
+The default fit on the synthetic frame at 3 x 10^7 peaks at 6538 MB (tier 1), against 7807 MB for 0.2.0 at tier 3 and
+PLAN's 7000 MB. Index columns and factor codes stay int32, columns are float64 only while they are compressed, and the
+P-IRLS loop drops each full-length vector before the next (finding 0003, "fifth step"). Every number is main's bit for
+bit at 60,000 rows on both frames, reduction on and off. The traced peak grows by 143 bytes a row (191 on main), held
+at 155 by `tests/test_fit_memory.py`. Tests: 1573 -> 1574 passed, 7 skipped, without Numba. Also here: the
+0.2 ladder's first rows under the one-machine `bench`, and `compare.py` says so when a later pair lacks a set-up (the
+review of PR #143). The dev session now starts the `bench` runs itself (Jonathan, 2026-12-31).
+
 ## 2026-12-31 (hundred-and-twenty-seventh slice): PLAN 0.6 slice 1, both sides timed on one machine
 
 Jonathan, 2026-12-30: "Start hgam 0.6". `benchmarks/pairs.py` runs mgcv and hgam in turn, three pairs, a process

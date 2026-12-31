@@ -183,7 +183,7 @@ class _FactorCoding:
                 "are refused."
             )
         index = {lv: i for i, lv in enumerate(self.levels)}
-        return np.array([index[v] for v in text], dtype=np.int64)
+        return np.array([index[v] for v in text], dtype=np.int32)  # as R's factor codes
 
 
 @dataclass(frozen=True)

@@ -12,8 +12,9 @@ Each loop sums over the data rows in data order with the same products as the Nu
 sums in that order too), so the two agree to rounding of the BLAS products only.
 
 Needs Numba, the optional extra ``fast`` (``pip install hgam[fast]``). Without it :data:`AVAILABLE` is
-``False`` and :mod:`hgam.engine.discrete_ops` keeps its NumPy loops. Threads over term pairs (``XWXd0``'s
-OpenMP loop) are not used here.
+``False`` and :mod:`hgam.engine.discrete_ops` keeps its NumPy loops. The loops release the interpreter lock
+(``nogil``), so :func:`~hgam.engine.discrete_ops.xwxd` can run several term pairs at once on a pool of
+threads, as ``XWXd0``'s OpenMP loop does; none of them is split across threads itself.
 """
 
 import numpy as np

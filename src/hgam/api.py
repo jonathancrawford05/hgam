@@ -14,7 +14,7 @@ from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.api import GamFit
 from hgam.frontend.api import gam as _frontend_gam
 from hgam.frontend.discrete_design import kernel_on_every_row
-from hgam.frontend.threads import blas_thread_limit, resolve_nthreads
+from hgam.frontend.threads import fit_threads, resolve_nthreads
 
 __all__ = ["bam", "gam"]
 
@@ -101,11 +101,12 @@ def bam(
     positive value fixes it (``bgam.fitd``'s ``scale > 0`` branch), ported for quasipoisson only. A negative
     value (mgcv: estimate the scale even for poisson or binomial) is refused.
 
-    ``nthreads`` (default 1, as in ``bam``) caps the BLAS thread pool for the length of the fit, through
-    the optional extra ``hgam[threads]`` (:mod:`hgam.frontend.threads`). It maps mgcv's argument name onto
-    BLAS: mgcv's ``nthreads`` drives mgcv's own OpenMP code, which hgam does not have. The cap is
-    process-wide while the fit runs and is restored afterwards. Without the extra, ``nthreads=1`` leaves
-    BLAS as the process set it and other values are refused; the two-element form is refused.
+    ``nthreads`` (default 1, as in ``bam``) is the number of threads that form X'WX and X'Wz, through the
+    optional extra ``hgam[threads]`` (:mod:`hgam.frontend.threads`). The fit is the same bit for bit whatever
+    the number. The work is split by term pair or by blocks of rows, so a fit of few rows gains little or
+    nothing. BLAS is held to one thread while the fit runs, process-wide, and restored afterwards. Without
+    the extra, ``nthreads=1`` leaves BLAS as the process set it and other values are refused; the
+    two-element form is refused.
 
     ``kernel_all_rows`` (default ``False``; hgam's option, not mgcv's) takes X'WX and X'Wz through the
     compiled ``XWXd`` / ``XWyd`` kernel on every data row. It needs the optional extra ``hgam[fast]``
@@ -142,7 +143,7 @@ def bam(
             "scale (quasipoisson only). mgcv's negative scale (estimate it for poisson or binomial) is not."
         )
     n_threads = resolve_nthreads(nthreads)
-    with blas_thread_limit(n_threads), kernel_on_every_row(kernel_all_rows):
+    with fit_threads(n_threads), kernel_on_every_row(kernel_all_rows):
         return _frontend_gam(
             formula,
             data,

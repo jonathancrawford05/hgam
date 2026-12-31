@@ -37,6 +37,7 @@ NumPy arrays, or anything with ``name in data`` and ``data[name]``). polars was 
 frame in polaris-re; it is not a core dependency here (core stays at NumPy and SciPy).
 """
 
+import contextlib
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -65,6 +66,7 @@ from hgam.frontend.formula import (
 )
 from hgam.frontend.gam_check import GamCheckReport, KCheckRow, gam_check, k_check
 from hgam.frontend.summary import GamSummary, build_summary
+from hgam.frontend.threads import fit_threads, resolve_nthreads
 
 __all__ = [
     "ORACLE_COLLATION",
@@ -369,6 +371,7 @@ class GamFit(EngineGAMFit):
         unconditional: bool = False,
         encoded: bool = False,
         discrete: bool = True,
+        n_threads: int | None = None,
     ) -> np.ndarray: ...
 
     @overload
@@ -381,6 +384,7 @@ class GamFit(EngineGAMFit):
         unconditional: bool = False,
         encoded: bool = False,
         discrete: bool = True,
+        n_threads: int | None = None,
     ) -> tuple[np.ndarray, np.ndarray]: ...
 
     def predict(
@@ -392,6 +396,7 @@ class GamFit(EngineGAMFit):
         unconditional: bool = False,
         encoded: bool = False,
         discrete: bool = True,
+        n_threads: int | None = None,
     ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
         """mgcv counterpart: ``predict.gam`` (mgcv.r); for a ``discrete=True`` fit, ``predict.bam`` and
         ``predict.bamd`` (bam.r), mgcv 1.9-4.
@@ -422,13 +427,34 @@ class GamFit(EngineGAMFit):
 
         On a ``discrete=True`` fit ``unconditional=True`` gives the standard errors from ``Vc``, as calling
         mgcv's ``predict.gam`` on the ``bam`` object does. mgcv's own ``predict`` there ignores the argument:
-        ``predict.bam`` and ``predict.bamd`` drop the object's ``Vc`` first and return the ``Vp`` ones."""
+        ``predict.bam`` and ``predict.bamd`` drop the object's ``Vc`` first and return the ``Vp`` ones.
+
+        ``n_threads`` is ``predict.bam``'s ``n.threads``, for the standard errors of a ``discrete=True`` fit:
+        blocks of rows on that many threads, with BLAS on one, as ``hgam.bam``'s ``nthreads``. The result is
+        the same bit for bit whatever the number. ``None`` (the default) runs in this thread and leaves BLAS
+        as it is. More than one needs ``hgam[threads]``, and is refused on a prediction it would not speed
+        up, one without ``se_fit=True`` included (``predict.bam`` takes ``n.threads`` there and ignores
+        it)."""
         if se_fit and unconditional and self.fit_method != "fREML-discrete":
             self._refuse_t2_coefficients("predict(se_fit=True, unconditional=True)")
+        threads = None if n_threads is None else resolve_nthreads(n_threads, "predict(): n_threads")
         data = newdata if encoded else self.encode(newdata)
-        if discrete and self.fit_method == "fREML-discrete":
+        bamd = discrete and self.fit_method == "fREML-discrete"
+        if threads is not None and threads > 1:
+            if not se_fit:
+                raise HgamNotImplementedError(
+                    f"predict(): n_threads={threads} speeds up the standard errors only, so it needs "
+                    "se_fit=True."
+                )
+            if not (bamd and predict_compact_ported(self.model)):
+                raise HgamNotImplementedError(
+                    f"predict(): n_threads={threads} is ported only for a discrete=True bam fit whose terms "
+                    "the compact design ports (predict.bamd), predicted with discrete=True."
+                )
+        if bamd:
             if predict_compact_ported(self.model):
-                return self._predict_bamd(data, type, se_fit=se_fit, unconditional=unconditional)
+                with contextlib.nullcontext() if threads is None else fit_threads(threads):
+                    return self._predict_bamd(data, type, se_fit=se_fit, unconditional=unconditional)
             data = discretise_frame(self.model, data)
         if se_fit:
             return super().predict(data, type, se_fit=True, unconditional=unconditional)

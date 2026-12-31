@@ -12,9 +12,10 @@ and ``Zb`` (discrete.c); ``XWXd`` (misc.r) over ``XWXd0``, ``XWXd1``, ``XWXijs``
 ``workXVXd``) over ``diagXVXt``. The C loops are NumPy array operations in
 the same order: ``dgemv`` / ``dgemm`` are ``@``, the per-row gathers are fancy indexing, the per-row
 scatter-adds are ``np.bincount``, and ``indReduce``'s hash-table accumulation of the sparse weight matrix is
-a sum over each data row's unique index pair, found once per design by ``np.unique`` (CSR order). OpenMP
-threading and the cost-ordered block schedule are not ported: they change only the order blocks are
-computed in.
+a sum over each data row's unique index pair, found once per design by ``np.unique`` (CSR order).
+``XWXd0``'s OpenMP loop over blocks, costliest first, is ported for the compiled loops, over term pairs, on
+the pool of :mod:`hgam.engine.parallel`; the other loops run on one thread. It changes only the order the
+blocks are computed in.
 
 With Numba installed (the optional extra ``fast``), ``xwxd`` and ``xwyd`` run the O(n) accumulations as
 compiled loops, one pass per term pair where the C makes one per sub-block (:mod:`hgam.engine._xwxd_numba`;
@@ -26,12 +27,14 @@ row is a half-open column range of ``k``), and ``drop`` and ``lpip`` hold 0-base
 """
 
 import hashlib
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
 from hgam.engine import _xwxd_numba
+from hgam.engine.parallel import ordered_map, pool_size
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 
 # The compiled loops, or None for the NumPy ones. Tests set it to None to hold the two paths to each other.
@@ -610,6 +613,27 @@ def _kernel_state(
     return cache.setdefault(_CACHE_KERNEL, {})
 
 
+_LOCKS = threading.Lock()
+
+
+def _key_lock(state: dict, key: tuple[int, int]) -> threading.Lock:
+    """The lock of one index-column pair of ``state``, so its sparsity is found once whichever thread asks."""
+    with _LOCKS:
+        return state.setdefault(("lock", key), threading.Lock())
+
+
+def _pair_cost(Xs: list[np.ndarray], n: int, ts: Sequence[int], dt: Sequence[int], r: int, c: int) -> float:
+    """mgcv counterpart: ``Cost`` in ``XWXd0`` (discrete.c), mgcv 1.9-4: the rough cost of one sub-block of a
+    term pair, here times the pair's number of sub-blocks, since hgam forms them in one pass. It only orders
+    the work."""
+    Xr, Xc = Xs[ts[r] + dt[r] - 1], Xs[ts[c] + dt[c] - 1]
+    cells, p = Xr.shape[0] * Xc.shape[0], min(Xr.shape[1], Xc.shape[1])
+    rt = int(np.prod([Xs[ts[r] + q].shape[1] for q in range(dt[r] - 1)]))
+    ct = int(np.prod([Xs[ts[c] + q].shape[1] for q in range(dt[c] - 1)]))
+    blocks = rt * (rt + 1) // 2 if r == c else rt * ct
+    return float(blocks) * p * (cells if cells < n else n)
+
+
 def _k_column(state: dict, k: np.ndarray, c: int) -> np.ndarray:
     """Index column ``c`` of ``k``, contiguous, made once per ``state``."""
     if ("k", c) not in state:
@@ -689,8 +713,9 @@ def _xwx_ij_kernel(
         elif mjm == n:
             rfac = True
         key = (ci, cj) if rfac else (cj, ci)
-        if key not in cache:
-            cache[key] = _pair_index(Ki, Kj, mjm) if rfac else _pair_index(Kj, Ki, mim)
+        with _key_lock(state, key):  # term pairs on other threads may need the same one
+            if key not in cache:
+                cache[key] = _pair_index(Ki, Kj, mjm) if rfac else _pair_index(Kj, Ki, mim)
         pair = cache[key]
         V = kern.acc_sparse(pair.inverse, w, Li, Lj, pair.cols.size)
     for r in range(rt):
@@ -782,12 +807,30 @@ def xwxd(
 
     start = np.concatenate(([0], np.cumsum([width[t] for t in terms])))
     out = np.zeros((int(start[-1]), int(start[-1])), dtype=np.float64)
-    for a, r in enumerate(terms):
-        for b in range(a, len(terms)):
-            c = terms[b]
-            blk = constrained(r, c) if r <= c else constrained(c, r).T
-            out[start[a] : start[a + 1], start[b] : start[b + 1]] = blk
-            out[start[b] : start[b + 1], start[a] : start[a + 1]] = blk.T
+
+    def place(ab: tuple[int, int]) -> None:
+        a, b = ab
+        r, c = terms[a], terms[b]
+        blk = constrained(r, c) if r <= c else constrained(c, r).T
+        out[start[a] : start[a + 1], start[b] : start[b + 1]] = blk
+        out[start[b] : start[b + 1], start[a] : start[a + 1]] = blk.T
+
+    blocks = [(a, b) for a in range(len(terms)) for b in range(a, len(terms))]
+    if _KERNEL is not None and pool_size() > 1:
+        # XWXd0's parallel loop: the blocks go to the threads costliest first (its revsort), and each is
+        # written to its own place, so the result does not depend on the threads. What the blocks share is
+        # filled first.
+        for t in terms:
+            last = ts[t] + dt[t] - 1
+            _k_column(state, k, int(ks[last, 0]))
+            _lead_matrix(state, Xs, k, ks, ts, dt, t)
+        n = k.shape[0]
+        blocks.sort(key=lambda ab: -_pair_cost(Xs, n, ts, dt, terms[ab[0]], terms[ab[1]]))
+        for _ in ordered_map(place, blocks, ahead=len(blocks)):
+            pass
+    else:
+        for ab in blocks:
+            place(ab)
     if drop is not None and len(drop) > 0:
         keep = np.ones(out.shape[0], dtype=bool)
         keep[np.asarray(drop, dtype=np.intp)] = False

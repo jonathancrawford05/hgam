@@ -87,7 +87,8 @@ prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
   }
   s <- summary(b)
   c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
-                              frame = "production", companies = companies, treaties = treaties),
+                              frame = "production", companies = companies, treaties = treaties,
+                              setup = bench_setup()),
     bench_deviance(b),
     # summary()'s smooth-term rows (edf, Ref.df, Chi.sq, p-value), which smooths are random effects, and whether
     # this R's chol(pivot = TRUE) zeroes the rows dpstrf leaves unfactored (make_fixtures.R section 72c): only then

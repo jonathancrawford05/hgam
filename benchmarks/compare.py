@@ -1,19 +1,24 @@
 """Compare the large-frame benchmark's two JSON files against the gates of docs/PRIORITIES.md.
 
-Usage: ``python benchmarks/compare.py HGAM.json MGCV.json``
+Usage: ``python benchmarks/compare.py HGAM.json MGCV.json [HGAM.json MGCV.json ...]``, one pair of files per
+hgam / mgcv pair, or ``python benchmarks/compare.py --alone HGAM.json [HGAM.json ...]`` for a rung mgcv cannot
+fit. ``benchmarks/pairs.py`` writes the files, both sides in turn on one machine.
 
 Checks the key results (structure exact; eta 1e-3 absolute; per-term edf 0.05 absolute or 1%, whichever is
 larger; se 1% relative) and the run-time and memory gates of "Run time and memory on large data" (hgam's
 median time at most 2.5 times mgcv's on the synthetic frame and no slower on the whole-year frame or private
 data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; time
-and memory are reported, not gated, for ``[fast]`` or an override). Prints a Markdown table
-(``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated term by term,
-which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of both fits is checked first (full
-under ``select=TRUE``, as the exit fit is in section 14). The smoothing parameters are recorded, not gated
-(not a key result).
+and memory are reported, not gated, for ``[fast]`` or an override). With several pairs, time is judged on
+the median of the per-pair ratios (finding 0005, section 1), so a slow spell of the machine or one bad run
+does not decide it; the key results are gated on every pair, and memory on hgam's largest peak. Prints a
+Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any miss. Per-term edf is gated
+term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of both fits is checked
+first (full under ``select=TRUE``, as the exit fit is in section 14). The smoothing parameters are recorded,
+not gated (not a key result).
 """
 
 import json
+import statistics
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -166,38 +171,119 @@ def default_configuration(h: dict[str, Any]) -> bool:
 
 
 def run_time_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
-    """The run-time and memory gates of docs/PRIORITIES.md ("Run time and memory on large data")."""
-    frame = h.get("frame", "synthetic")
+    """:func:`paired_time_rows` for one pair of records."""
+    return paired_time_rows([(h, m)])
+
+
+def paired_time_rows(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> list[Row]:
+    """The run-time and memory gates of docs/PRIORITIES.md ("Run time and memory on large data"), over
+    ``(hgam, mgcv)`` records made in turn on one machine. The gated time is the median of the per-pair ratios
+    ``time_s`` hgam / mgcv: each ratio compares two neighbouring runs, so what changes slowly on the machine
+    cancels in it (finding 0005, section 1)."""
+    hs = [h for h, _ in pairs]
+    frame = hs[0].get("frame", "synthetic")
     limit = TIME_RATIO[frame]
-    default = default_configuration(h)
-    ratio = h["time_s"] / m["time_s"]
-    rows = [
-        Row(
-            "time_s, median (hgam / mgcv)",
-            f"{h['time_s']:.2f} / {m['time_s']:.2f} = {ratio:.2f}",
-            (f"at most {limit:g}x ({frame} frame)" if limit != 1.0 else f"hgam no slower ({frame} frame)")
+    default = all(default_configuration(h) for h in hs)
+    ratios = [h["time_s"] / m["time_s"] for h, m in pairs]
+    ratio = statistics.median(ratios)
+    each = "; ".join(
+        f"{h['time_s']:.2f} / {m['time_s']:.2f} = {r:.2f}" for (h, m), r in zip(pairs, ratios, strict=True)
+    )
+    gate = "reported ([fast] or an override: not gated)"
+    if default:
+        gate = f"at most {limit:g}x ({frame} frame)" if limit != 1.0 else f"hgam no slower ({frame} frame)"
+    ok = ratio <= limit or not default
+    if len(pairs) == 1:
+        rows = [Row("time_s, median (hgam / mgcv)", each, gate, ok)]
+    else:
+        rows = [
+            Row(
+                f"time ratio, median of {len(pairs)} pairs",
+                f"{ratio:.2f} (from {min(ratios):.2f} to {max(ratios):.2f})",
+                gate,
+                ok,
+            ),
+            Row("time_s, each pair (hgam / mgcv)", each, "reported", True),
+        ]
+    peaks = f"{max(h['peak_rss_mb'] for h in hs):.0f} / {max(m['peak_rss_mb'] for _, m in pairs):.0f}"
+    return [*rows, _memory_row(hs, "peak_rss_mb (hgam / mgcv)", peaks)]
+
+
+def _memory_row(hs: list[dict[str, Any]], name: str, value: str) -> Row:
+    frame = hs[0].get("frame", "synthetic")
+    default = all(default_configuration(h) for h in hs)
+    gate_n = MEMORY_GATE_N_BY_FRAME.get(frame, MEMORY_GATE_N)
+    gated = hs[0]["n"] >= gate_n and default
+    gate = "hgam <= 8192 MB"
+    if not gated:
+        gate = (
+            f"reported (gated at {gate_n:.0e} rows)"
             if default
-            else "reported ([fast] or an override: not gated)",
-            ratio <= limit or not default,
+            else "reported ([fast] or an override: not gated)"
+        )
+    peak = max(h["peak_rss_mb"] for h in hs)
+    return Row(name, value, gate, peak <= MEMORY_GATE_MB or not gated)
+
+
+def alone_rows(hs: list[dict[str, Any]]) -> list[Row]:
+    """The rows of a rung mgcv cannot fit on the machine (docs/PLAN.md, stop rules): hgam's own convergence
+    and rank, its time (reported: there is nothing to compare it with) and the memory gate."""
+    times = [h["time_s"] for h in hs]
+    return [
+        Row("n", f"{hs[0]['n']}", "equal in every run", len({h["n"] for h in hs}) == 1),
+        Row("converged", str(all(h["converged"] for h in hs)), "every run", all(h["converged"] for h in hs)),
+        Row(
+            "rank",
+            f"{hs[0]['rank']} of {hs[0]['n_coef']}",
+            "full in every run",
+            all(h["rank"] == h["n_coef"] for h in hs),
+        ),
+        Row(
+            f"time_s, median of {len(hs)} runs",
+            f"{statistics.median(times):.2f} (from {min(times):.2f} to {max(times):.2f})",
+            "reported (no mgcv fit)",
+            True,
+        ),
+        _memory_row(hs, "peak_rss_mb", f"{max(h['peak_rss_mb'] for h in hs):.0f}"),
+    ]
+
+
+def setup_rows(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
+    """The machine and thread settings each side recorded (``setup``), when both did. A ratio is only a
+    comparison of the two programs if these are the same, so they are checked. The BLAS each side runs on is
+    shown and not checked: it is part of the install a user gets."""
+    a, b = h.get("setup"), m.get("setup")
+    if not a or not b:
+        return []
+    rows = [
+        Row(name, f"{a[key]} / {b[key]}", "equal", a[key] == b[key])
+        for key, name in (
+            ("cpu", "processor"),
+            ("cores", "cores"),
+            ("nthreads", "nthreads"),
+            ("OPENBLAS_NUM_THREADS", "OPENBLAS_NUM_THREADS"),
+            ("OMP_NUM_THREADS", "OMP_NUM_THREADS"),
         )
     ]
-    gate_n = MEMORY_GATE_N_BY_FRAME.get(frame, MEMORY_GATE_N)
-    gated = h["n"] >= gate_n and default
-    rows.append(
-        Row(
-            "peak_rss_mb (hgam / mgcv)",
-            f"{h['peak_rss_mb']:.0f} / {m['peak_rss_mb']:.0f}",
-            "hgam <= 8192 MB"
-            if gated
-            else (
-                f"reported (gated at {gate_n:.0e} rows)"
-                if default
-                else "reported ([fast] or an override: not gated)"
-            ),
-            h["peak_rss_mb"] <= MEMORY_GATE_MB or not gated,
-        )
-    )
-    return rows
+    return [*rows, Row("BLAS", f"{a['blas']} / {b['blas']}", "reported", True)]
+
+
+def pair_rows(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> list[Row]:
+    """Every row for ``pairs``: the first pair's in full, then one row for each later pair saying whether its
+    own key results and set-up meet the same gates, then the time and memory over all of them."""
+
+    def held(h: dict[str, Any], m: dict[str, Any]) -> list[Row]:
+        return setup_rows(h, m) + key_result_rows(h, m) + summary_rows(h, m)
+
+    first = pairs[0]
+    rows = held(*first) + deviance_rows(*first)
+    for i, (h, m) in enumerate(pairs[1:], start=2):
+        missed = [r.quantity for r in held(h, m) if not r.ok]
+        if h["n"] != first[0]["n"] or h.get("frame") != first[0].get("frame"):
+            missed.append("same frame as pair 1")
+        text = "every gate met" if not missed else f"missed: {', '.join(missed)}"
+        rows.append(Row(f"set-up and key results, pair {i}", text, "as above", not missed))
+    return rows + paired_time_rows(pairs)
 
 
 def table(rows: list[Row]) -> str:
@@ -206,18 +292,30 @@ def table(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def _read(path: str) -> dict[str, Any]:
+    with open(path) as fh:
+        return json.load(fh)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 2:
+    alone = args[:1] == ["--alone"]
+    if alone:
+        args = args[1:]
+    if not args or (not alone and len(args) % 2):
         print(__doc__, file=sys.stderr)
         return 2
-    with open(args[0]) as fh:
-        h = json.load(fh)
-    with open(args[1]) as fh:
-        m = json.load(fh)
-    rows = key_result_rows(h, m) + summary_rows(h, m) + deviance_rows(h, m) + run_time_rows(h, m)
+    records = [_read(path) for path in args]
+    h = records[0]
+    if alone:
+        rows = alone_rows(records)
+        against = "alone (mgcv is not fitted at this size)"
+    else:
+        rows = pair_rows(list(zip(records[::2], records[1::2], strict=True)))
+        against = f"against mgcv {records[1].get('version', '?')} ({records[1].get('r', 'R version ?')})"
     print(f"## Large-frame benchmark, n = {h['n']}, {h.get('frame', 'synthetic')} frame\n")
-    print(f"hgam {h.get('version', '?')} against mgcv {m.get('version', '?')}.\n")
+    versions = ", ".join(f"{k} {h[k]}" for k in ("python", "numpy", "scipy", "numba") if h.get(k))
+    print(f"hgam {h.get('version', '?')}{f' ({versions})' if versions else ''} {against}.\n")
     if "kernel" in h:
         print(
             f"hgam's X'WX: compiled kernel {'on' if h['kernel'] else 'off'} (extra 'fast'), "

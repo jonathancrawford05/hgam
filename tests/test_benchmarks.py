@@ -154,6 +154,105 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     assert not next(r for r in rows if r.quantity == "frame").ok
 
 
+def test_compare_judges_time_on_the_median_pair(run_4000, compare, load_fixture, tmp_path, capsys):
+    """Several pairs (docs/PLAN.md 0.6, slice 1): the gate is on the median of the per-pair ratios, and the
+    key results, the set-up and hgam's largest peak are held on every pair."""
+    setup = {
+        "cpu": "a processor",
+        "cores": 4,
+        "nthreads": 1,
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "blas": "some BLAS",
+    }
+    base = dict(run_4000, kernel=False, kernel_all_rows=False, distinct_share=0.9, frame="synthetic")
+    h = dict(base, time_s=10.0, setup=setup)
+    m = dict(load_fixture("bench_large_frame_4000"), peak_rss_mb=1.0, setup=dict(setup, blas="another"))
+
+    def run(pairs) -> tuple[int, str]:
+        files = []
+        for i, records in enumerate(pairs):
+            for side, record in zip("hm", records, strict=True):
+                files.append(str(tmp_path / f"{side}{i}.json"))
+                Path(files[-1]).write_text(json.dumps(record))
+        code = compare.main(files)
+        return code, capsys.readouterr().out
+
+    def ratios(*values, **h_fields):
+        return [(dict(h, **h_fields), dict(m, time_s=10.0 / r)) for r in values]
+
+    # One slow pair does not miss the gate, and two do, whichever pairs they are.
+    code, text = run(ratios(9.0, 1.0, 1.2))
+    assert code == 0 and "1.20 (from 1.00 to 9.00)" in text
+    assert run(ratios(1.0, 9.0, 3.0))[0] == 1
+    # The key results of a later pair are held as the first's are.
+    pairs = ratios(1.0, 1.0, 1.0)
+    pairs[2] = (pairs[2][0], dict(pairs[2][1], eta=[v + 2e-3 for v in m["eta"]]))
+    code, text = run(pairs)
+    assert code == 1 and "missed: eta, max abs" in text
+    # Unequal thread settings are not a comparison of the two programs; the BLAS is shown, not held.
+    pairs = ratios(1.0, 1.0, 1.0)
+    pairs[1] = (pairs[1][0], dict(pairs[1][1], setup=dict(setup, OMP_NUM_THREADS="4")))
+    code, text = run(pairs)
+    assert code == 1 and "missed: OMP_NUM_THREADS" in text
+    # hgam's largest peak is the one the memory gate holds.
+    big = [(dict(p, n=30_000_000), dict(q, n=30_000_000)) for p, q in ratios(1.0, 1.0, 1.0)]
+    assert run(big)[0] == 0
+    big[1] = (dict(big[1][0], peak_rss_mb=9000.0), big[1][1])
+    code, text = run(big)
+    assert code == 1 and "Missed: peak_rss_mb (hgam / mgcv)." in text
+    # An odd number of files is not a list of pairs.
+    assert compare.main(["one.json", "two.json", "three.json"]) == 2
+
+
+def test_compare_hgam_alone(run_4000, compare, tmp_path, capsys):
+    """A size mgcv cannot fit: hgam's convergence, rank and memory are held, and its time is reported."""
+    h = dict(run_4000, kernel=False, kernel_all_rows=False, distinct_share=0.9, n=30_000_000)
+    path = tmp_path / "h.json"
+    for change, code in (({}, 0), ({"peak_rss_mb": 9000.0}, 1), ({"converged": False}, 1)):
+        path.write_text(json.dumps(dict(h, **change)))
+        assert compare.main(["--alone", str(path), str(path)]) == code, change
+        assert "not fitted at this size" in capsys.readouterr().out
+
+
+def test_pairs_runs_the_two_sides_in_turn(tmp_path, capfd, load_fixture):
+    """``pairs.py`` with a stand-in for ``Rscript`` that writes mgcv's committed record of the same frame: the
+    order of the runs, one thread on both sides, and the table over the pairs."""
+    pairs = _load("pairs")
+    log = tmp_path / "log"
+    stub = tmp_path / "rscript.py"
+    fixture = tmp_path / "mgcv.json"
+    record = dict(load_fixture("bench_large_frame_4000"), time_s=1e6, times_s=[1e6], peak_rss_mb=1.0)
+    fixture.write_text(json.dumps(record))
+    stub.write_text(
+        "import os, pathlib, shutil, sys\n"
+        "script, n, out, repeats = sys.argv[1:]\n"
+        "assert not list(pathlib.Path(out).parent.glob('hgam-' + out.split('-')[-1]))\n"
+        "line = ' '.join([script, n, repeats, os.environ['OMP_NUM_THREADS']]) + chr(10)\n"
+        f"open({str(log)!r}, 'a').write(line)\n"
+        f"shutil.copy({str(fixture)!r}, out)\n"
+    )
+    out = tmp_path / "out"
+    code = pairs.main(
+        ["--n", "4000", "--pairs", "2", "--out", str(out), "--rscript", f"{sys.executable} {stub}"]
+    )
+    text = capfd.readouterr().out
+    assert code == 0, text
+    assert log.read_text().splitlines() == ["benchmarks/large_frame.R 4000 1 1"] * 2
+    assert sorted(p.name for p in out.iterdir()) == [
+        "hgam-1.json",
+        "hgam-2.json",
+        "mgcv-1.json",
+        "mgcv-2.json",
+    ]
+    h = json.loads((out / "hgam-2.json").read_text())
+    assert len(h["times_s"]) == 1
+    assert h["setup"]["OPENBLAS_NUM_THREADS"] == h["setup"]["OMP_NUM_THREADS"] == "1"
+    assert "time ratio, median of 2 pairs" in text and "All gates met." in text
+    with pytest.raises(SystemExit):
+        pairs.main(["--n", "4000", "--out", str(out), "--frame", "production", "--whole-years"])
+
+
 def test_compare_summary_rows(compare):
     """The production records' smooth-term rows (0.3 slice 9, seventh step): Ref.df exact, Chi.sq 1% and
     the p-value gate on every row when mgcv's R zeroes chol's trailing rows; otherwise the re rows and the

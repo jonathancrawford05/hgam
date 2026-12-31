@@ -1,5 +1,14 @@
 # Development session log
 
+## 2026-12-31 (hundred-and-twenty-seventh slice): PLAN 0.6 slice 1, both sides timed on one machine
+
+Jonathan, 2026-12-30: "Start hgam 0.6". `benchmarks/pairs.py` runs mgcv and hgam in turn, three pairs, a process
+each; `compare.py` takes the pairs and gates time on the median of their ratios (finding 0005, section 1), key results
+on every pair, and equal processor, cores and thread settings, which both records now carry with the BLAS. `bench.yml`
+is one job: `pairs.py`, with mgcv through `docker run` on the pinned image, and hgam alone from 3 x 10^7. No change to
+`src/`. Tier 1, 10^5 rows, one thread: ratios 0.90, 1.00 and 0.91, eta 1.6e-6. Tests: 1570 + 7 skipped -> 1573 + 7
+skipped without Numba. Left for Jonathan: the matching PRIORITIES wording, and the ladder under the new `bench`.
+
 ## 2026-12-28 (hundred-and-twenty-sixth slice): release 0.5.1, and the size of the `cs` order dependence
 
 Jonathan, 2026-12-28: "Look into the cs fits" (four that the second review of PR #141 found outside the eta gate on

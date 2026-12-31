@@ -80,6 +80,16 @@ peak_rss_mb <- function() {
   as.numeric(trimws(system2("ps", c("-o", "rss=", "-p", Sys.getpid()), stdout = TRUE))[1]) / 1024
 }
 
+# The machine, the BLAS and the thread settings of this run, as large_frame.py's setup_record records hgam's.
+# compare.py checks that both sides had the same machine and thread counts.
+bench_setup <- function() {
+  cpu <- if (file.exists("/proc/cpuinfo")) grep("^model name", readLines("/proc/cpuinfo"), value = TRUE) else character(0)
+  list(cpu = if (length(cpu)) trimws(sub("^[^:]*:", "", cpu[1])) else Sys.info()[["machine"]],
+       cores = parallel::detectCores(), nthreads = 1L,
+       OPENBLAS_NUM_THREADS = Sys.getenv("OPENBLAS_NUM_THREADS"), OMP_NUM_THREADS = Sys.getenv("OMP_NUM_THREADS"),
+       blas = basename(extSoftVersion()[["BLAS"]]))
+}
+
 # What both sides record about a fit of the n-row frame, apart from time and memory.
 bench_summary <- function(b, n) {
   rows <- bench_rows(n)
@@ -107,7 +117,8 @@ bench_run <- function(n, repeats = 3, whole_years = FALSE) {
     times[r] <- system.time(b <- bench_fit(d))[["elapsed"]]
   }
   c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
-                              frame = if (whole_years) "whole_years" else "synthetic"), bench_deviance(b))
+                              frame = if (whole_years) "whole_years" else "synthetic", setup = bench_setup()),
+    bench_deviance(b))
 }
 
 if (sys.nframe() == 0L) {

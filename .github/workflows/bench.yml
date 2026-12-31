@@ -1,9 +1,11 @@
 name: bench
 # The large-frame benchmark of docs/PLAN.md ("0.2: speed and large data"): the exit model on a synthetic frame of
-# n rows, fitted by mgcv (in the pinned oracle image) and by hgam, then compared against the key-result gates and
-# the run-time and memory gates of docs/PRIORITIES.md. With frame = production, the production formula on the
-# production-shaped frame of docs/PLAN.md ("0.3: the production specification"; benchmarks/production_frame.R and
-# .py), whose summary() rows, the re rows included, compare.py gates against the pinned image's mgcv.
+# n rows, fitted by mgcv (in the pinned oracle image) and by hgam in turn on one runner, three pairs of runs
+# (benchmarks/pairs.py; docs/PLAN.md 0.6, slice 1), then compared against the key-result gates and the run-time
+# and memory gates of docs/PRIORITIES.md. Time is judged on the median of the three per-pair ratios. With frame =
+# production, the production formula on the production-shaped frame of docs/PLAN.md ("0.3: the production
+# specification"; benchmarks/production_frame.R and .py), whose summary() rows, the re rows included, compare.py
+# gates against the pinned image's mgcv.
 # Dispatched by hand only; never on pull requests.
 on:
   workflow_dispatch:
@@ -35,90 +37,66 @@ on:
 permissions:
   contents: read
 
-# The one-thread gate compares single-threaded BLAS and OpenMP on both sides: mgcv's nthreads = 1 does not limit R's
+# benchmarks/pairs.py sets one BLAS and one OpenMP thread on both sides: mgcv's nthreads = 1 does not limit R's
 # BLAS, and hgam's nthreads=1 limits BLAS only through the optional threadpoolctl extra.
 env:
-  OPENBLAS_NUM_THREADS: "1"
-  OMP_NUM_THREADS: "1"
+  # The pinned oracle image, as in ci.yml.
+  IMAGE: ghcr.io/jonathancrawford05/r-gam-base@sha256:2c27ebf1893e1f3214bd89bbbfc2a88a92b6423795732f0e57d7d88f54c4ccab
 
 jobs:
-  mgcv:
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    container:
-      image: ghcr.io/jonathancrawford05/r-gam-base@sha256:2c27ebf1893e1f3214bd89bbbfc2a88a92b6423795732f0e57d7d88f54c4ccab
-    steps:
-      - uses: actions/checkout@v4
-      - shell: bash
-        env:
-          N: ${{ inputs.n }}
-          FRAME: ${{ inputs.frame }}
-          WHOLE: ${{ inputs.whole_years }}
-        run: |
-          [[ "$N" =~ ^[1-9][0-9]*$ ]] || { echo "n: not a positive integer: $N"; exit 1; }
-          if [ "$FRAME" = "production" ]; then
-            [ "$WHOLE" != "true" ] || { echo "whole_years: not defined for the production frame"; exit 1; }
-            Rscript benchmarks/production_frame.R "$N" mgcv.json
-            exit
-          fi
-          [ "$FRAME" = "synthetic" ] || { echo "frame: not synthetic or production: $FRAME"; exit 1; }
-          if [ "$WHOLE" = "true" ]; then frame=(3 whole-years); else frame=(); fi
-          Rscript benchmarks/large_frame.R "$N" mgcv.json "${frame[@]}"
-      - uses: actions/upload-artifact@v4
-        with: { name: bench-mgcv, path: mgcv.json, if-no-files-found: error }
-
-  hgam:
+  bench:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       # Inputs reach the shell through env, never by expression expansion, and are checked before use.
-      - shell: bash
+      - name: Check the inputs
+        shell: bash
+        env:
+          N: ${{ inputs.n }}
+          FRAME: ${{ inputs.frame }}
+          WHOLE: ${{ inputs.whole_years }}
+          EXTRAS: ${{ inputs.extras }}
+          SHARE: ${{ inputs.distinct_share }}
+        run: |
+          [[ "$N" =~ ^[1-9][0-9]*$ ]] || { echo "n: not a positive integer: $N"; exit 1; }
+          [[ "$FRAME" =~ ^(synthetic|production)$ ]] || { echo "frame: not synthetic or production: $FRAME"; exit 1; }
+          [ -z "$EXTRAS" ] || [[ "$EXTRAS" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || { echo "extras: not a comma-separated list: $EXTRAS"; exit 1; }
+          [ -z "$SHARE" ] || [[ "$SHARE" =~ ^(0?\.[0-9]+|1(\.0*)?)$ ]] || { echo "distinct_share: not a number in (0, 1]: $SHARE"; exit 1; }
+          if [ "$FRAME" = "production" ]; then
+            [ "$WHOLE" != "true" ] || { echo "whole_years: not defined for the production frame"; exit 1; }
+            [ -z "$SHARE" ] || { echo "distinct_share: not an option of production_frame.py"; exit 1; }
+          fi
+      - name: Install hgam
+        shell: bash
         env:
           EXTRAS: ${{ inputs.extras }}
         run: |
           args=(--extra dev)
           if [ -n "$EXTRAS" ]; then
-            [[ "$EXTRAS" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || { echo "extras: not a comma-separated list: $EXTRAS"; exit 1; }
             IFS=, read -ra names <<< "$EXTRAS"
             for x in "${names[@]}"; do args+=(--extra "$x"); done
           fi
           uv sync "${args[@]}"
-      - shell: bash
+      - name: Pull the pinned image
+        run: docker pull --quiet "$IMAGE"
+      # shell: bash adds -o pipefail, so a missed gate's non-zero exit fails the step through tee.
+      - name: Run the pairs
+        shell: bash
         env:
           N: ${{ inputs.n }}
           FRAME: ${{ inputs.frame }}
-          SHARE: ${{ inputs.distinct_share }}
           WHOLE: ${{ inputs.whole_years }}
+          SHARE: ${{ inputs.distinct_share }}
         run: |
-          [[ "$N" =~ ^[1-9][0-9]*$ ]] || { echo "n: not a positive integer: $N"; exit 1; }
-          if [ "$FRAME" = "production" ]; then
-            [ "$WHOLE" != "true" ] || { echo "whole_years: not defined for the production frame"; exit 1; }
-            [ -z "$SHARE" ] || { echo "distinct_share: not an option of production_frame.py"; exit 1; }
-            uv run --no-sync python benchmarks/production_frame.py --n "$N" --out hgam.json
-            exit
-          fi
-          [ "$FRAME" = "synthetic" ] || { echo "frame: not synthetic or production: $FRAME"; exit 1; }
-          extra=()
-          if [ "$WHOLE" = "true" ]; then extra+=(--whole-years); fi
-          if [ -n "$SHARE" ]; then
-            [[ "$SHARE" =~ ^(0?\.[0-9]+|1(\.0*)?)$ ]] || { echo "distinct_share: not a number in (0, 1]: $SHARE"; exit 1; }
-            extra+=(--distinct-share "$SHARE")
-          fi
-          uv run --no-sync python benchmarks/large_frame.py --n "$N" --out hgam.json "${extra[@]}"
+          args=(--n "$N" --frame "$FRAME" --out bench_out)
+          if [ "$WHOLE" = "true" ]; then args+=(--whole-years); fi
+          if [ -n "$SHARE" ]; then args+=(--distinct-share "$SHARE"); fi
+          # mgcv was killed at 3 x 10^7 rows on this runner (finding 0003), so hgam is timed alone from there.
+          if [ "$N" -ge 30000000 ]; then args+=(--alone); fi
+          rscript="docker run --rm --volume $PWD:/work --workdir /work --env OPENBLAS_NUM_THREADS --env OMP_NUM_THREADS --entrypoint Rscript $IMAGE"
+          uv run --no-sync python benchmarks/pairs.py "${args[@]}" --rscript "$rscript" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: { name: bench-hgam, path: hgam.json, if-no-files-found: error }
-
-  compare:
-    needs: [mgcv, hgam]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: actions/download-artifact@v4
-        with: { pattern: bench-*, merge-multiple: true }
-      - run: uv sync --extra dev
-      # shell: bash adds -o pipefail, so compare.py's non-zero exit on a missed gate fails the step through tee.
-      - shell: bash
-        run: uv run python benchmarks/compare.py hgam.json mgcv.json | tee -a "$GITHUB_STEP_SUMMARY"
+        if: always()
+        with: { name: bench, path: bench_out, if-no-files-found: ignore }

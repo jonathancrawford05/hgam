@@ -392,6 +392,8 @@ runs when a slice asks for them under "Questions for Jonathan".
    `distinct_share` inputs. At 3 x 10^7 mgcv is left out from the start and hgam is timed alone, three times: three
    pairs there would not fit the 6-hour job limit, and mgcv was killed on the runner after 1 h 27 m in 0.2's final
    ladder (the stop rule above). Re-measure the 0.2 ladder under it, so later slices start from a fair baseline.
+   (Built 2026-12-31: `benchmarks/pairs.py` runs the pairs and `bench.yml` calls it. The ladder is still to be
+   measured under it.)
 2. **Memory at 3 x 10^7.** Profile the default fit's peak (tier 1, `tracemalloc` and sampled RSS, as in finding
    0003) and cut it to 7000 MB or less without changing results.
 3. **Threads (finding 0004).** A thread pool over the `XWXd` sub-blocks, ordered by cost as mgcv does; row blocks for

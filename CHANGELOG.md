@@ -18,8 +18,9 @@ one-thread fit are 0.5.1's bit for bit on the made-up frames compared. Every gat
 ### Changed
 
 - **`nthreads=k` no longer means k threads for the math library (BLAS).** Until 0.5.1 it did, which helped little and
-  could change a fit's last digits. BLAS now stays on one thread while a fit runs, so a fit at k > 1 can differ from
-  0.5.1's in its last digits and equals the one at `nthreads=1`.
+  could change a fit's last digits. With `hgam[threads]`, BLAS now stays on one thread while a fit runs, whatever k is, so
+  a fit at k > 1 can differ from 0.5.1's in its last digits and equals the one at `nthreads=1`. Without
+  `hgam[threads]`, nothing changes: `nthreads` above 1 is refused, and `OPENBLAS_NUM_THREADS=1` still has to be set.
 - **Less memory.** The default fit of the made-up frame at 30 million rows peaks at 6.6 GB, against 7.8 GB for 0.5.1.
 - **A faster linear predictor.** A discrete `bam` fit works it out for interactions such as `ti()` in about a third of
   the time. As a whole that step takes a little under half the time it did, and is about 6% of a one-thread fit.

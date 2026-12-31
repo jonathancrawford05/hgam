@@ -106,5 +106,9 @@ So four threads take 59% of the one-thread time on the default install and 46% w
 On whole years, where the row reduction leaves little X'WX to do, the gain is about a fifth to a quarter. What is not
 threaded (X beta, encoding, binning, the deviance) sets the limit; mgcv does not thread X beta either.
 
+At 0.6.0, with slice 5's faster X beta (tier 1, same machine type, two fits each): the default install takes 68.5 and
+68.8 s on one thread and 40.1 and 39.8 s on four (58%), and `[fast]` with `kernel_all_rows=True` 59.5 and 59.9 s and 25.0
+and 25.2 s (42%). These are the README's figures.
+
 **Memory.** The default fit at 3 x 10^7 on four threads peaks at 6590 MB at tier 1 (with slice 5's X beta change), against
 6538 MB on one thread (without it).

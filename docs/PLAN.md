@@ -396,10 +396,11 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
    under it: finding 0003, "The 0.2 ladder on one machine".)
 2. **Memory at 3 x 10^7.** Profile the default fit's peak (tier 1, `tracemalloc` and sampled RSS, as in finding
    0003) and cut it to 7000 MB or less without changing results. (Built 2026-12-31: 6538 MB at tier 1; finding 0003,
-   "fifth step". Tier 3 is still to be measured.)
+   "fifth step". Tier 3: 6571 MB.)
 3. **Threads (finding 0004).** A thread pool over the `XWXd` sub-blocks, ordered by cost as mgcv does; row blocks for
    `diag_xvx`; `nthreads` wired through `bam()`. Identity tests against `nthreads=1`. Measure 1, 2 and 4 threads at
-   tier 1, and peak memory at 3 x 10^7 with threads on.
+   tier 1, and peak memory at 3 x 10^7 with threads on. (Built 2026-12-31; finding 0004, "As built". Four threads take
+   59% of one thread's time at 10^6 on the default install and 46% with `[fast]` on every row, bit for bit the same.)
 4. **The four-thread rung.** A `bench` input `nthreads` that sets both sides (hgam's `nthreads`, mgcv's `nthreads`,
    and `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS`), defaulting to 1. Propose the PRIORITIES row from item 3 for
    Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads.

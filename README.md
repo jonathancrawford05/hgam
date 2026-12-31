@@ -15,8 +15,8 @@ pip install hgam
 ```
 
 Python 3.12 or later; the only dependencies are NumPy and SciPy. `pip install "hgam[threads]"` adds threadpoolctl
-for `hgam.bam(..., nthreads=)` and `pip install "hgam[fast]"` adds Numba (see "Run time" below). Changes between releases are in
-[CHANGELOG.md](https://github.com/jonathancrawford05/hgam/blob/main/CHANGELOG.md).
+for `hgam.bam(..., nthreads=)` and `predict(..., n_threads=)`, and `pip install "hgam[fast]"` adds Numba (see
+"Run time" below). Changes between releases are in [CHANGELOG.md](https://github.com/jonathancrawford05/hgam/blob/main/CHANGELOG.md).
 
 ## Usage
 
@@ -84,13 +84,21 @@ construction, and has the same choice. `ts` treats both alike. `bs="cr"` with `s
 On the exit model, `hgam.bam` is faster than mgcv's `bam` when OpenBLAS runs on one thread and slower on its
 default of one thread per core, because the products inside the fit are small
 ([docs/findings/0002-exit-benchmark.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/findings/0002-exit-benchmark.md)). With the optional extra
-`hgam[threads]` (threadpoolctl), `hgam.bam(..., nthreads=1)`, the default as in mgcv, caps BLAS at one thread for
-the length of the fit. The cap is process-wide while the fit runs. Without the extra, BLAS keeps its own thread
+`hgam[threads]` (threadpoolctl), `hgam.bam` caps BLAS at one thread for the length of the fit. The cap is process-wide while the fit runs. Without the extra, BLAS keeps its own thread
 count; set the variable before Python starts:
 
 ```bash
 OPENBLAS_NUM_THREADS=1 python your_script.py
 ```
+
+### Threads
+
+`hgam.bam(..., nthreads=4)` forms the weighted cross products, the main cost of a large fit, on four threads. It
+needs `hgam[threads]` and works with or without `hgam[fast]`. The fit is the same to the last bit whatever
+the number of threads. `fit.predict(..., se_fit=True, n_threads=4)` does the same for standard errors on new data.
+On the made-up benchmark frame of a million rows, on a 4-core machine, four threads took 44 s against 74 s for one,
+and with `hgam[fast]` and `kernel_all_rows=True` 29 s against 63 s. A frame with few distinct rows gains less, about a
+fifth to a quarter, since there is little left to split.
 
 ### Speed and memory
 

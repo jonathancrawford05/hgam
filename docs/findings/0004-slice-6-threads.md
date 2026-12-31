@@ -1,7 +1,8 @@
 # 0004: Slice 6 (threads), design note
 
-Status: proposal, no code (Jonathan's request on PR #105, 2026-12-11). The gate change at the end is Jonathan's decision.
-It is drafted here, not applied.
+Status: built in 0.6 slice 3 (2026-12-31); "As built" at the end says what came out differently. The design note below is
+as written on 2026-12-11 (Jonathan's request on PR #105). The gate change it drafts is Jonathan's decision and is not
+applied.
 
 ## Why slice 6 cannot move today's gate
 
@@ -71,3 +72,36 @@ and `OMP_NUM_THREADS` equal to k. mgcv threads its `XWXd` sub-blocks, and hgam w
 sub-blocks."
 
 `bench.yml` would gain a `threads` input that sets all three on both jobs.
+
+## As built (0.6 slice 3, 2026-12-31)
+
+- **X'WX with `[fast]`**: `discrete_ops.xwxd` gives the term pairs to a pool of threads, costliest first by mgcv's own
+  `Cost` (`XWXd0`). A unit is a term pair, not a sub-block, since the compiled loops form a pair's sub-blocks in one pass.
+- **X'WX without `[fast]`**: the design note expected BLAS threads only. Instead the blocks of rows, whose size never
+  depended on the thread count, are formed on the pool with BLAS at one thread and added in their order. So the default
+  install gains too, and its result no longer depends on the number of threads.
+- **`diag_xvx`** (predict's standard errors): blocks of rows on the pool, through `GamFit.predict(..., n_threads=)`, the
+  name `predict.bam` uses.
+- **BLAS is held at one thread whatever `nthreads` is.** Until 0.5 `nthreads=k` meant k BLAS threads. mgcv's help for
+  `bam` advises against threads on both levels, and BLAS's sums change with its thread count.
+
+**Identity.** Every number is the one-thread fit's bit for bit (coefficients, eta, smoothing parameters, Vp, per-term
+edf, predict's eta and se), at 2 and 4 threads, on both frames, with and without `[fast]`:
+`tests/test_nthreads.py`, and every run in the table below.
+
+**Time** (synthetic frame unless stated, 10^6 rows, tier 1: 4 cores, nothing else running, BLAS on one thread; seconds of
+each of two fits):
+
+| path | 1 thread | 2 threads | 4 threads |
+|---|---|---|---|
+| default install | 74.9, 73.8 | 55.1, 55.2 | 43.7, 43.7 |
+| `[fast]`, `kernel_all_rows=True` | 62.7, 62.8 | 40.6, 41.9 | 28.6, 29.6 |
+| default install, whole years | 11.6, 11.5 | 10.1, 9.9 | 9.7, 8.7 |
+| `[fast]`, whole years | 8.7, 8.7 | 7.7, 7.2 | 6.5, 6.5 |
+
+So four threads take 59% of the one-thread time on the default install and 46% with the compiled loops on every row.
+On whole years, where the row reduction leaves little X'WX to do, the gain is about a fifth to a quarter. What is not
+threaded (X beta, encoding, binning, the deviance) sets the limit; mgcv does not thread X beta either.
+
+**Memory.** The default fit at 3 x 10^7 on four threads peaks at 6590 MB at tier 1 (with slice 5's X beta change), against
+6538 MB on one thread (without it).

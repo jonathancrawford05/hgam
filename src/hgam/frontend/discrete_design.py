@@ -38,6 +38,10 @@ dense rows are gathered (:meth:`CompactDesign._indexed_cross_products`). At p = 
 with the production formula's by block indexed too, 620.6 s at 9 x 10^6 instead of 1022.3 s (finding 0006,
 "Slice 9, sixth step").
 
+These block loops and :meth:`CompactDesign.diag_xvx`'s run on the pool of threads a fit or a prediction opens
+(``nthreads``, :mod:`hgam.engine.parallel`). Each block is formed on one thread and the blocks are added in
+their order, so the numbers are those of one thread.
+
 The distinct-row reduction (:class:`DistinctRows`) is hgam's own step, not mgcv's (Jonathan's option (c)
 on PR #93): ``X'WX``, ``X'Wz``, ``X beta`` and ``diag(X V X')`` depend on a data row only through its row
 of the index columns the design refers to, so :meth:`CompactDesign.cross_products` sums ``w`` and ``w z``
@@ -49,7 +53,8 @@ gather them back. :meth:`CompactDesign.diag_xvx` over every term is chunked dens
 
 import contextlib
 import contextvars
-from collections.abc import Iterator, Mapping
+import threading
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -70,6 +75,7 @@ from hgam.engine.gam_term_build import (
     ti_term_knots,
 )
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec
+from hgam.engine.parallel import ordered_map
 from hgam.errors import HgamNotImplementedError, HgamValidationError
 from hgam.frontend.discrete import (
     DiscreteIndex,
@@ -264,8 +270,12 @@ class CompactDesign:
         k_all = None if self.rows is None else self._k_rows
         n = self.k.shape[0] if self.rows is None else self.rows.size
         d = np.empty(n, dtype=np.float64)
-        for start, stop, xt in self._blocks_t(block_rows, k_all):
+
+        def block(start: int, stop: int, xt: np.ndarray) -> None:
             d[start:stop] = np.einsum("ij,ij->j", V @ xt, xt)
+
+        for _ in self._map_blocks(block, block_rows, k_all):
+            pass
         return d if self.rows is None else d[self.rows.inverse]
 
     @cached_property
@@ -399,9 +409,14 @@ class CompactDesign:
             return self._indexed_cross_products(w, wz, block_rows, k_all)
         xx = np.zeros((p, p), dtype=np.float64)
         xy = np.zeros(p, dtype=np.float64)
-        for start, stop, xt in self._blocks_t(block_rows, k_all):
-            xx += (xt * w[start:stop]) @ xt.T
-            xy += xt @ wz[start:stop]
+
+        def block(start: int, stop: int, xt: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            return (xt * w[start:stop]) @ xt.T, xt @ wz[start:stop]
+
+        # Added in the blocks' order whatever the number of threads, so the sums are the same.
+        for xx_b, xy_b in self._map_blocks(block, block_rows, k_all):
+            xx += xx_b
+            xy += xy_b
         return xx, xy
 
     def _indexed_cross_products(
@@ -468,22 +483,24 @@ class CompactDesign:
             rows = block_rows if block_rows is not None else max(1, CHUNK_BYTES // (8 * p_d))
             rows = min(rows, max(n, 1))
             XT = self._transposed_marginals()
-            buffer = np.empty((p_d, rows), dtype=np.float64)
-            w_buffer = np.empty((rows, p_d), dtype=np.float64)
+            local_buffers = threading.local()
             ones = np.ones(rows, dtype=np.float64)
             indptr = np.arange(rows + 1, dtype=index.dtype)
-            for start in range(0, n, rows):
+
+            def chunk(start: int) -> tuple[np.ndarray, np.ndarray, list[np.ndarray]]:
                 stop = min(n, start + rows)
                 nb = stop - start
                 full = nb == rows
-                out = buffer if full else np.empty((p_d, nb), dtype=np.float64)
+                if not hasattr(local_buffers, "x"):
+                    local_buffers.x = np.empty((p_d, rows), dtype=np.float64)
+                    local_buffers.w = np.empty((rows, p_d), dtype=np.float64)
+                out = local_buffers.x if full else np.empty((p_d, nb), dtype=np.float64)
                 xt = self._rows_t(start, stop, XT, out, k_all, terms=others, lpip=local_t)
                 # The weighted rows, rows by columns (C order), so the sparse product below reads them in
                 # place; written once, they serve X'WX as well.
-                wx = w_buffer if full else np.empty((nb, p_d), dtype=np.float64)
+                wx = local_buffers.w if full else np.empty((nb, p_d), dtype=np.float64)
                 np.multiply(xt.T, w[start:stop, None], out=wx)
-                xx_dd += wx.T @ xt.T
-                xy_d += xt @ wz[start:stop]
+                scattered = []
                 for j in indexed:
                     # Row r of the chunk adds its weighted row (times its by value, if any) to row
                     # kcol[j][r] of S_j: one entry per column, so the CSC arrays are the index itself.
@@ -491,7 +508,15 @@ class CompactDesign:
                     scatter = sparse.csc_matrix(
                         (data, kcol[j][start:stop], indptr[: nb + 1]), shape=(nr[j], nb)
                     )
-                    s_j[j] += scatter @ wx
+                    scattered.append(scatter @ wx)
+                return wx.T @ xt.T, xt @ wz[start:stop], scattered
+
+            # Added in the chunks' order whatever the number of threads, so the sums are the same.
+            for xx_b, xy_b, scattered in ordered_map(chunk, range(0, n, rows)):
+                xx_dd += xx_b
+                xy_d += xy_b
+                for j, s_b in zip(indexed, scattered, strict=True):
+                    s_j[j] += s_b
 
         p_all = self.n_coef
         xx = np.zeros((p_all, p_all), dtype=np.float64)
@@ -542,6 +567,35 @@ class CompactDesign:
         for _, _, xt in self._blocks_t(block_rows):
             r = np.linalg.qr(np.vstack([r, xt.T @ basis]), mode="r")
         return r if r.shape[0] else np.zeros((min(1, q), q), dtype=np.float64)
+
+    def _map_blocks[R](
+        self,
+        work: Callable[[int, int, np.ndarray], R],
+        block_rows: int | None = None,
+        k_all: np.ndarray | None = None,
+    ) -> Iterator[R]:
+        """``work(start, stop, X_b')`` for each block of :meth:`_blocks_t`, in order, on the open pool of
+        threads if there is one (:mod:`hgam.engine.parallel`). Each thread has its own buffer, so ``work``
+        must not return ``X_b'`` or a view of it."""
+        n = (self.k if k_all is None else k_all).shape[0]
+        rows = block_rows if block_rows is not None else max(1, CHUNK_BYTES // (8 * self.n_coef))
+        rows = min(rows, max(n, 1))
+        XT = self._transposed_marginals()
+        keep = self._keep()
+        buffers = threading.local()
+
+        def one(start: int) -> R:
+            stop = min(n, start + rows)
+            if stop - start < rows:
+                out = np.empty((self.n_coef, stop - start), dtype=np.float64)
+            else:
+                if not hasattr(buffers, "x"):
+                    buffers.x = np.empty((self.n_coef, rows), dtype=np.float64)
+                out = buffers.x
+            xt = self._rows_t(start, stop, XT, out, k_all)
+            return work(start, stop, xt if keep is None else xt[keep])
+
+        return ordered_map(one, range(0, n, rows))
 
     def _blocks_t(
         self, block_rows: int | None, k_all: np.ndarray | None = None

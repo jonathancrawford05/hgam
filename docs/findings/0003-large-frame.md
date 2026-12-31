@@ -518,10 +518,12 @@ one, so compare the ratios across rows and not the seconds.
 |---|---|---|---|---|---|---|---|---|---|
 | synthetic | 10^5 | 52976045516 | EPYC 7763 | 5.76 | 6.82 | 0.84 (0.83 to 0.85) | 2.5x | 171 / 277 | 1.5e-6 |
 | synthetic | 10^6 | 52976373138 | EPYC 7763 | 62.9 | 76.4 | 0.83 (0.82 to 0.85) | 2.5x | 377 / 895 | 1.4e-7 |
+| synthetic | 10^7 | 52976390845 | EPYC 7763 | 682.8 | 523.0 | 1.30 (1.29 to 1.31) | 2.5x | 2525 / 5260 | 2.0e-10 |
+| synthetic, hgam alone | 3 x 10^7 | 52976407797 | not in the log | 1579.3 | | | 8192 MB | 7808 | |
 | whole years | 10^7 | 52976424935 | EPYC 9V45 | 31.5 | 215.6 | 0.15 (0.14 to 0.15) | no slower | 2525 / 5754 | 3.8e-8 |
 
-All gates met. The three ratios of a run now lie within 4% of each other. The synthetic frame at 10^7 (52976390845) and
-at 3 x 10^7, hgam alone (52976407797), were still running when this was written.
+All gates met. The three ratios of a run now lie within 4% of each other. On the synthetic frame, where most rows are
+distinct, hgam is faster up to 10^6 and 30% slower at 10^7.
 
 ## The fit's memory at 3 x 10^7, fifth step (0.6 slice 2, 2026-12-31)
 
@@ -550,10 +552,13 @@ one thread:
 |---|---|---|
 | tier 3 | 0.2.0 (`016fd24`) | 7807 |
 | tier 1 (4 cores, 16 GB) | first cut (the last two items and two of the loop's vectors) | 7260 |
-| tier 1 | this step | **6538** |
+| tier 1 | this step | 6538 |
+| tier 3 | 0.5.1 (52976407797) | 7808 |
+| tier 3 | this step (52981863333, at `04f4ada`) | **6571** |
 
-The peak comes early in the second fit; the first one peaks at 5848 MB. The milestone's own figure is
-tier 3's, by a `bench` dispatch at n = 30000000.
+The peak comes early in the second fit; the first one peaks at 5848 MB (tier 1). At tier 3 the median time of three
+fits was 1068 s, against 1579 s for 0.5.1. The logs do not show whether the two runs had the same processor, so that is
+not a measurement of speed.
 
 ## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
 

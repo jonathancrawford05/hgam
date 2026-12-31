@@ -132,14 +132,30 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     for frame in ("whole_years", "private"):
         h = dict(default, frame=frame)
         assert time_ok(h, 1.0) and not time_ok(h, 1.2), frame
+        assert time_ok(dict(h, **{"setup": {"nthreads": 4}}), 1.2), frame
     # A record from before the field is the synthetic frame.
     legacy = {k: v for k, v in default.items() if k != "frame"}
     assert time_ok(legacy, 2.4) and not time_ok(legacy, 2.6)
-    # [fast], kernel_all_rows or a distinct_share override: time and memory reported, not gated.
-    for override in ({"kernel": True}, {"kernel_all_rows": True}, {"distinct_share": 1.0}):
+    # [fast], kernel_all_rows, a distinct_share override or more threads: time and memory reported, not gated.
+    threads = {"setup": {"nthreads": 4}}
+    for override in ({"kernel": True}, {"kernel_all_rows": True}, {"distinct_share": 1.0}, threads):
         h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0, **override)
         rows = compare.run_time_rows(h, dict(ref, time_s=h["time_s"] / 10))
         assert all(r.ok for r in rows) and "not gated" in rows[0].gate, override
+    # [fast] on every row and four threads: no slower than mgcv at 10^6 and 10^7, reported elsewhere.
+    four = dict(default, frame="synthetic", kernel=True, setup={"nthreads": 4})
+    for every_row in ({"kernel_all_rows": True}, {"distinct_share": 1.0}):
+        for n in (1_000_000, 10_000_000):
+            h = dict(four, n=n, **every_row)
+            assert time_ok(h, 1.0) and not time_ok(h, 1.1), (every_row, n)
+    h = dict(four, n=1_000_000, kernel_all_rows=True)
+    for other in (
+        {"n": 100_000},
+        {"kernel_all_rows": False},
+        {"setup": {"nthreads": 2}},
+        {"frame": "whole_years"},
+    ):
+        assert time_ok(dict(h, **other), 1.1), other
     # Default configuration at 3e7: the memory gate holds.
     h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0)
     assert not compare.run_time_rows(h, dict(ref, time_s=h["time_s"]))[1].ok
@@ -219,7 +235,9 @@ def test_compare_hgam_alone(run_4000, compare, tmp_path, capsys):
     for change, code in (({}, 0), ({"peak_rss_mb": 9000.0}, 1), ({"converged": False}, 1)):
         path.write_text(json.dumps(dict(h, **change)))
         assert compare.main(["--alone", str(path), str(path)]) == code, change
-        assert "not fitted at this size" in capsys.readouterr().out
+        text = capsys.readouterr().out
+        assert "not fitted at this size" in text
+        assert f"| processor | {h['setup']['cpu']} | reported | pass |" in text
 
 
 def test_pairs_runs_the_two_sides_in_turn(tmp_path, capfd, load_fixture):
@@ -258,6 +276,34 @@ def test_pairs_runs_the_two_sides_in_turn(tmp_path, capfd, load_fixture):
     assert "time ratio, median of 2 pairs" in text and "All gates met." in text
     with pytest.raises(SystemExit):
         pairs.main(["--n", "4000", "--out", str(out), "--frame", "production", "--whole-years"])
+
+
+def test_pairs_passes_nthreads_to_both_sides(tmp_path, capfd, load_fixture):
+    """``pairs.py --nthreads 2`` (docs/PLAN.md 0.6, slice 4): ``bam``'s ``nthreads`` on both sides, one BLAS
+    thread on both, and the count in both records' setup."""
+    pytest.importorskip("threadpoolctl")
+    pairs = _load("pairs")
+    stub = tmp_path / "rscript.py"
+    fixture = tmp_path / "mgcv.json"
+    setup = _load("large_frame").setup_record(nthreads=2)
+    setup |= {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    record = dict(load_fixture("bench_large_frame_4000"), time_s=1e6, times_s=[1e6], peak_rss_mb=1.0)
+    fixture.write_text(json.dumps(dict(record, setup=setup)))
+    stub.write_text(
+        "import os, shutil, sys\n"
+        "assert sys.argv[4:] == ['1', 'nthreads=2'] and os.environ['OPENBLAS_NUM_THREADS'] == '1'\n"
+        f"shutil.copy({str(fixture)!r}, sys.argv[3])\n"
+    )
+    out = tmp_path / "out"
+    code = pairs.main(
+        ["--n", "4000", "--pairs", "1", "--nthreads", "2", "--out", str(out)]
+        + ["--rscript", f"{sys.executable} {stub}"]
+    )
+    text = capfd.readouterr().out
+    assert code == 0, text
+    h = json.loads((out / "hgam-1.json").read_text())
+    assert h["setup"]["nthreads"] == 2 and h["setup"]["OPENBLAS_NUM_THREADS"] == "1"
+    assert "| nthreads | 2 / 2 | equal | pass |" in text
 
 
 def test_compare_summary_rows(compare):

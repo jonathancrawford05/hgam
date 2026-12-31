@@ -1,7 +1,7 @@
 """The one-machine benchmark (docs/PLAN.md 0.6, slice 1; docs/findings/0005-0-2-time-gate.md, section 1).
 
 Usage: ``python benchmarks/pairs.py --n N --out DIR [--frame production] [--whole-years] [--pairs 3]
-[--rscript "Rscript"] [--alone]``
+[--nthreads 1] [--kernel-all-rows] [--rscript "Rscript"] [--alone]``
 
 Runs mgcv and hgam in turn on this machine, mgcv then hgam, ``--pairs`` times, and prints ``compare.py``'s
 table for the pairs. Each run is a process of its own (``large_frame.R`` and ``large_frame.py``, or the
@@ -11,7 +11,12 @@ per-pair ratios. ``--alone`` leaves mgcv out, for a size it cannot fit on the ma
 
 ``--rscript`` is the command that stands for ``Rscript``, split as a shell would: ``bench.yml`` passes a
 ``docker run`` of the pinned image. Paths are given to it relative to the repository's root, where every run
-is started. Both sides run with one BLAS and one OpenMP thread, set here in the environment.
+is started.
+
+``--nthreads`` is ``bam``'s argument on both sides. BLAS stays on one thread on both whatever it is, set in
+the environment: mgcv's documentation of ``nthreads`` advises against giving it more than one beside a BLAS
+with threads of its own, since the two multiply and slow the fit, and hgam holds BLAS to one itself.
+``OMP_NUM_THREADS`` is 1 too; it does not limit mgcv's threads, which its C code asks for by number.
 
 The exit code is ``compare.py``'s (0 when every gate is met, 1 on a miss); a run that fails stops the
 benchmark, with the records made so far left in ``DIR``.
@@ -51,6 +56,11 @@ def commands(args: argparse.Namespace, pair: int) -> list[tuple[list[str], str]]
     if args.whole_years:
         hgam.append("--whole-years")
         mgcv.append("whole-years")
+    if args.nthreads != 1:
+        hgam += ["--nthreads", str(args.nthreads)]
+        mgcv.append(f"nthreads={args.nthreads}")
+    if args.kernel_all_rows:
+        hgam.append("--kernel-all-rows")
     if args.distinct_share is not None:
         hgam += ["--distinct-share", args.distinct_share]
     runs = [(mgcv, m_file), (hgam, h_file)]
@@ -64,14 +74,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--frame", choices=["synthetic", "production"], default="synthetic")
     parser.add_argument("--whole-years", action="store_true", help="the whole-year frame, on both sides")
     parser.add_argument("--distinct-share", default=None, help="hgam's DISTINCT_SHARE (large_frame.py)")
+    parser.add_argument("--kernel-all-rows", action="store_true", help="hgam's option (needs hgam[fast])")
+    parser.add_argument("--nthreads", type=int, default=1, help="bam's nthreads, on both sides")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--rscript", default="Rscript", help="the command that runs mgcv's side")
     parser.add_argument("--alone", action="store_true", help="hgam only, for a size mgcv cannot fit here")
     args = parser.parse_args(argv)
-    if args.n < 1 or args.pairs < 1:
-        parser.error("--n and --pairs must be at least 1")
-    if args.frame == "production" and (args.whole_years or args.distinct_share is not None):
-        parser.error("--whole-years and --distinct-share are not defined for the production frame")
+    if min(args.n, args.pairs, args.nthreads) < 1:
+        parser.error("--n, --pairs and --nthreads must be at least 1")
+    if args.frame == "production" and (args.whole_years or args.distinct_share or args.kernel_all_rows):
+        parser.error(
+            "--whole-years, --distinct-share and --kernel-all-rows are not defined for the production frame"
+        )
     Path(args.out).mkdir(parents=True, exist_ok=True)
     env = {**os.environ, **dict.fromkeys(THREAD_VARIABLES, "1")}
     records = []

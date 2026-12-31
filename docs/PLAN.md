@@ -367,9 +367,9 @@ excess. The 0.2 gates stay. 0.6 adds a multi-thread gate and tightens the defaul
    blocks (finding 0004). Results are identical to `nthreads=1`: tested at
    1e-12, with exact equality reported.
 3. **A four-thread rung.** New `docs/PRIORITIES.md` row: `hgam.bam(nthreads=4)` with `[fast]` and
-   `kernel_all_rows=True`, against `mgcv::bam(nthreads=4)`, with BLAS and OpenMP at 4 threads on both sides, no
-   slower on the synthetic frame at 10^6 and 10^7, measured by the one-machine `bench` with a new `nthreads`
-   input. Every key-result gate holds.
+   `kernel_all_rows=True`, against `mgcv::bam(nthreads=4)`, with BLAS on one thread on both sides (Jonathan,
+   2026-12-31; planned as four, which mgcv's help for `bam` advises against), no slower on the synthetic frame at
+   10^6 and 10^7, measured by the one-machine `bench` with a new `nthreads` input. Every key-result gate holds.
 4. **Memory headroom.** Peak resident memory of the default fit at 3 x 10^7 is 7000 MB or less, about 15% under the
    8192 MB gate, which stays as it is. Results unchanged.
 5. **X beta.** Port `Xbd`'s structure for X beta only if a tier-1 profile after slice 3 still shows X beta above
@@ -404,7 +404,11 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
    59% of one thread's time at 10^6 on the default install and 46% with `[fast]` on every row, bit for bit the same.)
 4. **The four-thread rung.** A `bench` input `nthreads` that sets both sides (hgam's `nthreads`, mgcv's `nthreads`,
    and `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS`), defaulting to 1. Propose the PRIORITIES row from item 3 for
-   Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads.
+   Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads. (Built 2026-12-31 with BLAS on one thread
+   on both sides instead of four: mgcv's help for `bam` advises against `nthreads` above 1 beside a BLAS with threads
+   of its own, so four and four would have slowed mgcv. Jonathan approved the row with that wording: "Add the limit".
+   The dispatch is `extras=fast,threads`, `distinct_share=1.0`, `nthreads=4`, and `compare.py` gates it. Tier 3 at
+   10^6: 0.78.)
 5. **X beta**, only under item 5's condition.
 6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
    threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags.

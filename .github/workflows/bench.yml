@@ -33,12 +33,17 @@ on:
         description: "Measurement only: override hgam's DISTINCT_SHARE (1.0 puts the row reduction, and with fast the kernel, on every row); empty for the default"
         required: false
         default: ""
+      nthreads:
+        description: "bam's nthreads on both sides (1 to 4, the runner's cores); above 1, extras must include threads"
+        required: false
+        default: "1"
 
 permissions:
   contents: read
 
 # benchmarks/pairs.py sets one BLAS and one OpenMP thread on both sides: mgcv's nthreads = 1 does not limit R's
-# BLAS, and hgam's nthreads=1 limits BLAS only through the optional threadpoolctl extra.
+# BLAS, and hgam's nthreads=1 limits BLAS only through the optional threadpoolctl extra. BLAS stays on one
+# thread when nthreads is above 1: mgcv's documentation of nthreads advises against threads on both levels.
 env:
   # The pinned oracle image, as in ci.yml.
   IMAGE: ghcr.io/jonathancrawford05/r-gam-base@sha256:2c27ebf1893e1f3214bd89bbbfc2a88a92b6423795732f0e57d7d88f54c4ccab
@@ -59,7 +64,10 @@ jobs:
           WHOLE: ${{ inputs.whole_years }}
           EXTRAS: ${{ inputs.extras }}
           SHARE: ${{ inputs.distinct_share }}
+          NTHREADS: ${{ inputs.nthreads }}
         run: |
+          [[ "$NTHREADS" =~ ^[1-4]$ ]] || { echo "nthreads: not 1 to 4: $NTHREADS"; exit 1; }
+          [ "$NTHREADS" = "1" ] || [[ ",$EXTRAS," == *,threads,* ]] || { echo "nthreads: above 1 needs extras to include threads"; exit 1; }
           [[ "$N" =~ ^[1-9][0-9]*$ ]] || { echo "n: not a positive integer: $N"; exit 1; }
           [[ "$FRAME" =~ ^(synthetic|production)$ ]] || { echo "frame: not synthetic or production: $FRAME"; exit 1; }
           [ -z "$EXTRAS" ] || [[ "$EXTRAS" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || { echo "extras: not a comma-separated list: $EXTRAS"; exit 1; }
@@ -89,8 +97,9 @@ jobs:
           FRAME: ${{ inputs.frame }}
           WHOLE: ${{ inputs.whole_years }}
           SHARE: ${{ inputs.distinct_share }}
+          NTHREADS: ${{ inputs.nthreads }}
         run: |
-          args=(--n "$N" --frame "$FRAME" --out bench_out)
+          args=(--n "$N" --frame "$FRAME" --out bench_out --nthreads "$NTHREADS")
           if [ "$WHOLE" = "true" ]; then args+=(--whole-years); fi
           if [ -n "$SHARE" ]; then args+=(--distinct-share "$SHARE"); fi
           # mgcv was killed at 3 x 10^7 rows on this runner (finding 0003), so hgam is timed alone from there.

@@ -9,10 +9,10 @@ larger; se 1% relative) and the run-time and memory gates of "Run time and memor
 median time at most 2.5 times mgcv's on the synthetic frame and no slower on the whole-year frame or private
 data; hgam's peak resident memory 8 GB or less, gated at 30 million rows and above, reported below; hgam no
 slower than mgcv with ``[fast]`` on every row and four threads on both sides, at 10^6 and 10^7 synthetic
-rows; time and memory are otherwise reported, not gated, for ``[fast]`` or an override). With several pairs,
-time is judged on the median of the per-pair ratios (finding 0005, section 1), so a slow spell of the
-machine or one bad run does not decide it; the key results are gated on every pair, and memory on hgam's
-largest peak. Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any miss.
+rows; time and memory are otherwise reported, not gated, for ``[fast]``, an override or more threads. With
+several pairs, time is judged on the median of the per-pair ratios (finding 0005, section 1), so a slow spell
+of the machine or one bad run does not decide it; the key results are gated on every pair, and memory on
+hgam's largest peak. Prints a Markdown table (``bench.yml`` writes it to the job summary) and exits 1 on any miss.
 Per-term edf is gated term by term, which docs/PRIORITIES.md allows only for a full-rank fit, so the rank of
 both fits is checked first (full under ``select=TRUE``, as the exit fit is in section 14). The smoothing
 parameters are recorded, not gated (not a key result).
@@ -163,11 +163,13 @@ DEFAULT_DISTINCT_SHARE = 0.9
 
 def default_configuration(h: dict[str, Any]) -> bool:
     """Whether hgam's record is the default install and configuration, which the time and memory gates cover:
-    no compiled kernel (``[fast]``), no ``kernel_all_rows``, no ``distinct_share`` override."""
+    no compiled kernel (``[fast]``), no ``kernel_all_rows``, no ``distinct_share`` override, one thread (a
+    record without ``setup`` is from before ``nthreads`` was an option)."""
     return (
         not h.get("kernel", False)
         and not h.get("kernel_all_rows", False)
         and h.get("distinct_share", DEFAULT_DISTINCT_SHARE) == DEFAULT_DISTINCT_SHARE
+        and h.get("setup", {}).get("nthreads", 1) == 1
     )
 
 
@@ -210,7 +212,7 @@ def paired_time_rows(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> list
     each = "; ".join(
         f"{h['time_s']:.2f} / {m['time_s']:.2f} = {r:.2f}" for (h, m), r in zip(pairs, ratios, strict=True)
     )
-    gate = "reported ([fast] or an override: not gated)"
+    gate = "reported ([fast], an override or nthreads above 1: not gated)"
     if default:
         gate = f"at most {limit:g}x ({frame} frame)" if limit != 1.0 else f"hgam no slower ({frame} frame)"
     elif four_threads:
@@ -242,7 +244,7 @@ def _memory_row(hs: list[dict[str, Any]], name: str, value: str) -> Row:
         gate = (
             f"reported (gated at {gate_n:.0e} rows)"
             if default
-            else "reported ([fast] or an override: not gated)"
+            else "reported ([fast], an override or nthreads above 1: not gated)"
         )
     peak = max(h["peak_rss_mb"] for h in hs)
     return Row(name, value, gate, peak <= MEMORY_GATE_MB or not gated)

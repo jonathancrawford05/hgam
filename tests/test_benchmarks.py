@@ -132,11 +132,13 @@ def test_compare_time_rules_by_frame_and_configuration(run_4000, compare, load_f
     for frame in ("whole_years", "private"):
         h = dict(default, frame=frame)
         assert time_ok(h, 1.0) and not time_ok(h, 1.2), frame
+        assert time_ok(dict(h, **{"setup": {"nthreads": 4}}), 1.2), frame
     # A record from before the field is the synthetic frame.
     legacy = {k: v for k, v in default.items() if k != "frame"}
     assert time_ok(legacy, 2.4) and not time_ok(legacy, 2.6)
-    # [fast], kernel_all_rows or a distinct_share override: time and memory reported, not gated.
-    for override in ({"kernel": True}, {"kernel_all_rows": True}, {"distinct_share": 1.0}):
+    # [fast], kernel_all_rows, a distinct_share override or more threads: time and memory reported, not gated.
+    threads = {"setup": {"nthreads": 4}}
+    for override in ({"kernel": True}, {"kernel_all_rows": True}, {"distinct_share": 1.0}, threads):
         h = dict(default, frame="synthetic", n=30_000_000, peak_rss_mb=9000.0, **override)
         rows = compare.run_time_rows(h, dict(ref, time_s=h["time_s"] / 10))
         assert all(r.ok for r in rows) and "not gated" in rows[0].gate, override

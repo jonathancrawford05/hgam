@@ -140,7 +140,7 @@ def frame(n: int, companies: int = 100, treaties: int = 1000) -> dict[str, Any]:
     }
 
 
-def fit(data: dict[str, Any], knots: dict[str, list[float]] | None = None) -> Any:
+def fit(data: dict[str, Any], knots: dict[str, list[float]] | None = None, nthreads: int = 1) -> Any:
     """The production fit, with mgcv's default knots unless ``knots`` (``bam``'s ``knots=``, one list per
     covariate) is given. Every term is accepted since PLAN 0.3 slice 8 (``select=True`` beside the ordered by
     smooths, ``make_fixtures.R`` section 70)."""
@@ -154,7 +154,7 @@ def fit(data: dict[str, Any], knots: dict[str, list[float]] | None = None) -> An
         discrete=True,
         select=True,
         scale=DISP_GRAIN,
-        nthreads=1,
+        nthreads=nthreads,
     )
 
 
@@ -174,11 +174,13 @@ def _rows(col: Any, idx: np.ndarray) -> Any:
     return col[idx]
 
 
-def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) -> dict[str, Any]:
+def run(
+    n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000, nthreads: int = 1
+) -> dict[str, Any]:
     """Time the production fit on the ``n``-row frame and record it as ``large_frame.run_data`` does."""
     lf = _large_frame()
     data = frame(n, companies, treaties)
-    b, times = lf.timed(lambda: fit(data), repeats)
+    b, times = lf.timed(lambda: fit(data, nthreads=nthreads), repeats)
     rows = lf.sample_rows(n)
     at = {k: _rows(v, rows - 1) for k, v in data.items()}
     _, se = b.predict(at, se_fit=True)
@@ -190,7 +192,7 @@ def run(n: int, repeats: int = 3, companies: int = 100, treaties: int = 1000) ->
         "numpy": np.__version__,
         "scipy": lf.package_version("scipy"),
         "numba": lf.package_version("numba"),
-        "setup": lf.setup_record(),
+        "setup": lf.setup_record(nthreads),
         "n": int(n),
         "frame": "production",
         "companies": companies,
@@ -225,10 +227,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeats", type=int, default=3, help="timed fits after the warm-up (default 3)")
     parser.add_argument("--companies", type=int, default=100)
     parser.add_argument("--treaties", type=int, default=1000)
+    parser.add_argument(
+        "--nthreads", type=int, default=1, help="bam's nthreads (needs hgam[threads] above 1)"
+    )
     args = parser.parse_args(argv)
     if not 0 < args.companies <= args.treaties:
         parser.error("need 0 < --companies <= --treaties")
-    result = run(args.n, args.repeats, args.companies, args.treaties)
+    result = run(args.n, args.repeats, args.companies, args.treaties, args.nthreads)
     with open(args.out, "w") as fh:
         json.dump(result, fh, indent=1)
     print(

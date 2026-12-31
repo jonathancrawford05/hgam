@@ -134,7 +134,7 @@ def sample_rows(n: int) -> np.ndarray:
     return np.round(np.append(x, float(n))).astype(np.int64)
 
 
-def fit(data: dict[str, Any], kernel_all_rows: bool = False) -> Any:
+def fit(data: dict[str, Any], kernel_all_rows: bool = False, nthreads: int = 1) -> Any:
     return hgam.bam(
         FORMULA,
         data=data,
@@ -145,7 +145,7 @@ def fit(data: dict[str, Any], kernel_all_rows: bool = False) -> Any:
         method="fREML",
         discrete=True,
         select=True,
-        nthreads=1,
+        nthreads=nthreads,
         kernel_all_rows=kernel_all_rows,
     )
 
@@ -193,14 +193,14 @@ def package_version(name: str) -> str | None:
         return None
 
 
-def setup_record() -> dict[str, Any]:
+def setup_record(nthreads: int = 1) -> dict[str, Any]:
     """The machine, the BLAS and the thread settings of this run, as ``large_frame.R``'s ``bench_setup``
     records mgcv's. ``compare.py`` checks that both sides had the same machine and thread counts."""
     blas = np.show_config(mode="dicts")["Build Dependencies"]["blas"]
     return {
         "cpu": cpu_name(),
         "cores": os.cpu_count(),
-        "nthreads": 1,
+        "nthreads": nthreads,
         "OPENBLAS_NUM_THREADS": os.environ.get("OPENBLAS_NUM_THREADS", ""),
         "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", ""),
         "blas": f"{blas.get('name', '?')} {blas.get('version', '')}".strip(),
@@ -220,9 +220,15 @@ def deviance_record(b: Any) -> dict[str, float]:
     }
 
 
-def run(n: int, repeats: int = 3, whole_years: bool = False, kernel_all_rows: bool = False) -> dict[str, Any]:
+def run(
+    n: int,
+    repeats: int = 3,
+    whole_years: bool = False,
+    kernel_all_rows: bool = False,
+    nthreads: int = 1,
+) -> dict[str, Any]:
     kind = "whole_years" if whole_years else "synthetic"
-    return run_data(frame(n, whole_years), n, repeats, kernel_all_rows, kind)
+    return run_data(frame(n, whole_years), n, repeats, kernel_all_rows, kind, nthreads)
 
 
 def run_data(
@@ -231,10 +237,11 @@ def run_data(
     repeats: int = 3,
     kernel_all_rows: bool = False,
     frame_kind: str = "synthetic",
+    nthreads: int = 1,
 ) -> dict[str, Any]:
     """Time the exit fit on ``data`` (``n`` rows) and record it, as :func:`run` does for the synthetic frame.
     ``benchmarks/compare_private.py`` calls it on a frame read from a file."""
-    b, times = timed(lambda: fit(data, kernel_all_rows), repeats)
+    b, times = timed(lambda: fit(data, kernel_all_rows, nthreads), repeats)
     rows = sample_rows(n)
     binned = discretise_frame(b.model, b.encode(data))
     at = {k: np.asarray(v)[rows - 1] for k, v in binned.items()}
@@ -247,7 +254,7 @@ def run_data(
         "numpy": np.__version__,
         "scipy": package_version("scipy"),
         "numba": package_version("numba"),
-        "setup": setup_record(),
+        "setup": setup_record(nthreads),
         "n": int(n),
         "time_s": statistics.median(times),
         "times_s": times,
@@ -290,12 +297,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="fit with bam(..., kernel_all_rows=True): the compiled kernel on every row (needs hgam[fast])",
     )
+    parser.add_argument(
+        "--nthreads", type=int, default=1, help="bam's nthreads (needs hgam[threads] above 1)"
+    )
     args = parser.parse_args(argv)
     if args.distinct_share is not None:
         if not 0.0 < args.distinct_share <= 1.0:
             parser.error("--distinct-share must be in (0, 1]")
         discrete_design.DISTINCT_SHARE = args.distinct_share
-    result = run(args.n, args.repeats, args.whole_years, args.kernel_all_rows)
+    result = run(args.n, args.repeats, args.whole_years, args.kernel_all_rows, args.nthreads)
     with open(args.out, "w") as fh:
         json.dump(result, fh, indent=1)
     print(

@@ -1,5 +1,5 @@
 # The large-frame benchmark of docs/PLAN.md ("0.2: speed and large data"), mgcv's side.
-# Usage: Rscript benchmarks/large_frame.R N FILE [REPEATS]
+# Usage: Rscript benchmarks/large_frame.R N FILE [REPEATS] [whole-years] [nthreads=K]
 # Builds the frame benchmarks/large_frame.py builds (the same values: exact integer arithmetic in doubles below
 # 2^53; %% on doubles is exact there), fits the exit formula with bam(discrete = TRUE, select = TRUE, nthreads = 1)
 # and section 3's knots, and writes JSON: n, time_s (median of REPEATS = 3 fits after one warm-up), peak_rss_mb,
@@ -55,8 +55,9 @@ bench_formula <- (DthCnt / ExposCnt) ~ FaceSize + Smoke + FaceSize:Smoke +
   s(FaceSize, AttdAge, bs = "sz", k = 13, xt = list(bs = "cr")) + s(Smoke, AttdAge, bs = "sz", k = 13, xt = list(bs = "cr")) +
   s(FaceSize, PolYear, bs = "sz", k = 6, xt = list(bs = "cr")) + s(Smoke, PolYear, bs = "sz", k = 6, xt = list(bs = "cr")) +
   s(AttdAge, by = StudyYear_C, k = 13, bs = "cr")
-bench_fit <- function(d) bam(bench_formula, family = binomial(link = "cloglog"), weights = ExposCnt, data = d,
-                             knots = bench_knots, method = "fREML", discrete = TRUE, select = TRUE, nthreads = 1)
+bench_fit <- function(d, nthreads = 1) bam(bench_formula, family = binomial(link = "cloglog"), weights = ExposCnt, data = d,
+                             knots = bench_knots, method = "fREML", discrete = TRUE, select = TRUE,
+                             nthreads = nthreads)
 
 # R's round(seq(1, n, length = 1000)), 1-based.
 bench_rows <- function(n) round(seq(1, n, length = min(1000, n)))
@@ -82,10 +83,10 @@ peak_rss_mb <- function() {
 
 # The machine, the BLAS and the thread settings of this run, as large_frame.py's setup_record records hgam's.
 # compare.py checks that both sides had the same machine and thread counts.
-bench_setup <- function() {
+bench_setup <- function(nthreads = 1L) {
   cpu <- if (file.exists("/proc/cpuinfo")) grep("^model name", readLines("/proc/cpuinfo"), value = TRUE) else character(0)
   list(cpu = if (length(cpu)) trimws(sub("^[^:]*:", "", cpu[1])) else Sys.info()[["machine"]],
-       cores = parallel::detectCores(), nthreads = 1L,
+       cores = parallel::detectCores(), nthreads = nthreads,
        OPENBLAS_NUM_THREADS = Sys.getenv("OPENBLAS_NUM_THREADS"), OMP_NUM_THREADS = Sys.getenv("OMP_NUM_THREADS"),
        blas = basename(extSoftVersion()[["BLAS"]]))
 }
@@ -108,25 +109,30 @@ bench_deviance <- function(b) {
   list(deviance = b$deviance, null_deviance = b$null.deviance, dev_expl = s$dev.expl, r_sq = s$r.sq)
 }
 
-bench_run <- function(n, repeats = 3, whole_years = FALSE) {
+bench_run <- function(n, repeats = 3, whole_years = FALSE, nthreads = 1L) {
   d <- bench_frame(n, whole_years)
-  b <- bench_fit(d)  # warm-up
+  b <- bench_fit(d, nthreads)  # warm-up
   times <- numeric(repeats)
   for (r in seq_len(repeats)) {
     gc()
-    times[r] <- system.time(b <- bench_fit(d))[["elapsed"]]
+    times[r] <- system.time(b <- bench_fit(d, nthreads))[["elapsed"]]
   }
   c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
-                              frame = if (whole_years) "whole_years" else "synthetic", setup = bench_setup()),
+                              frame = if (whole_years) "whole_years" else "synthetic", setup = bench_setup(nthreads)),
     bench_deviance(b))
+}
+
+# The value of nthreads=K among the arguments, 1 without it.
+bench_nthreads <- function(args) {
+  given <- grep("^nthreads=[0-9]+$", args, value = TRUE)
+  if (length(given)) as.integer(sub("nthreads=", "", given[1])) else 1L
 }
 
 if (sys.nframe() == 0L) {
   args <- commandArgs(trailingOnly = TRUE)
   n <- as.numeric(args[1])
   repeats <- if (length(args) >= 3) as.integer(args[3]) else 3L
-  whole_years <- length(args) >= 4 && args[4] == "whole-years"  # Rscript large_frame.R N FILE REPEATS whole-years
-  out <- bench_run(n, repeats, whole_years)
+  out <- bench_run(n, repeats, "whole-years" %in% args, bench_nthreads(args))
   write_json(out, args[2], auto_unbox = TRUE, digits = NA, pretty = TRUE)
   message(sprintf("mgcv n=%d time_s=%.3f peak_rss_mb=%.0f", n, out$time_s, out$peak_rss_mb))
 }

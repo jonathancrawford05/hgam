@@ -1,5 +1,13 @@
 # Development session log
 
+## 2026-12-31 (hundred-and-thirtieth slice): PLAN 0.6 slice 4, `nthreads` in the benchmark
+
+`pairs.py --nthreads k` and `bench`'s `nthreads` input set `bam`'s `nthreads` on both sides, with BLAS on one thread on
+both (PLAN had four there; mgcv's help for `bam` advises against it). `pairs.py` also takes `--kernel-all-rows`. Tier 1
+(mgcv 1.9-1, R's reference BLAS), one pair each on four threads, `[fast]` and every row compiled, with slice 5's change:
+24.6 s against mgcv's 33.8 s at 10^6 (0.73) and 267 s against 393 s at 10^7 (0.68). Every key-result gate met. The
+gate's row in PRIORITIES is Jonathan's.
+
 ## 2026-12-31 (hundred-and-twenty-ninth slice): PLAN 0.6 slice 3, threads
 
 `hgam.bam(nthreads=k)` runs X'WX and X'Wz on k threads of hgam's own (`hgam.engine.parallel`): `XWXd`'s term pairs,

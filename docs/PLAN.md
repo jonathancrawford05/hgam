@@ -404,7 +404,10 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
    59% of one thread's time at 10^6 on the default install and 46% with `[fast]` on every row, bit for bit the same.)
 4. **The four-thread rung.** A `bench` input `nthreads` that sets both sides (hgam's `nthreads`, mgcv's `nthreads`,
    and `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS`), defaulting to 1. Propose the PRIORITIES row from item 3 for
-   Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads.
+   Jonathan to approve, then ask him to dispatch 10^6 and 10^7 at 4 threads. (Built 2026-12-31 with BLAS on one thread
+   on both sides instead of four: mgcv's help for `bam` advises against `nthreads` above 1 beside a BLAS with threads
+   of its own, so four and four would have slowed mgcv. The dispatch is `extras=fast,threads`, `distinct_share=1.0`,
+   `nthreads=4`.)
 5. **X beta**, only under item 5's condition.
 6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
    threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags.

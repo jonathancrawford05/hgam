@@ -1,5 +1,5 @@
 # The production-shaped benchmark of docs/PLAN.md ("0.3: the production specification"), mgcv's side.
-# Usage: Rscript benchmarks/production_frame.R N FILE [REPEATS] [COMPANIES] [TREATIES]
+# Usage: Rscript benchmarks/production_frame.R N FILE [REPEATS] [COMPANIES] [TREATIES] [nthreads=K]
 # Builds the frame benchmarks/production_frame.py builds (the same integer codes: exact integer arithmetic in doubles
 # below 2^53, as large_frame.R), fits the production formula with bam(discrete = TRUE, select = TRUE,
 # scale = disp_grain, nthreads = 1), and writes the JSON large_frame.R writes (bench_summary). The formula is
@@ -72,23 +72,23 @@ prod_formula <- deaths ~ Smoke + Pfd_NTelite_Eff + Pfd_NTpref_Eff + Pfd_TBpref_E
   s(company, bs = "re") + s(company, bs = "re", by = prefWO) + s(company_treaty, bs = "re") +
   offset(log_exposure_adj)
 # knots: bam's knots argument (a list, one vector per covariate); NULL is mgcv's default placement.
-prod_fit <- function(d, formula = prod_formula, knots = NULL) {
+prod_fit <- function(d, formula = prod_formula, knots = NULL, nthreads = 1) {
   bam(formula, family = quasipoisson, weights = exposure_adj, data = d, knots = knots, method = "fREML",
-      discrete = TRUE, select = TRUE, scale = disp_grain, nthreads = 1)
+      discrete = TRUE, select = TRUE, scale = disp_grain, nthreads = nthreads)
 }
 
-prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
+prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000, nthreads = 1L) {
   d <- prod_frame(n, companies, treaties)
-  b <- prod_fit(d)  # warm-up
+  b <- prod_fit(d, nthreads = nthreads)  # warm-up
   times <- numeric(repeats)
   for (r in seq_len(repeats)) {
     gc()
-    times[r] <- system.time(b <- prod_fit(d))[["elapsed"]]
+    times[r] <- system.time(b <- prod_fit(d, nthreads = nthreads))[["elapsed"]]
   }
   s <- summary(b)
   c(bench_summary(b, n), list(time_s = median(times), times_s = times, peak_rss_mb = peak_rss_mb(),
                               frame = "production", companies = companies, treaties = treaties,
-                              setup = bench_setup()),
+                              setup = bench_setup(nthreads)),
     bench_deviance(b),
     # summary()'s smooth-term rows (edf, Ref.df, Chi.sq, p-value), which smooths are random effects, and whether
     # this R's chol(pivot = TRUE) zeroes the rows dpstrf leaves unfactored (make_fixtures.R section 72c): only then
@@ -102,8 +102,9 @@ prod_run <- function(n, repeats = 3, companies = 100, treaties = 1000) {
 if (sys.nframe() == 0L) {
   args <- commandArgs(trailingOnly = TRUE)
   n <- as.numeric(args[1])
-  num <- function(j, default) if (length(args) >= j) as.integer(args[j]) else default
-  out <- prod_run(n, num(3, 3L), num(4, 100L), num(5, 1000L))
+  given <- args[!grepl("=", args)]
+  num <- function(j, default) if (length(given) >= j) as.integer(given[j]) else default
+  out <- prod_run(n, num(3, 3L), num(4, 100L), num(5, 1000L), bench_nthreads(args))
   write_json(out, args[2], auto_unbox = TRUE, digits = NA, pretty = TRUE)
   message(sprintf("mgcv n=%d time_s=%.3f peak_rss_mb=%.0f", n, out$time_s, out$peak_rss_mb))
 }

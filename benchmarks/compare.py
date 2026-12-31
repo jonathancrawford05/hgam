@@ -229,7 +229,14 @@ def alone_rows(hs: list[dict[str, Any]]) -> list[Row]:
     """The rows of a rung mgcv cannot fit on the machine (docs/PLAN.md, stop rules): hgam's own convergence
     and rank, its time (reported: there is nothing to compare it with) and the memory gate."""
     times = [h["time_s"] for h in hs]
+    setups = [h["setup"] for h in hs if h.get("setup")]
+    machine = [
+        Row(name, ", ".join(dict.fromkeys(str(s[key]) for s in setups)), "reported", True)
+        for key, name in (("cpu", "processor"), ("cores", "cores"), ("nthreads", "nthreads"))
+        if setups
+    ]
     return [
+        *machine,
         Row("n", f"{hs[0]['n']}", "equal in every run", len({h["n"] for h in hs}) == 1),
         Row("converged", str(all(h["converged"] for h in hs)), "every run", all(h["converged"] for h in hs)),
         Row(

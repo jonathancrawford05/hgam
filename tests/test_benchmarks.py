@@ -219,7 +219,9 @@ def test_compare_hgam_alone(run_4000, compare, tmp_path, capsys):
     for change, code in (({}, 0), ({"peak_rss_mb": 9000.0}, 1), ({"converged": False}, 1)):
         path.write_text(json.dumps(dict(h, **change)))
         assert compare.main(["--alone", str(path), str(path)]) == code, change
-        assert "not fitted at this size" in capsys.readouterr().out
+        text = capsys.readouterr().out
+        assert "not fitted at this size" in text
+        assert f"| processor | {h['setup']['cpu']} | reported | pass |" in text
 
 
 def test_pairs_runs_the_two_sides_in_turn(tmp_path, capfd, load_fixture):
@@ -258,6 +260,34 @@ def test_pairs_runs_the_two_sides_in_turn(tmp_path, capfd, load_fixture):
     assert "time ratio, median of 2 pairs" in text and "All gates met." in text
     with pytest.raises(SystemExit):
         pairs.main(["--n", "4000", "--out", str(out), "--frame", "production", "--whole-years"])
+
+
+def test_pairs_passes_nthreads_to_both_sides(tmp_path, capfd, load_fixture):
+    """``pairs.py --nthreads 2`` (docs/PLAN.md 0.6, slice 4): ``bam``'s ``nthreads`` on both sides, one BLAS
+    thread on both, and the count in both records' setup."""
+    pytest.importorskip("threadpoolctl")
+    pairs = _load("pairs")
+    stub = tmp_path / "rscript.py"
+    fixture = tmp_path / "mgcv.json"
+    setup = _load("large_frame").setup_record(nthreads=2)
+    setup |= {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    record = dict(load_fixture("bench_large_frame_4000"), time_s=1e6, times_s=[1e6], peak_rss_mb=1.0)
+    fixture.write_text(json.dumps(dict(record, setup=setup)))
+    stub.write_text(
+        "import os, shutil, sys\n"
+        "assert sys.argv[4:] == ['1', 'nthreads=2'] and os.environ['OPENBLAS_NUM_THREADS'] == '1'\n"
+        f"shutil.copy({str(fixture)!r}, sys.argv[3])\n"
+    )
+    out = tmp_path / "out"
+    code = pairs.main(
+        ["--n", "4000", "--pairs", "1", "--nthreads", "2", "--out", str(out)]
+        + ["--rscript", f"{sys.executable} {stub}"]
+    )
+    text = capfd.readouterr().out
+    assert code == 0, text
+    h = json.loads((out / "hgam-1.json").read_text())
+    assert h["setup"]["nthreads"] == 2 and h["setup"]["OPENBLAS_NUM_THREADS"] == "1"
+    assert "| nthreads | 2 / 2 | equal | pass |" in text
 
 
 def test_compare_summary_rows(compare):

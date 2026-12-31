@@ -1,5 +1,12 @@
 # Development session log
 
+## 2026-12-31 (hundred-and-thirty-second slice): PLAN 0.6 slice 6, release 0.6.0
+
+`__version__ = "0.6.0"`, `## 0.6.0` in the CHANGELOG, and the README's figures against mgcv. No engine change. The final
+ladder ran on `10f6116` (PR #147's first commit, the same engine), every gate met: one thread 0.68, 0.75 and 1.23 of
+mgcv's time at 10^5, 10^6 and 10^7, whole years 0.16 at 10^7, 6571 MB at 3 x 10^7, and on four threads 0.73 and 0.66 at
+10^6 and 10^7. Jonathan merges and tags `v0.6.0`.
+
 ## 2026-12-31 (hundred-and-thirty-first slice): PLAN 0.6 slice 5, X beta in blocks of rows
 
 After slice 3 X beta took 153 s of a profiled 849 s fit at 10^7 (18%, one thread, default path), above PLAN's 10%.

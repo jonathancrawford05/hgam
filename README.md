@@ -81,7 +81,20 @@ construction, and has the same choice. `ts` treats both alike. `bs="cr"` with `s
 
 ## Run time
 
-On the exit model, `hgam.bam` is faster than mgcv's `bam` when OpenBLAS runs on one thread and slower on its
+Time for the same large fit as a share of mgcv 1.9.4's `bam(discrete = TRUE)`, with the math library on one thread on
+both sides, on GitHub's 4-core machines and a made-up frame. Below 1, hgam is faster:
+
+| rows | one thread, default install | four threads, `hgam[fast]` with `kernel_all_rows=True` |
+|---|---|---|
+| 100,000 | 0.68 | |
+| 1 million | 0.75 | 0.73 |
+| 10 million | 1.23 | 0.66 |
+| 10 million, whole-year ages and policy years | 0.16 | |
+
+The runs are in
+[docs/findings/0003-large-frame.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/findings/0003-large-frame.md).
+
+On the exit model, a small fit, `hgam.bam` is faster than mgcv's `bam` when OpenBLAS runs on one thread and slower on its
 default of one thread per core, because the products inside the fit are small
 ([docs/findings/0002-exit-benchmark.md](https://github.com/jonathancrawford05/hgam/blob/main/docs/findings/0002-exit-benchmark.md)). With the optional extra
 `hgam[threads]` (threadpoolctl), `hgam.bam` caps BLAS at one thread for the length of the fit. The cap is process-wide while the fit runs. Without the extra, BLAS keeps its own thread
@@ -96,8 +109,8 @@ OPENBLAS_NUM_THREADS=1 python your_script.py
 `hgam.bam(..., nthreads=4)` forms the weighted cross products, the main cost of a large fit, on four threads. It
 needs `hgam[threads]` and works with or without `hgam[fast]`. The fit is the same to the last bit whatever
 the number of threads. `fit.predict(..., se_fit=True, n_threads=4)` does the same for standard errors on new data.
-On the made-up benchmark frame of a million rows, on a 4-core machine, four threads took 44 s against 74 s for one,
-and with `hgam[fast]` and `kernel_all_rows=True` 29 s against 63 s. A frame with few distinct rows gains less, about a
+On the made-up benchmark frame of a million rows, on a 4-core machine, four threads took 40 s against 69 s for one,
+and with `hgam[fast]` and `kernel_all_rows=True` 25 s against 60 s. A frame with few distinct rows gains less, about a
 fifth to a quarter, since there is little left to split. A frame of a few tens of thousands of rows gains little or
 nothing.
 
@@ -111,7 +124,7 @@ most 90% of the binned rows are distinct. The result is the same up to rounding.
 Where nearly every row is distinct, the extra does nothing unless you ask: `hgam.bam(..., kernel_all_rows=True)`
 runs the compiled loops on every row. Use it for large frames of mostly distinct rows. Skip it for smaller ones:
 
-| synthetic frame, one thread (tier 3) | default | `kernel_all_rows=True` |
+| made-up frame, one thread, hgam 0.2.0 | default | `kernel_all_rows=True` |
 |---|---|---|
 | 10^6 rows | 63 s, 0.4 GB | 61 s, 0.8 GB |
 | 10^7 rows | 659 s, 2.5 GB | 454 s, 4.3 GB |

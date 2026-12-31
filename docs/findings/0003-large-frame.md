@@ -597,6 +597,24 @@ the same bits.
 thread: `tensor_xb` 0.075 s against 0.228 s, all of `xbd` 0.124 s against 0.274 s, so X beta went from 12.1% to 5.7% of a
 profiled fit.
 
+## The 0.6.0 ladder (0.6 slice 6, 2026-12-31)
+
+`bench` on `10f6116`, whose `src/` differs from 0.6.0's only in `__version__`. Three pairs in turn on one machine per run,
+BLAS on one thread on both sides, mgcv 1.9.4 in the pinned image, 4 cores. The processor differs between runs, so
+compare ratios across rows and not seconds.
+
+| frame, configuration | n | run | processor | hgam s, median | mgcv s, median | ratio, median (range) | gate | peak MB hgam / mgcv | eta max abs |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic, one thread, default | 10^5 | 53035749317 | EPYC 9V45 | 2.86 | 4.26 | 0.68 (0.67 to 0.69) | 2.5x | 170 / 287 | 1.3e-6 |
+| synthetic, one thread, default | 10^6 | 53035686205 | Xeon 6975P-C | 46.8 | 63.2 | 0.75 (0.73 to 0.75) | 2.5x | 359 / 811 | 8.8e-8 |
+| synthetic, one thread, default | 10^7 | 53035760197 | EPYC 7763 | 616 | 504 | 1.23 (1.22 to 1.24) | 2.5x | 2172 / 5260 | 2.0e-10 |
+| synthetic, one thread, default, hgam alone | 3 x 10^7 | 53035770738 | EPYC 9V74 | 1000 | | | 8192 MB | 6571 | |
+| whole years, one thread, default | 10^7 | 53035781091 | EPYC 7763 | 54.6 | 345.8 | 0.16 (0.16 to 0.16) | no slower | 2178 / 5302 | 2.1e-7 |
+| synthetic, four threads, `[fast]` on every row | 10^6 | 53035688420 | Xeon 6975P-C | 24.6 | 33.0 | 0.73 (0.72 to 0.75) | no slower | 1000 / 843 | 7.6e-8 |
+| synthetic, four threads, `[fast]` on every row | 10^7 | 53035791461 | Xeon 6975P-C | 236 | 352 | 0.66 (0.66 to 0.67) | no slower | 4208 / 5788 | 4.1e-11 |
+
+All gates met.
+
 ## Own data: PLAN 0.2 item 3 (2026-12-10, Jonathan, PR #105 comment 7573571058)
 
 Jonathan ran `benchmarks/compare_private.py` at `9ba0124` on ILEC 2012-19 (SOA), mapped to the exit formula's columns, on his own machine: MacBook Air, macOS arm64, 24 GB. Sides: hgam 0.2.0 without `[fast]`, against mgcv 1.9.4 on R 4.6.1. One thread on each side (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` all 1); medians of 3 fits after one warm-up. The row frames are nested samples of 40.07M mapped rows, and the aggregated frame sums the same rows to the formula's keys. No data left his machine.

@@ -412,7 +412,8 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
 5. **X beta**, only under item 5's condition. (Met: 18% of a one-thread fit at 10^7. Built 2026-12-31: `tensor_xb` forms
    blocks of rows; finding 0003, "X beta in blocks of rows".)
 6. **Release.** Final ladder at the release head (one thread, defaults, 10^5 to 3 x 10^7; whole years at 10^7; four
-   threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags.
+   threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags. (Prepared 2026-12-31. Every gate met; finding
+   0003, "The 0.6.0 ladder".)
 
 Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
 

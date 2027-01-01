@@ -83,3 +83,13 @@ freedom to spare:
 The other four were no use in 0.6.0 either: three gave a step-failure warning, and `P132/amt` had no residual degrees of
 freedom. On `P1/d`, 0.6.0's bound of 0.01 on the smoothing parameter had turned the search away from interpolating the
 data, where the REML score is lower. 0.6.1 goes there and stops.
+
+## Getting the five back
+
+Since section 80, a search that ends at its lower bound is run once more with 0.6.0's bound of 0.01, and the result is kept
+only if it is a converged minimum inside that bound. On the 9276 designs 497
+searches end there. 9 come back: the five above and four others of 9, 10, 13 and 35 rows. All 9 come without a warning, leave at
+least 4.5 residual degrees of freedom, and hold the truth within two standard errors on 0.67 to 1.00 of their rows. The
+other 488 are refused as before, because the second search ends at its own bound too or does not converge. Started at a
+smoothing parameter of 100 throughout, mgcv converges without a warning to the same fit on all five. The 8570 designs that
+fitted in 0.6.1 give the same numbers and warnings, bit for bit.

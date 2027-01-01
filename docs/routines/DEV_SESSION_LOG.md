@@ -1,5 +1,12 @@
 # Development session log
 
+## 2027-01-01 (hundred-and-thirty-sixth slice): five small fits that 0.6.1 had lost
+
+Jonathan, 2027-01-01: "Recover all five". Where the REML search ends at its lower bound, `_second_search` runs it once more
+in 0.6.0's domain and keeps a converged minimum inside it. Held to mgcv started at sp = 100 (section 80): eta at most
+5.4e-6, se 6.4e-6 relative. On finding 0007's 9276 designs 9 fits come back, 488 stay refused, and the 8570 fits that
+worked are unchanged to the last bit, warnings included. Tests: 1623 -> 1631 passed, 9 skipped.
+
 ## 2027-01-01 (hundred-and-thirty-fifth slice): a warning for very small grids
 
 Jonathan, 2027-01-01 (on a call): "Okay, so let's get on that", on a warning for tiny sparse grids and 0.6.1's changelog

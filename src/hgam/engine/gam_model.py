@@ -77,6 +77,7 @@ penalty at all, unchanged.
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Literal, NotRequired, TypedDict, overload
 
 import numpy as np
@@ -97,7 +98,12 @@ from hgam.engine.gam_family import (
 from hgam.engine.gam_initial_sp import initial_log10_lambda
 from hgam.engine.gam_predict import TermState, fit_term_state, predict_design
 from hgam.engine.gam_rank_pivot import XNFactor, dense_xn_factor, directions_through, pivot_kept, pivot_out
-from hgam.engine.gam_reml_newton import MGCV_NEWTON_CONV_TOL, NewtonLambdaSelection, newton_select_lambdas
+from hgam.engine.gam_reml_newton import (
+    MGCV_NEWTON_CONV_TOL,
+    STEP_FAILURE_WARNING,
+    NewtonLambdaSelection,
+    newton_select_lambdas,
+)
 from hgam.engine.gam_reml_optimize import (
     ContinuousLambdaSelection,
     select_lambdas_continuous,
@@ -130,6 +136,7 @@ from hgam.engine.gam_vcov import (
 )
 from hgam.errors import (
     HgamComputationError,
+    HgamError,
     HgamNotImplementedError,
     HgamRankDeficiencyWarning,
     HgamValidationError,
@@ -235,6 +242,40 @@ s(z) + ti(x, z)`` with data on two lines of the plane only, its optimum for one 
 ``log10(sp)`` -5.2 (make_fixtures.R section 78b), which the former lower edge of -2 refused.
 ``outer="lbfgsb"`` starts from the centre of its domain, so it keeps :data:`PRODUCTION_LOG10_BOUNDS` and
 :data:`TP_LOG10_BOUNDS`."""
+
+NEWTON_SECOND_LOG10_BOUNDS = (-2.0, 12.0)
+"""The domain :func:`fit_engine_gam` searches once more when the first search stops at the lower end of
+:data:`NEWTON_LOG10_BOUNDS`. It is hgam 0.6.0's only domain. See :func:`_second_search`."""
+
+
+def _second_search(
+    first: NewtonLambdaSelection, search: Callable[..., NewtonLambdaSelection]
+) -> NewtonLambdaSelection:
+    """``first``, or the minimum a second search finds away from zero smoothing.
+
+    hgam's own; mgcv's ``newton`` (gam.fit3.r, mgcv 1.9-4) has one start and no bounds. On a very small grid
+    the REML score can keep falling as the fit closes in on every value, and have a proper minimum elsewhere.
+    The first search then ends at its lower bound, a fit that is refused, where mgcv itself mostly ends in a
+    step failure. Held to log10(lambda) above -2 the same search from the same start turns to the proper
+    minimum, which is mgcv's fit too when ``newton`` starts nearer it (make_fixtures.R section 80).
+
+    The second result counts only if it is a converged minimum inside that domain. Otherwise ``first`` is
+    returned, to be refused as before. A fit whose first search does not end at the lower bound never gets
+    here."""
+    if not np.any(np.isclose(first.log_lambda, NEWTON_LOG10_BOUNDS[0])):
+        return first
+    try:
+        second = search(bounds=NEWTON_SECOND_LOG10_BOUNDS, warn=False)
+    except (HgamError, np.linalg.LinAlgError):
+        return first
+    inside = not np.any(np.isclose(second.log_lambda, NEWTON_SECOND_LOG10_BOUNDS[0]))
+    if not (inside and second.message == "full convergence"):
+        return first
+    return replace(
+        second,
+        n_function_evals=first.n_function_evals + second.n_function_evals,
+        n_rejected=first.n_rejected + second.n_rejected,
+    )
 
 
 def resolve_family(family: str, link: str) -> Family:
@@ -970,7 +1011,8 @@ def fit_engine_gam(
             (``outer="lbfgsb"``). For that search they are passed through to
             :func:`~hgam.engine.gam_reml_optimize.select_lambdas_continuous`
             unchanged, except ``bounds`` defaults (``None``) to
-            :data:`NEWTON_LOG10_BOUNDS` for the Newton search, and for this one to
+            :data:`NEWTON_LOG10_BOUNDS` for the Newton search (with a second search where that one
+            ends at its lower end, :func:`_second_search`), and for this one to
             :data:`PRODUCTION_LOG10_BOUNDS` — or :data:`TP_LOG10_BOUNDS` when the model has a
             ``tp`` term — rather than that module's own (narrower) default — see their
             docstrings. ``x0`` applies only when
@@ -1133,6 +1175,7 @@ def fit_engine_gam(
         )
     if not (np.isfinite(conv_tol) and conv_tol > 0.0):
         raise HgamValidationError(f"fit_engine_gam: conv_tol must be finite and positive, got {conv_tol!r}.")
+    default_bounds = bounds is None
     if bounds is None:
         if outer == "newton":
             bounds = NEWTON_LOG10_BOUNDS
@@ -1174,7 +1217,8 @@ def fit_engine_gam(
     n_function_evals: int
     selection: ContinuousLambdaSelection | NewtonLambdaSelection
     if outer == "newton":
-        selection = newton_select_lambdas(
+        search = partial(
+            newton_select_lambdas,
             y,
             design["x"],
             family,
@@ -1183,12 +1227,16 @@ def fit_engine_gam(
             offset=offset,
             weights=weights,
             gamma=gamma,
-            bounds=bounds,
             maxiter=maxiter,
             conv_tol=conv_tol,
             step_halving=step_halving,
             iteration="mgcv" if newton_iteration is None else newton_iteration,
         )
+        selection = search(bounds=bounds, warn=False)
+        if default_bounds:
+            selection = _second_search(selection, search)
+        if selection.message == "step failed":  # of the search whose result is used
+            warnings.warn(STEP_FAILURE_WARNING, UserWarning, stacklevel=1)
         n_function_evals = selection.n_function_evals
     elif multistart:
         multi = select_lambdas_continuous_multistart(

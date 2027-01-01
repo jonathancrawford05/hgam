@@ -1,5 +1,13 @@
 # Development session log
 
+## 2027-01-01 (hundred-and-thirty-third slice): REML gams that stopped with an error
+
+Jonathan, 2027-01-01: "see if you can identify and rectify the sparse data issue". Two causes. P-IRLS overflowed from
+`coef = 0`: `gam.fit3`'s main loop is ported (`_gam_fit3_recursion`) and runs where the plain one fails. The search
+refused log10(lambda) at -2: the Newton domain now ends at -8. The draws behind DEFERRED's "47 of 200" were not kept;
+rebuilt from section 77c's recipe in two readings, 51 and 57 of 200 stopped, and all 400 now fit (eta at most 9.5e-6).
+Fixtures: section 78. Tests: 1584 passed, 9 skipped -> 1609 passed, 9 skipped.
+
 ## 2026-12-31 (hundred-and-thirty-second slice): PLAN 0.6 slice 6, release 0.6.0
 
 `__version__ = "0.6.0"`, `## 0.6.0` in the CHANGELOG, and the README's figures against mgcv. No engine change. The final

@@ -136,6 +136,7 @@ from hgam.errors import (
 )
 
 __all__ = [
+    "NEWTON_LOG10_BOUNDS",
     "TP_LOG10_BOUNDS",
     "ModelDesign",
     "EngineGAMFit",
@@ -223,8 +224,17 @@ reproduces, :mod:`~hgam.engine.gam_basis_tp`), ``mgcv``'s REML optimum for a pla
 the ``cr``-era lower edge; the guard that rejects a lower-bound selection as "always a
 conditioning defect" would then reject ``mgcv``'s own answer. The widening moves the search
 domain, not a tolerance or an acceptance criterion, and a selection at the new lower edge is
-still reported by the same guard. ``PRODUCTION_LOG10_BOUNDS`` and every ``cr``/``ti`` fit are
-unchanged."""
+still reported by the same guard."""
+
+
+NEWTON_LOG10_BOUNDS = (-8.0, 12.0)
+""":func:`fit_engine_gam`'s default search domain for ``outer="newton"``, whatever the bases.
+
+mgcv's ``newton`` (gam.fit3.r, mgcv 1.9-4) has no bounds: its ``lsp.max`` is switched off. On ``s(x) +
+s(z) + ti(x, z)`` with data on two lines of the plane only, its optimum for one ti margin reaches
+``log10(sp)`` -5.2 (make_fixtures.R section 78b), which the former lower edge of -2 refused.
+``outer="lbfgsb"`` starts from the centre of its domain, so it keeps :data:`PRODUCTION_LOG10_BOUNDS` and
+:data:`TP_LOG10_BOUNDS`."""
 
 
 def resolve_family(family: str, link: str) -> Family:
@@ -628,9 +638,8 @@ class EngineGAMFit:
     at_bound: bool
     """Whether any penalty block's selected ``log10(lambda)`` sits at the
     UPPER bound of the search — see :func:`fit_engine_gam`'s ``strict``
-    parameter. The lower bound is never reported here: a selection there is
-    always a defect signal and :func:`fit_engine_gam` raises before
-    returning (PR #212 review [P1])."""
+    parameter. The lower bound is never reported here:
+    :func:`fit_engine_gam` raises on a selection there."""
     at_bound_blocks: tuple[str, ...]
     """Term labels whose selected ``log10(lambda)`` sits at the upper bound
     — a term ``mgcv``'s own ``select = TRUE`` would routinely shrink to its
@@ -961,6 +970,7 @@ def fit_engine_gam(
             (``outer="lbfgsb"``). For that search they are passed through to
             :func:`~hgam.engine.gam_reml_optimize.select_lambdas_continuous`
             unchanged, except ``bounds`` defaults (``None``) to
+            :data:`NEWTON_LOG10_BOUNDS` for the Newton search, and for this one to
             :data:`PRODUCTION_LOG10_BOUNDS` — or :data:`TP_LOG10_BOUNDS` when the model has a
             ``tp`` term — rather than that module's own (narrower) default — see their
             docstrings. ``x0`` applies only when
@@ -1079,8 +1089,8 @@ def fit_engine_gam(
             :func:`~hgam.engine.gam_reml_optimize.select_lambdas_continuous`
             if every trial smoothing-parameter point is rejected; or raised
             here if the search's own selection sits at the LOWER bound of
-            ``bounds`` (always — a term driven toward zero smoothing is a
-            conditioning defect, never a genuine `mgcv` optimum), or at the
+            ``bounds`` (always: mgcv has no bounds, so its own selection lies
+            further out), or at the
             UPPER bound with ``strict=True`` — a clamped smoothing parameter
             is not necessarily the criterion's minimum, and returning it
             silently as though it were would misreport `edf`/`eta`
@@ -1124,9 +1134,14 @@ def fit_engine_gam(
     if not (np.isfinite(conv_tol) and conv_tol > 0.0):
         raise HgamValidationError(f"fit_engine_gam: conv_tol must be finite and positive, got {conv_tol!r}.")
     if bounds is None:
-        bounds = (
-            TP_LOG10_BOUNDS if any(term.basis == "tp" for term in model.terms) else PRODUCTION_LOG10_BOUNDS
-        )
+        if outer == "newton":
+            bounds = NEWTON_LOG10_BOUNDS
+        else:
+            bounds = (
+                TP_LOG10_BOUNDS
+                if any(term.basis == "tp" for term in model.terms)
+                else PRODUCTION_LOG10_BOUNDS
+            )
     full_design, deleted = gam_side(model, assemble_model_design(model, data))
     design = pivot_design(full_design)
     _warn_if_rank_deficient(full_design, design, stacklevel=warn_stacklevel + 1)
@@ -1231,11 +1246,9 @@ def fit_engine_gam(
             raise HgamComputationError(
                 f"fit_engine_gam: the smoothing-parameter search selected log10(lambda) "
                 f"at a bound (the LOWER bound) of {bounds} for {lower_bound_blocks} "
-                "-- this is the search domain's edge, not the REML criterion's minimum, "
-                "and unlike the upper bound (which mgcv's own select=TRUE routinely "
-                "reaches for a term with no signal), the lower bound is always a "
-                "conditioning defect, never a genuine optimum. Widen `bounds` and refit "
-                "rather than reading this selection."
+                "-- this is the search domain's edge, not the REML criterion's minimum: the "
+                "data ask for almost no penalty there, as where a smooth can pass through every "
+                "value. Use a smaller k for that term, or a simpler one."
             )
         if upper_bound_blocks and strict:
             raise HgamComputationError(

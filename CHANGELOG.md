@@ -3,6 +3,21 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## Unreleased
+
+### Fixed
+
+- **`gam(method="REML")` no longer stops on counts or amounts far from 1.** A Poisson, quasi-Poisson or `Gamma(link="log")`
+  model without an offset raised `array must not contain infs or NaNs`, or said that the fit at the starting point did
+  not converge, once the largest values passed about 70 to 100. Such a fit now starts as mgcv's does, and halves a step
+  that diverges. `bam` was not affected.
+- **`gam(method="REML")` no longer refuses a smoothing parameter below 0.01.** mgcv has no such limit. It stopped fits on
+  very sparse grids and gaussian fits with little noise. The limit is now 1e-8, and the message at it says what to do.
+
+With both, every one of 400 made-up fits on very sparse grids that mgcv fits also fits here (292 before). A fit that worked
+keeps its numbers bit for bit, unless its search had tried a smoothing parameter below 0.01 or met one of these failures
+on the way; those few move by up to 6.3e-4 on the linear predictor, towards mgcv.
+
 ## 0.6.0
 
 A large discrete `bam` fit can use several threads, needs less memory at 30 million rows, and is faster. The numbers of a

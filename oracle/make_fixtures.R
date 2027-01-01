@@ -2354,4 +2354,34 @@ r77c <- list(gap77(paste("y ~", sprintf(f77c, 5, 5)), d77c1), gap77(paste("y ~",
              gap77(paste("y ~ g +", sprintf(f77c, 5, 5), "+ s(x, bs='cr', k=6, by=g)"), d77c3))
 stopifnot(sapply(r77c, function(r) length(r$deleted)) == 1)
 put("gam_poisson_ti_cross_reml", list(cases = r77c))
+
+# 78. REML gams that hgam up to 0.6.0 stopped on with an error.
+# 78a: a log link with a mean far from 1 and no offset, and a gaussian fit with little noise. P-IRLS from coef = 0
+# overflows on the first four, where gam.fit3 starts from mustart and halves a diverging step; the fifth has smoothing
+# parameters below 1e-2. eta_fixed: the same model at m$sp, the P-IRLS alone.
+f78 <- "y ~ s(x, bs='cr', k=8) + s(z, bs='cr', k=6)"
+r78a <- lapply(list(list("poisson", 4, 781), list("poisson", 8, 782), list("quasipoisson", 5, 783), list("Gamma(link='log')", 6, 784),
+                    list("gaussian", 2, 785)), function(a) {
+  set.seed(a[[3]]); n <- 250; d <- data.frame(x = runif(n), z = runif(n)); e <- a[[2]] + 0.7 * sin(6 * d$x) + d$z^2
+  d$y <- switch(substr(a[[1]], 1, 5), poiss = rpois(n, exp(e)), quasi = rnbinom(n, mu = exp(e), size = 20),
+                Gamma = rgamma(n, 3, rate = 3 / exp(e)), gauss = e + rnorm(n) * 1e-4)
+  fam <- eval(parse(text = a[[1]])); m <- gam(as.formula(f78), family = fam, data = d, method = "REML")
+  mf <- gam(as.formula(f78), family = fam, data = d, method = "REML", sp = m$sp, control = gam.control(epsilon = 1e-12))
+  c(gam_case(m, d, f78, a[[1]]), list(eta_fixed = as.numeric(predict(mf))))
+})
+put("gam_mean_far_from_one_reml", list(cases = r78a))
+# 78b: 77c's two lines of the plane, over more draws of its size, basis dimensions and signal: on the first two P-IRLS
+# from coef = 0 overflows (at the start, and at a later trial), on the third one ti smoothing parameter is 7e-6, and the
+# fourth has both.
+side77(TRUE)
+r78b <- lapply(c(20, 14, 17, 97), function(seed) {
+  set.seed(seed); n <- sample(c(60, 150, 300), 1); k <- c(sample(5:8, 1), sample(4:6, 1)); s <- runif(1, .2, 1.5); b <- runif(1, -1, 3)
+  d <- cross77(n); d$y <- rpois(2 * n, exp(b + s * sin(d$x / 2) + s * cos(d$z / 4)))
+  f <- paste("y ~", sprintf(f77c, k[1], k[2])); m <- gam(as.formula(f), family = poisson, data = d, method = "REML")
+  stopifnot(m$outer.info$conv == "full convergence")
+  c(gam_case(m, d, f, "poisson"), list(seed = seed))
+})
+side77(own77)
+stopifnot(min(r78b[[3]]$sp) < 1e-4, min(r78b[[4]]$sp) < 1e-2)
+put("gam_poisson_two_lines_reml", list(cases = r78b))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

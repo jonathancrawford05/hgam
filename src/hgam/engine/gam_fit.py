@@ -26,6 +26,7 @@ from scipy.linalg import LinAlgError as SciPyLinAlgError
 from scipy.linalg import cho_factor, cho_solve
 
 from hgam.engine.gam_family import Family, validate_family_inputs
+from hgam.engine.gam_initial_sp import initial_mu, linkfun
 from hgam.errors import HgamComputationError
 
 __all__ = [
@@ -46,6 +47,16 @@ _MAX_STEP_HALVINGS = 30
 Newton/IRLS step that makes the PENALIZED OBJECTIVE (deviance + coef'Scoef,
 not deviance alone — see :func:`penalized_irls_general`'s ``step_halving``
 docstring) worse or non-finite — and this is this module's analogue."""
+
+
+_GAM_FIT3_MAXIT = 200
+"""``gam.control()$maxit``."""
+
+_GAM_FIT3_HALVINGS = 100
+"""The step halvings ``gam.fit3`` allows before "inner loop 3; can't correct step size"."""
+
+_GAM_FIT3_EPSILON = 1e-8
+"""``gam.fit3``'s ``control$epsilon`` under ``newton``: ``conv.tol / 100``."""
 
 
 class GeneralIRLSFit:
@@ -132,12 +143,32 @@ def penalized_irls_general(
         :class:`GeneralIRLSFit` with the converged coefficients, linear
         predictor and mean.
     """
-    n, p = x.shape
+    n = x.shape[0]
     offset = np.zeros(n, dtype=np.float64) if offset is None else np.asarray(offset, dtype=np.float64)
     weights = np.ones(n, dtype=np.float64) if weights is None else np.asarray(weights, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     validate_family_inputs(x, y, weights, offset)
 
+    # The plain recursion first, so a fit it reaches stays bit for bit what it was; where it overflows or
+    # runs out of iterations, gam.fit3's own start and step control.
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):  # the overflow is the signal here
+        fit = _plain_recursion(x, y, family, penalty, offset, weights, step_halving)
+    return _gam_fit3_recursion(x, y, family, penalty, offset, weights) if fit is None else fit
+
+
+def _plain_recursion(
+    x: np.ndarray,
+    y: np.ndarray,
+    family: Family,
+    penalty: np.ndarray,
+    offset: np.ndarray,
+    weights: np.ndarray,
+    step_halving: bool,
+) -> GeneralIRLSFit | None:
+    """:func:`penalized_irls_general`'s recursion from ``coef = 0`` with full steps (halved only with
+    ``step_halving``). ``None`` where a step leaves the working weights or the working response without finite
+    values, or the iterations run out."""
+    p = x.shape[1]
     link = family.link
     coef = np.zeros(p, dtype=np.float64)
     previous_deviance = np.inf
@@ -162,10 +193,9 @@ def penalized_irls_general(
 
         lhs = x.T @ (irls_weights[:, None] * x) + penalty
         rhs = x.T @ (irls_weights * z)
-        try:
-            candidate = cho_solve(cho_factor(lhs, lower=True), rhs)
-        except (SciPyLinAlgError, np.linalg.LinAlgError):
-            candidate, *_ = np.linalg.lstsq(lhs, rhs, rcond=None)
+        if not (np.all(np.isfinite(lhs)) and np.all(np.isfinite(rhs))):
+            return None
+        candidate = _solve_normal_equations(lhs, rhs)
 
         new_coef = candidate
         new_eta = offset + x @ new_coef
@@ -205,9 +235,106 @@ def penalized_irls_general(
         if abs(deviance - previous_deviance) < _IRLS_TOL * (abs(deviance) + 0.1):
             return GeneralIRLSFit(coef=coef, eta=eta, mu=mu, n_iter=iteration)
         previous_deviance = deviance
+    return None
+
+
+def _solve_normal_equations(lhs: np.ndarray, rhs: np.ndarray) -> np.ndarray:
+    try:
+        return np.asarray(cho_solve(cho_factor(lhs, lower=True), rhs), dtype=np.float64)
+    except (SciPyLinAlgError, np.linalg.LinAlgError):
+        return np.asarray(np.linalg.lstsq(lhs, rhs, rcond=None)[0], dtype=np.float64)
+
+
+def _valid_mean(family: Family, eta: np.ndarray, mu: np.ndarray) -> bool:
+    """R counterpart: ``family$validmu(mu) && family$valideta(eta)`` (stats family.c and family.R)."""
+    if family.name == "gaussian":
+        return True
+    if not (np.all(np.isfinite(mu)) and np.all(mu > 0.0)):
+        return False
+    if family.name in ("binomial", "quasibinomial") and not np.all(mu < 1.0):
+        return False
+    return family.link.name != "inverse" or bool(np.all(np.isfinite(eta)) and np.all(eta != 0.0))
+
+
+def _gam_fit3_recursion(
+    x: np.ndarray,
+    y: np.ndarray,
+    family: Family,
+    penalty: np.ndarray,
+    offset: np.ndarray,
+    weights: np.ndarray,
+) -> GeneralIRLSFit:
+    """mgcv counterpart: ``gam.fit3``'s main loop (gam.fit3.r), mgcv 1.9-4, with ``get.null.coef``'s
+    ``null.coef`` (mgcv.r).
+
+    Ported: the start at ``linkfun(mustart)`` from ``family$initialize``; the penalized deviance at
+    ``null.coef`` (the least squares fit of ``linkfun(mean(y))``) as the first step's yardstick; a step to a
+    non-finite deviance, or outside ``validmu`` / ``valideta``, halved back towards the previous coefficients;
+    a step that raises the penalized deviance by more than ``10 (0.1 + |old.pdev|) eps^.5`` halved until it
+    does not; and the convergence test on the penalized deviance and its gradient, ``epsilon`` being
+    ``newton``'s ``conv.tol / 100``. ``scale`` is 1 in both tests.
+    The weights are Newton's (Fisher's for a canonical link, where the two are the same), and Fisher's for a
+    step whose penalized Hessian is not positive definite.
+    Differences: the normal equations by Cholesky, not ``pls_fit1``'s pivoted QR; each evaluation of the outer
+    search starts here afresh, not from the last accepted coefficients.
+
+    Raises:
+        HgamComputationError: no finite step, or no convergence in ``gam.control()$maxit`` iterations.
+    """
+    link = family.link
+    label = f"Penalized IRLS ({family.name}/{link.name})"
+    null_coef = np.linalg.lstsq(x, linkfun(family, np.full_like(y, np.mean(y))), rcond=None)[0]
+    null_eta = offset + x @ null_coef
+
+    def penalized_deviance(coef: np.ndarray, mu: np.ndarray) -> float:
+        with np.errstate(over="ignore", invalid="ignore"):
+            return family.deviance(y, mu, weights) + float(coef @ penalty @ coef)
+
+    coef_old, eta_old = null_coef, null_eta
+    pdev_old = penalized_deviance(null_coef, link.linkinv(null_eta))
+    eta = linkfun(family, initial_mu(family, y, weights))
+    mu = link.linkinv(eta)
+    for _ in range(_GAM_FIT3_HALVINGS):  # "shrink towards null.coef if immediately invalid"
+        if _valid_mean(family, eta, mu):
+            break
+        eta = 0.9 * eta + 0.1 * null_eta
+        mu = link.linkinv(eta)
+
+    for iteration in range(1, _GAM_FIT3_MAXIT + 1):
+        deta_dmu = link.mu_eta(eta)
+        fisher = weights * deta_dmu**2 / family.variance(mu)
+        newton = family.observed_information_weight(y, eta, weights)  # Fisher's for a canonical link
+        for irls_weights in (newton, fisher):
+            # X'Wz as X'W(eta - offset) + X'(w_F (y - mu) / mu.eta), which needs no division by alpha
+            lhs = x.T @ (irls_weights[:, None] * x) + penalty
+            rhs = x.T @ (irls_weights * (eta - offset) + fisher * (y - mu) / deta_dmu)
+            if not (np.all(np.isfinite(lhs)) and np.all(np.isfinite(rhs))):
+                raise HgamComputationError(f"{label}: non-finite working weights at iteration {iteration}.")
+            try:
+                coef = np.asarray(cho_solve(cho_factor(lhs, lower=True), rhs), dtype=np.float64)
+                break
+            except (SciPyLinAlgError, np.linalg.LinAlgError):  # "likelihood indefinite - switch to Fisher"
+                coef = np.asarray(np.linalg.lstsq(lhs, rhs, rcond=None)[0], dtype=np.float64)
+        eta = offset + x @ coef
+        mu = link.linkinv(eta)
+        pdev = penalized_deviance(coef, mu)
+        threshold = 10.0 * (0.1 + abs(pdev_old)) * np.sqrt(np.finfo(np.float64).eps)
+        halvings = 0
+        while not (np.isfinite(pdev) and _valid_mean(family, eta, mu) and pdev - pdev_old <= threshold):
+            if halvings == _GAM_FIT3_HALVINGS:
+                raise HgamComputationError(f"{label}: step halving failed at iteration {iteration}.")
+            halvings += 1
+            coef = 0.5 * (coef + coef_old)
+            eta = 0.5 * (eta + eta_old)
+            mu = link.linkinv(eta)
+            pdev = penalized_deviance(coef, mu)
+        if abs(pdev - pdev_old) < _IRLS_TOL * (1.0 + abs(pdev)):
+            gradient = 2.0 * (lhs @ coef - rhs)
+            if np.max(np.abs(gradient)) <= _GAM_FIT3_EPSILON * (1.0 + abs(pdev)):
+                return GeneralIRLSFit(coef=coef, eta=eta, mu=mu, n_iter=iteration)
+        coef_old, eta_old, pdev_old = coef, eta, pdev
     raise HgamComputationError(
-        f"Penalized IRLS ({family.name}/{link.name}) did not converge in "
-        f"{_MAX_IRLS_ITER} iterations (deviance {previous_deviance:.6g})."
+        f"{label} did not converge in {_GAM_FIT3_MAXIT} iterations (penalized deviance {pdev_old:.6g})."
     )
 
 

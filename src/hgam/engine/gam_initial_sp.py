@@ -22,13 +22,14 @@ import numpy as np
 from hgam.engine.gam_family import Family
 from hgam.errors import HgamValidationError
 
-__all__ = ["initial_log10_lambda", "initial_log10_lambda_from_xx_diag"]
+__all__ = ["initial_log10_lambda", "initial_log10_lambda_from_xx_diag", "initial_mu", "linkfun"]
 
 _BALANCE_TARGET = 0.4
 """``mgcv``'s own ``initial.sp`` data/penalty balance target."""
 
 
-def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
+def initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """R counterpart: ``mustart`` as ``family$initialize`` sets it (stats family.R)."""
     if family.name in ("poisson", "quasipoisson"):
         return np.asarray(y + 0.1, dtype=np.float64)
     if family.name in ("gaussian", "Gamma"):
@@ -40,7 +41,8 @@ def _initial_mu(family: Family, y: np.ndarray, weights: np.ndarray) -> np.ndarra
     )
 
 
-def _linkfun(family: Family, mu: np.ndarray) -> np.ndarray:
+def linkfun(family: Family, mu: np.ndarray) -> np.ndarray:
+    """R counterpart: ``family$linkfun`` (``make.link``, stats family.R)."""
     name = family.link.name
     if name == "log":
         return np.asarray(np.log(mu), dtype=np.float64)
@@ -69,8 +71,8 @@ def initial_log10_lambda(
     with a redundant coefficient left out, the balance step can stop a factor of 10 away."""
     y = np.asarray(y, dtype=np.float64)
     w_prior = np.ones_like(y) if weights is None else np.asarray(weights, dtype=np.float64)
-    mu = _initial_mu(family, y, w_prior)
-    eta = _linkfun(family, mu)
+    mu = initial_mu(family, y, w_prior)
+    eta = linkfun(family, mu)
     w = np.sqrt(w_prior * family.link.mu_eta(eta) ** 2 / family.variance(mu))
     ldxx = np.sum((w[:, None] * x) ** 2, axis=0)
     return initial_log10_lambda_from_xx_diag(ldxx, penalty_blocks)

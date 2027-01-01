@@ -415,6 +415,9 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
    threads at 10^6 and 10^7), CHANGELOG, version 0.6.0. Jonathan tags. (Prepared 2026-12-31. Every gate met; finding
    0003, "The 0.6.0 ladder".)
 
+0.6.1 (prepared 2027-01-01, Jonathan's go): REML gams whose mean is far from 1, or whose smoothing parameter is below
+0.01, no longer stop with an error (PR #149, section 78). Jonathan merges and tags `v0.6.1`.
+
 Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
 
 ## M0, second slice: move the engine (done 2026-11-15)

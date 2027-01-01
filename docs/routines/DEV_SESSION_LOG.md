@@ -1,5 +1,11 @@
 # Development session log
 
+## 2027-01-01 (hundred-and-thirty-fourth slice): release 0.6.1
+
+Jonathan, 2027-01-01: "Merged, prepare 0.6.1". `__version__ = "0.6.1"` and `## 0.6.1` in the CHANGELOG: PR #149's two
+fixes, and the few Gamma log fits outside eta's 1e-3, which the merge of #149 accepted. No engine change. Tests: 1609
+passed, 9 skipped, as on main. Jonathan merges and tags `v0.6.1`.
+
 ## 2027-01-01 (hundred-and-thirty-third slice): REML gams that stopped with an error
 
 Jonathan, 2027-01-01: "see if you can identify and rectify the sparse data issue". Two causes. P-IRLS overflowed from

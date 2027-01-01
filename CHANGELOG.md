@@ -3,6 +3,20 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## Unreleased
+
+### Added
+
+- **A warning when a fit leaves almost nothing to estimate its scale from.** On a very small grid, nearly always one with
+  fewer rows than coefficients, a fit can pass through every value. Its standard errors and p-values then come out far too
+  small, and neither hgam nor, usually, mgcv said so. `gam` and `bam` now give `hgam.errors.HgamInterpolationWarning` when
+  a family with an estimated scale (gaussian, Gamma, the quasi families) has fewer than 1.25 residual degrees of freedom
+  left. The numbers do not change. How the line was chosen: `docs/findings/0007-very-small-grids.md`.
+
+### Changed
+
+- The error for a fit with no residual degrees of freedom at all now says what to do.
+
 ## 0.6.1
 
 Two fixes to `gam(method="REML")`, which stopped with an error on data mgcv fits. There is no new API, and `bam` fits are
@@ -19,7 +33,12 @@ unchanged. Every fixture test of 0.6.0 still passes at its gates.
 
 With both, every one of 400 made-up fits on very sparse grids that mgcv fits also fits here (292 before). A fit that worked
 keeps its numbers bit for bit, unless its search had tried a smoothing parameter below 0.01 or met one of these failures
-on the way; those few move by up to 6.3e-4 on the linear predictor, towards mgcv.
+on the way. On those 400 such fits move by up to 6.3e-4 on the linear predictor, towards mgcv.
+
+*Corrected after the release:* 6.3e-4 is not a limit. On 1548 other made-up fits, most with fewer than 100 rows, 1244 fit in
+both versions and 12 of them, with 13 to 28 rows, move by more, up to 8 standard errors. 0.6.0 had warned of a step failure
+on 11 of the 12. The other one is now within 1e-7 of mgcv. Also, 187 fits that stopped with an error now work, and 9 that
+worked now stop with one. mgcv converges on 2 of those 9.
 
 ### Known differences
 

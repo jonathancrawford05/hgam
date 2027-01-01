@@ -7,6 +7,7 @@ These replace polaris-re's ``PolarisValidationError``, ``PolarisComputationError
 __all__ = [
     "HgamComputationError",
     "HgamError",
+    "HgamInterpolationWarning",
     "HgamNotImplementedError",
     "HgamRankDeficiencyWarning",
     "HgamValidationError",
@@ -37,4 +38,13 @@ class HgamRankDeficiencyWarning(UserWarning):
     The fit is valid and its fitted values, total edf and ``Vp``-based standard errors are well defined,
     but quantities that depend on which redundant coefficient is eliminated (per-term edf, the
     unconditional covariance) are not identified; mgcv itself does not reproduce them between runs.
+    """
+
+
+class HgamInterpolationWarning(UserWarning):
+    """The fit passes through almost every value, in a family whose scale is estimated from what is left.
+
+    Almost nothing is left, so the scale, the standard errors and every test built on them can come out far
+    too small, and do not say how well the curve is known. It happens on very small grids, nearly always where
+    the model has at least as many coefficients as there are rows.
     """

@@ -1,5 +1,13 @@
 # Development session log
 
+## 2027-01-01 (hundred-and-thirty-fifth slice): a warning for very small grids
+
+Jonathan, 2027-01-01 (on a call): "Okay, so let's get on that", on a warning for tiny sparse grids and 0.6.1's changelog
+line. Measured first, on 9276 made-up designs whose true curve is known (finding 0007): about 1 quiet fit in 100 leaves
+nothing to estimate the scale from. `gam` and `bam` now give `HgamInterpolationWarning` below 1.25 residual degrees of
+freedom; no number changes. Fixture: section 79. Two other findings are in DEFERRED. Tests: 1609 -> 1621 passed, 9
+skipped.
+
 ## 2027-01-01 (hundred-and-thirty-fourth slice): release 0.6.1
 
 Jonathan, 2027-01-01: "Merged, prepare 0.6.1". `__version__ = "0.6.1"` and `## 0.6.1` in the CHANGELOG: PR #149's two

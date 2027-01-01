@@ -3,6 +3,45 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## 0.6.0
+
+A large discrete `bam` fit can use several threads, needs less memory at 30 million rows, and is faster. The numbers of a
+one-thread fit are 0.5.1's bit for bit on the made-up frames compared. Every gate of 0.5.1's fixture tests still holds.
+
+### Added
+
+- **Threads.** `hgam.bam(..., nthreads=k)` forms the weighted cross products, the main cost of a large fit, on k threads.
+  The result is the same bit for bit at every k. It needs `hgam[threads]`, and works with or without `hgam[fast]`.
+- **`predict(..., se_fit=True, n_threads=k)`** does the same for the standard errors of a discrete `bam` fit on new data,
+  as `n.threads` does in mgcv's `predict.bam`. More than one thread is refused where it would do nothing.
+
+### Changed
+
+- **`nthreads=k` no longer means k threads for the math library (BLAS).** Until 0.5.1 it did, which helped little and
+  could change a fit's last digits. With `hgam[threads]`, BLAS now stays on one thread while a fit runs, whatever k is, so
+  a fit at k > 1 can differ from 0.5.1's in its last digits and equals the one at `nthreads=1`. Without
+  `hgam[threads]`, nothing changes: `nthreads` above 1 is refused, and `OPENBLAS_NUM_THREADS=1` still has to be set.
+- **Less memory.** The default fit of the made-up frame at 30 million rows peaks at 6.6 GB, against 7.8 GB for 0.5.1.
+- **A faster linear predictor.** A discrete `bam` fit works it out for interactions such as `ti()` in about a third of
+  the time. As a whole that step takes a little under half the time it did, and is about 6% of a one-thread fit.
+
+### Against mgcv
+
+Time for the same fit as a share of mgcv 1.9.4's (`bam(discrete = TRUE)`), on the made-up benchmark frame, on GitHub's
+4-core machines with the math library on one thread on both sides. Below 1, hgam is faster.
+
+| rows | one thread, default install | four threads, `hgam[fast]` with `kernel_all_rows=True` |
+|---|---|---|
+| 100,000 | 0.68 | |
+| 1 million | 0.75 | 0.73 |
+| 10 million | 1.23 | 0.66 |
+| 10 million, ages and policy years in whole years | 0.16 | |
+
+On one thread and 10 million mostly distinct rows, hgam is still 23% slower than mgcv. Four threads with `hgam[fast]` is
+the faster choice there. The 30 million row fit was run for hgam alone, because mgcv did not finish it on that machine.
+
+The benchmark now runs hgam and mgcv in turn on one machine, in three pairs, and judges the median ratio.
+
 ## 0.5.1
 
 Two fixes to REML `gam` fits whose design holds a direction the data cannot identify. Only fits that gave an

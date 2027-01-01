@@ -96,9 +96,9 @@ _DEFAULT_LINK = {
 
 
 MIN_RESIDUAL_DF = 1.25
-"""Residual degrees of freedom (rows less the effective degrees of freedom) below which a fit that estimates
-its scale gives :class:`~hgam.errors.HgamInterpolationWarning`. hgam's own, measured on made-up grids whose
-true curve is known (``docs/findings/0007-very-small-grids.md``)."""
+"""Residual degrees of freedom (rows with weight, less the effective degrees of freedom) below which
+a fit that estimates its scale gives :class:`~hgam.errors.HgamInterpolationWarning`. hgam's own, measured on
+made-up grids whose true curve is known (``docs/findings/0007-very-small-grids.md``)."""
 
 _PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -107,12 +107,14 @@ def _warn_if_interpolating(fit: EngineGAMFit) -> None:
     """Warn when the scale is estimated and under :data:`MIN_RESIDUAL_DF` is left to estimate it from.
 
     hgam's own; no mgcv counterpart. A known scale (Poisson, binomial, or ``scale=``) gives no warning: the
-    standard errors do not go to zero there."""
-    if not fit.scale_estimated or fit.y.size - fit.edf_total >= MIN_RESIDUAL_DF:
+    standard errors do not go to zero there. Rows of prior weight 0 do not inform the fit, so they are left
+    out here, though the scale estimate counts them, as mgcv's does."""
+    rows = fit.y.size if fit.prior_weights is None else int(np.count_nonzero(fit.prior_weights))
+    if not fit.scale_estimated or rows - fit.edf_total >= MIN_RESIDUAL_DF:
         return
     warnings.warn(
         f"The fit passes through almost every value: it uses {fit.edf_total:.1f} effective degrees of "
-        f"freedom on {fit.y.size} rows, which leaves almost nothing to estimate the scale from. Its standard "
+        f"freedom on {rows} rows, which leaves almost nothing to estimate the scale from. Its standard "
         "errors, intervals and p-values can be far too small, so do not rely on them. Use a smaller k, fewer "
         "terms or more rows.",
         HgamInterpolationWarning,

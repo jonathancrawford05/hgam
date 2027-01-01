@@ -5,7 +5,7 @@
 Jonathan, 2027-01-01 (on a call): "Okay, so let's get on that", on a warning for tiny sparse grids and 0.6.1's changelog
 line. Measured first, on 9276 made-up designs whose true curve is known (finding 0007): about 1 quiet fit in 100 leaves
 nothing to estimate the scale from. `gam` and `bam` now give `HgamInterpolationWarning` below 1.25 residual degrees of
-freedom; no number changes. Fixture: section 79. Two other findings are in DEFERRED. Tests: 1609 -> 1621 passed, 9
+freedom; no number changes. Fixture: section 79. Two other findings are in DEFERRED. Tests: 1609 -> 1623 passed, 9
 skipped.
 
 ## 2027-01-01 (hundred-and-thirty-fourth slice): release 0.6.1

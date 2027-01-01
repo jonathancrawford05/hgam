@@ -49,10 +49,14 @@ def test_the_fit_is_mgcvs_and_the_warning_follows_mgcvs_residual_df(load_fixture
     margin("A very small grid (79)", "eta, max abs", eta_diff, "1e-3", GRID)
     assert eta_diff < ETA_ATOL
     assert abs(fit.edf_total - fx["edf_total"]) < 0.05
-    if left > 0.5:  # below that the scale is a ratio of two numbers near zero, in mgcv too
-        se_diff = float(np.max(np.abs(se / np.asarray(fx["se"]) - 1.0)))
+    se_diff = float(np.max(np.abs(se / np.asarray(fx["se"]) - 1.0)))
+    if left > 0.5:
         margin("A very small grid (79)", "se, max relative", se_diff, "1e-2", GRID)
         assert se_diff < SE_RTOL
+    else:
+        # Cases 0 and 5 pass through every value, and miss the 1% gate. Their se is a ratio of two numbers
+        # near zero, and mgcv's own changes with conv.tol (docs/DEFERRED.md). Reported, not gated.
+        margin("No residual df (79, cases 0 and 5)", "se, max relative", se_diff, "not gated", GRID)
     assert len(caught) == (fx["family"] != "poisson" and left < api.MIN_RESIDUAL_DF)
 
 
@@ -79,6 +83,22 @@ def test_a_discrete_bam_warns_too(load_fixture) -> None:
     fit, caught = _fit(fx, data, hgam.bam, method="fREML", discrete=True)
     assert data["y"].size - fit.edf_total < api.MIN_RESIDUAL_DF
     assert len(caught) == 1
+
+
+@pytest.mark.parametrize(
+    ("case", "entry", "kwargs"),
+    [(3, hgam.gam, {}), (1, hgam.bam, {"method": "fREML", "discrete": True})],
+    ids=["gam", "bam"],
+)
+def test_rows_of_weight_zero_do_not_hide_it(load_fixture, case: int, entry, kwargs) -> None:
+    """They add to ``n - edf_total`` but not to what the data say."""
+    fx, data = _case(load_fixture, case)
+    padded = {k: np.append(v, v[:3]) for k, v in data.items()}
+    padded["w"] = np.append(np.ones(data["y"].size), np.zeros(3))
+    fit, caught = _fit(fx, padded, entry, weights="w", **kwargs)
+    assert fit.y.size - fit.edf_total > api.MIN_RESIDUAL_DF
+    assert len(caught) == 1
+    assert "on 12 rows" in str(caught[0].message)
 
 
 def test_a_known_scale_gives_no_warning(load_fixture, monkeypatch) -> None:

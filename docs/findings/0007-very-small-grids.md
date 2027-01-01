@@ -2,7 +2,8 @@
 
 Measured 2027-01-01 on hgam 0.6.1 and mgcv 1.9-1 (tier 1). Jonathan asked for a warning when a fit on a very small,
 sparse grid isn't reliable. The rule had to come from a measurement, not from a row count picked in advance. All data is
-made up, so the true curve is known.
+made up, so the true curve is known. The designs, their seeds and the scripts behind every count are in
+`docs/findings/very_small_grids/`; `tables.py` prints the numbers.
 
 ## The gap
 
@@ -63,4 +64,8 @@ estimated, and the fit's numbers do not change. A separate set of 2390 designs o
 The same 1548 designs, for the changelog: 1244 fit in both, 1158 of them bit for bit the same. 74 move by up to 6.3e-4 on
 the linear predictor and 12 by more (0.057 to 160, at most 8 standard errors, 13 to 28 rows). 0.6.0 gave a step-failure
 warning on 11 of the 12. The twelfth (binomial, 26 rows) is now within 1e-7 of mgcv. 187 stopped in 0.6.0 and fit now. 9 fit
-in 0.6.0 and stop now; mgcv converges on 2 of those, hangs on 5 and was stopped at the time limit on 2.
+in 0.6.0 and stop now; mgcv converges on 2 of those, and 0.6.0 agreed with it there (9.8e-6 and 5.1e-5 on
+the linear predictor; the second has no residual degrees of freedom). On the other 7 mgcv takes up to 92 s and ends in a
+step failure, far from the true curve. The cause is the same on the one fit that was lost for no good reason (16 rows):
+0.6.0's bound of 0.01 on the smoothing parameter turned the search away from interpolating the data, where the score is
+lower, and mgcv's search passes that region by.

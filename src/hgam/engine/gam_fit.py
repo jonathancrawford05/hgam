@@ -55,6 +55,9 @@ _GAM_FIT3_MAXIT = 200
 _GAM_FIT3_HALVINGS = 100
 """The step halvings ``gam.fit3`` allows before "inner loop 3; can't correct step size"."""
 
+_GAM_FIT3_SHRINKS = 20
+"""The steps towards ``null.coef`` before ``gam.fit3`` stops with "Can't find valid starting values"."""
+
 _GAM_FIT3_EPSILON = 1e-8
 """``gam.fit3``'s ``control$epsilon`` under ``newton``: ``conv.tol / 100``."""
 
@@ -271,15 +274,17 @@ def _gam_fit3_recursion(
     ``null.coef`` (the least squares fit of ``linkfun(mean(y))``) as the first step's yardstick; a step to a
     non-finite deviance, or outside ``validmu`` / ``valideta``, halved back towards the previous coefficients;
     a step that raises the penalized deviance by more than ``10 (0.1 + |old.pdev|) eps^.5`` halved until it
-    does not; and the convergence test on the penalized deviance and its gradient, ``epsilon`` being
-    ``newton``'s ``conv.tol / 100``. ``scale`` is 1 in both tests.
+    does not; and the convergence test on the penalized deviance and its gradient.
     The weights are Newton's (Fisher's for a canonical link, where the two are the same), and Fisher's for a
     step whose penalized Hessian is not positive definite.
     Differences: the normal equations by Cholesky, not ``pls_fit1``'s pivoted QR; each evaluation of the outer
-    search starts here afresh, not from the last accepted coefficients.
+    search starts here afresh, not from the last accepted coefficients; the change in the penalized deviance
+    is tested at the plain recursion's 1e-10, tighter than ``control$epsilon`` (1e-8, ``newton``'s ``conv.tol
+    / 100``), which the gradient is tested at; and ``scale`` is 1 in both tests.
 
     Raises:
-        HgamComputationError: no finite step, or no convergence in ``gam.control()$maxit`` iterations.
+        HgamComputationError: no valid start, no finite step, or no convergence in
+            ``gam.control()$maxit`` iterations.
     """
     link = family.link
     label = f"Penalized IRLS ({family.name}/{link.name})"
@@ -294,9 +299,11 @@ def _gam_fit3_recursion(
     pdev_old = penalized_deviance(null_coef, link.linkinv(null_eta))
     eta = linkfun(family, initial_mu(family, y, weights))
     mu = link.linkinv(eta)
-    for _ in range(_GAM_FIT3_HALVINGS):  # "shrink towards null.coef if immediately invalid"
-        if _valid_mean(family, eta, mu):
-            break
+    shrinks = 0
+    while not _valid_mean(family, eta, mu):  # "shrink towards null.coef if immediately invalid"
+        if shrinks == _GAM_FIT3_SHRINKS:
+            raise HgamComputationError(f"{label}: no valid starting values.")
+        shrinks += 1
         eta = 0.9 * eta + 0.1 * null_eta
         mu = link.linkinv(eta)
 

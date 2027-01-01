@@ -151,6 +151,14 @@ def test_a_fit_neither_recursion_reaches_is_an_hgam_error() -> None:
         penalized_irls_general(x, y, family=poisson_log(), penalty=penalty)
 
 
+def test_a_start_outside_the_family_is_an_hgam_error() -> None:
+    rng, x, penalty, mu = _small_problem(np.exp)
+    y = rng.poisson(mu).astype(np.float64)
+    y[0] = -1.0  # log(mustart) is not a number, and no step towards the null model changes that
+    with np.errstate(invalid="ignore"), pytest.raises(HgamComputationError, match="no valid starting values"):
+        gam_fit._gam_fit3_recursion(x, y, poisson_log(), penalty, np.zeros_like(y), np.ones_like(y))
+
+
 def test_a_selection_at_the_lower_bound_is_refused_by_name(load_fixture) -> None:
     """The domain now ends at 1e-8; narrowed to hold 78b's third case, it still refuses rather than return the
     clamped fit."""

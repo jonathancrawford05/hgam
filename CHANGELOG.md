@@ -3,7 +3,10 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## Unreleased
+## 0.6.1
+
+Two fixes to `gam(method="REML")`, which stopped with an error on data mgcv fits. There is no new API, and `bam` fits are
+unchanged. Every fixture test of 0.6.0 still passes at its gates.
 
 ### Fixed
 
@@ -17,6 +20,13 @@ release may change the API.
 With both, every one of 400 made-up fits on very sparse grids that mgcv fits also fits here (292 before). A fit that worked
 keeps its numbers bit for bit, unless its search had tried a smoothing parameter below 0.01 or met one of these failures
 on the way; those few move by up to 6.3e-4 on the linear predictor, towards mgcv.
+
+### Known differences
+
+- At the default tolerance a few `Gamma(link="log")` fits differ from mgcv by more than 1e-3 on the linear predictor,
+  the limit hgam holds its tests to: 6 of 104 made-up fits, all of which stopped with an error before, by at most 3.9e-3,
+  which is under 4% of a standard error. The two searches stop at slightly different points. With
+  `control={"newton": {"conv.tol": 1e-12}}`, and the same in mgcv, those fits agree to 5.2e-6.
 
 ## 0.6.0
 

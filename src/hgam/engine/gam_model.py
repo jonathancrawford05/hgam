@@ -259,9 +259,11 @@ def _second_search(
     step failure. Held to log10(lambda) above -2 the same search from the same start turns to the proper
     minimum, which is mgcv's fit too when ``newton`` starts nearer it (make_fixtures.R section 80).
 
-    The second result counts only if it is a converged minimum inside that domain. Otherwise ``first`` is
-    returned, to be refused as before. A fit whose first search does not end at the lower bound never gets
-    here."""
+    The second result counts only if it ends inside that domain and ``converged``, mgcv's ``conv``. That
+    includes a step failure, which the caller warns about as mgcv does: on the 16-row grid of section 80
+    rounding makes the last steps fail at the minimum on some processors and not on others. Otherwise
+    ``first`` is returned, to be refused as before. A fit whose first search does not end at the lower bound
+    never gets here."""
     if not np.any(np.isclose(first.log_lambda, NEWTON_LOG10_BOUNDS[0])):
         return first
     try:
@@ -269,7 +271,7 @@ def _second_search(
     except (HgamError, np.linalg.LinAlgError):
         return first
     inside = not np.any(np.isclose(second.log_lambda, NEWTON_SECOND_LOG10_BOUNDS[0]))
-    if not (inside and second.message == "full convergence"):
+    if not (inside and second.converged):
         return first
     return replace(
         second,

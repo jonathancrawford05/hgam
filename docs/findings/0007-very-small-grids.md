@@ -3,7 +3,8 @@
 Measured 2027-01-01 on hgam 0.6.1 and mgcv 1.9-1 (tier 1). Jonathan asked for a warning when a fit on a very small,
 sparse grid isn't reliable. The rule had to come from a measurement, not from a row count picked in advance. All data is
 made up, so the true curve is known. The designs, their seeds and the scripts behind every count are in
-`docs/findings/very_small_grids/`; `tables.py` prints the numbers.
+`docs/findings/very_small_grids/`; `tables.py` prints the numbers. Counts that involve mgcv can shift by a few
+from one machine to another, because a fit it hangs on is stopped after 30 s.
 
 ## The gap
 
@@ -40,7 +41,7 @@ Share of rows whose true value lies within two standard errors of the fit, on 53
 | above 4.00 | 3002 | 0.83 | 0.05 |
 
 The step is at 1.25, so `HgamInterpolationWarning` is given below it (`MIN_RESIDUAL_DF`). It comes only when the scale is
-estimated, and the fit's numbers do not change. A separate set of 2390 designs of 6 to 30 rows shows the same step. So does a discrete `bam`, checked on about 75 of these designs.
+estimated, and the fit's numbers do not change. A separate set of 2390 designs of 6 to 30 rows shows the same pattern. So does a discrete `bam`, checked on about 75 of these designs.
 
 ## Rules that were measured and not used
 
@@ -50,7 +51,7 @@ estimated, and the fit's numbers do not change. A separate set of 2390 designs o
 - **A lower REML score somewhere else.** Searching again from other starting points finds a lower score, and a fit more than
   0.1 standard errors away, for 46 of 834 general fits. mgcv stops at the same point as hgam, without a warning, and
   its own score is lower at the other point too. But the fit given is usually the better one: it is closer to the truth in
-  30 of 44, and covers it as well as the rest do (0.90 of rows). The lower score often belongs to a fit running off to
+  30 of 46, and covers it as well as the rest do (0.87 of rows). The lower score often belongs to a fit running off to
   interpolate the data. A warning there would mostly be a false alarm.
 
 ## Fits that stop with an error

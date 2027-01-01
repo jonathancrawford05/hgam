@@ -67,6 +67,19 @@ the linear predictor and 12 by more (0.057 to 160, at most 8 standard errors, 13
 warning on 11 of the 12. The twelfth (binomial, 26 rows) is now within 1e-7 of mgcv. 187 stopped in 0.6.0 and fit now. 9 fit
 in 0.6.0 and stop now; mgcv converges on 2 of those, and 0.6.0 agreed with it there (9.8e-6 and 5.1e-5 on
 the linear predictor; the second has no residual degrees of freedom). On the other 7 mgcv takes up to 92 s and ends in a
-step failure, far from the true curve. The cause is the same on the one fit that was lost for no good reason (16 rows):
-0.6.0's bound of 0.01 on the smoothing parameter turned the search away from interpolating the data, where the score is
-lower, and mgcv's search passes that region by.
+step failure, far from the true curve.
+
+Judged by 0.6.0's own results, five usable fits were lost. 0.6.0 gave these without a warning, with residual degrees of
+freedom to spare:
+
+| Design | Rows | 0.6.0: residual df | 0.6.0: rows within 2 se of the truth | mgcv |
+|---|---|---|---|---|
+| `P1/d` | 16 | 7.1 | 0.75 | converges, same fit |
+| `P96/d` | 28 | 15.0 | 0.68 | step failure |
+| `P98/d` | 22 | 16.5 | 1.00 | step failure |
+| `P147/d` | 52 | 46.2 | 1.00 | step failure |
+| `P159/d` | 39 | 28.9 | 0.67 | step failure |
+
+The other four were no use in 0.6.0 either: three gave a step-failure warning, and `P132/amt` had no residual degrees of
+freedom. On `P1/d`, 0.6.0's bound of 0.01 on the smoothing parameter had turned the search away from interpolating the
+data, where the REML score is lower. 0.6.1 goes there and stops.

@@ -38,7 +38,8 @@ on the way. On those 400 such fits move by up to 6.3e-4 on the linear predictor,
 *Corrected after the release:* 6.3e-4 is not a limit. On 1548 other made-up fits, most with fewer than 100 rows, 1244 fit in
 both versions and 12 of them, with 13 to 28 rows, move by more, up to 8 standard errors. 0.6.0 had warned of a step failure
 on 11 of the 12. The other one is now within 1e-7 of mgcv. Also, 187 fits that stopped with an error now work, and 9 that
-worked now stop with one. mgcv converges on 2 of those 9.
+worked now stop with one. Five of those 9 were usable fits that 0.6.0 gave without a warning (16 to 52 rows). mgcv gives
+one of the five and ends the other four in a step failure.
 
 ### Known differences
 

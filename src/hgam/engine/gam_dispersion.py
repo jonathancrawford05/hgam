@@ -95,7 +95,8 @@ def dispersion_estimates(
     residual_df = n - float(edf_total)
     if residual_df <= 0.0:
         raise HgamValidationError(
-            f"dispersion_estimates: n - edf_total = {residual_df:.6g} <= 0; no residual degrees of freedom."
+            f"dispersion_estimates: n - edf_total = {residual_df:.6g} <= 0; no residual degrees of freedom: "
+            "the fit passes through every value. Use a smaller k, fewer terms or more rows."
         )
     variance = family.variance(mu)
     pearson_stat = float(np.sum(w * (y - mu) ** 2 / variance))

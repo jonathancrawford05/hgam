@@ -38,6 +38,7 @@ frame in polaris-re; it is not a core dependency here (core stays at NumPy and S
 """
 
 import contextlib
+import os
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -52,7 +53,7 @@ from hgam.engine.gam_rank_pivot import unidentified_directions
 from hgam.engine.gam_reml_newton import MGCV_NEWTON_CONV_TOL
 from hgam.engine.gam_term_spec import ModelSpec, TermSpec, factor_by_terms
 from hgam.engine.gam_vcov import variance_se
-from hgam.errors import HgamNotImplementedError, HgamValidationError
+from hgam.errors import HgamInterpolationWarning, HgamNotImplementedError, HgamValidationError
 from hgam.frontend.bam_fit import fit_engine_bam
 from hgam.frontend.discrete import discretise_frame
 from hgam.frontend.discrete_design import predict_compact_design, predict_compact_ported
@@ -92,6 +93,33 @@ _DEFAULT_LINK = {
     "binomial": "logit",
     "Gamma": "inverse",  # R's default; "inverse", "log" and "identity" resolve (all three of R's Gamma links)
 }
+
+
+MIN_RESIDUAL_DF = 1.25
+"""Residual degrees of freedom (rows with weight, less the effective degrees of freedom) below which
+a fit that estimates its scale gives :class:`~hgam.errors.HgamInterpolationWarning`. hgam's own, measured on
+made-up grids whose true curve is known (``docs/findings/0007-very-small-grids.md``)."""
+
+_PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _warn_if_interpolating(fit: EngineGAMFit) -> None:
+    """Warn when the scale is estimated and under :data:`MIN_RESIDUAL_DF` is left to estimate it from.
+
+    hgam's own; no mgcv counterpart. A known scale (Poisson, binomial, or ``scale=``) gives no warning: the
+    standard errors do not go to zero there. Rows of prior weight 0 do not inform the fit, so they are left
+    out here, though the scale estimate counts them, as mgcv's does."""
+    rows = fit.y.size if fit.prior_weights is None else int(np.count_nonzero(fit.prior_weights))
+    if not fit.scale_estimated or rows - fit.edf_total >= MIN_RESIDUAL_DF:
+        return
+    warnings.warn(
+        f"The fit passes through almost every value: it uses {fit.edf_total:.1f} effective degrees of "
+        f"freedom on {rows} rows, which leaves almost nothing to estimate the scale from. Its standard "
+        "errors, intervals and p-values can be far too small, so do not rely on them. Use a smaller k, fewer "
+        "terms or more rows.",
+        HgamInterpolationWarning,
+        skip_file_prefixes=(_PACKAGE_DIR,),
+    )
 
 
 def _collation_key(value: str, collation: str) -> tuple[object, ...]:
@@ -1448,6 +1476,7 @@ def gam(
             "with caution (fit.converged is False).",
             stacklevel=2,
         )
+    _warn_if_interpolating(fit)
     nsdf = 1 + sum(
         b["end"] - b["start"]
         for b in fit.design["term_blocks"]

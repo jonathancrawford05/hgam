@@ -2384,4 +2384,20 @@ r78b <- lapply(c(20, 14, 17, 97), function(seed) {
 side77(own77)
 stopifnot(min(r78b[[3]]$sp) < 1e-4, min(r78b[[4]]$sp) < 1e-2)
 put("gam_poisson_two_lines_reml", list(cases = r78b))
+# 79. Very small grids: 12 rows and a te() of 20 coefficients. mgcv reports full convergence, without a warning, on fits
+# that pass through every value, whose scale and standard errors are then far too small. hgam warns below 1.25 residual
+# degrees of freedom when the scale is estimated (finding 0007); these are draws on both sides of that line.
+f79 <- "y ~ te(x, z, bs='cr', k=c(5, 4))"
+r79 <- lapply(list(list("gaussian", 7929), list("gaussian", 7953), list("gaussian", 7986), list("Gamma(link='log')", 7970),
+                   list("Gamma(link='log')", 7969), list("quasipoisson", 7904), list("quasipoisson", 7973), list("poisson", 7985)), function(a) {
+  set.seed(a[[2]]); n <- 12; d <- data.frame(x = sample(1:12), z = sample(rep(1:4, 3))); e <- 1.5 + sin(d$x / 3) + 0.3 * d$z
+  d$y <- switch(substr(a[[1]], 1, 5), gauss = e + rnorm(n) * 0.3, Gamma = rgamma(n, 10, rate = 10 / exp(e)),
+                quasi = rpois(n, exp(e) / 2) * 2, poiss = rpois(n, exp(e)))
+  warned <- FALSE
+  m <- withCallingHandlers(gam(as.formula(f79), family = eval(parse(text = a[[1]])), data = d, method = "REML"),
+                           warning = function(w) { warned <<- TRUE; invokeRestart("muffleWarning") })
+  stopifnot(m$outer.info$conv == "full convergence", !warned)
+  c(gam_case(m, d, f79, a[[1]]), list(seed = a[[2]], truth = e))
+})
+put("gam_very_small_grid_reml", list(cases = r79))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

@@ -35,7 +35,6 @@ from hgam.engine.gam_model import (
     EngineGAMFit,
     ModelDesign,
     _dispersion_or_nan,
-    _per_term_edf,
     _warn_if_rank_deficient,
     assemble_model_design,
     design_width,
@@ -61,8 +60,6 @@ forms the dense design in ``bam(discrete = TRUE)``. The largest such design in t
 (12 000 x 20, a t2 fit); the production formula's, before ``re`` was in the compact design, was 77.7 GiB
 (8 953 783 x 1164)."""
 
-
-_EPS = float(np.finfo(np.float64).eps)
 
 DENSE_REFERENCE = False
 """hgam's reference route for tests, not an mgcv option: when ``True``, a model whose compact design is ported
@@ -179,34 +176,20 @@ def fit_engine_bam(
         data = binned_frame(model, raw, index)
     eta, mu = res.eta, res.mu
     lam = np.exp(res.log_sp)
-    penalty = np.zeros_like(design["penalty_blocks"][0])
-    for lj, block in zip(lam, design["penalty_blocks"], strict=True):
-        penalty = penalty + lj * block
+    blocks = [t["label"] for t in design["term_blocks"] for _ in range(t["n_penalties"])]
+    unpenalised = sorted({b for b, lj in zip(blocks, lam, strict=True) if lj == 0.0})
+    if unpenalised:
+        # initial.sp gives 0 where no row with weight informs the smooth. Its REML gradient is then a
+        # constant, the capped step of Sl.fitChol goes to it alone, and the iteration stops with every other
+        # smoothing parameter still at its starting value. mgcv 1.9-1 stops too, or returns that fit.
+        raise HgamComputationError(
+            f"bam(): the smoothing parameter of {unpenalised} is zero, so the smooth cannot be estimated. "
+            "Most often every row it is fitted to has weight zero. Leave those rows out."
+        )
     edf_total = float(np.sum(res.edf))
     with constraint_frame(mf0):
         term_states = tuple(fit_term_state(term, data) for term in model.terms)
     del data  # the binned columns are not read again (the fit's memory at 3 x 10^7, finding 0003)
-    # Per-term edf at the final working weights, X'WX from the compact design's blocks when it is there.
-    # bam_fitd's own xwx is at the last iteration's weights, before the final coefficient update, so it
-    # is not reused.
-    xtwx_of = None if compact is None else (lambda w: compact.cross_products(w, np.zeros_like(w))[0])
-    edf_per_term = None
-    if res.rank == res.edf.size or _identified(res.xwx, design["penalty_blocks"]):
-        try:
-            edf_per_term = _per_term_edf(design, family, eta, mu, penalty, weights, xtwx_of)
-        except np.linalg.LinAlgError:  # almost no smoothing left, on fewer rows than coefficients
-            pass
-    if edf_per_term is None:
-        # X'WX + S is singular, so solving with it again gives an error or noise. Sl.fitChol's pivoted
-        # Cholesky has dropped such directions from the fit, and its diag(F) is what summary.gam reads.
-        blocks = [t["label"] for t in design["term_blocks"] for _ in range(t["n_penalties"])]
-        unpenalised = sorted({b for b, lj in zip(blocks, lam, strict=True) if lj == 0.0})
-        if unpenalised:
-            raise HgamComputationError(
-                f"bam(): the smoothing parameter of {unpenalised} went to zero, so the smooth cannot be "
-                "estimated. Most often every row it is fitted to has weight zero. Leave those rows out."
-            )
-        edf_per_term = edf_by_term(design, res.edf)
     return EngineGAMFit(
         model=model,
         design=design,
@@ -215,7 +198,7 @@ def fit_engine_bam(
         log_lambda=res.log_sp / np.log(10.0),
         lambda_=lam,
         edf_total=edf_total,
-        edf_per_term=edf_per_term,
+        edf_per_term=edf_by_term(design, res.edf),  # summary.gam's sums of object$edf
         reml_score=float("nan"),
         converged=res.converged,
         n_function_evals=res.n_iter,
@@ -237,21 +220,6 @@ def fit_engine_bam(
         scale_override=None if family.dispersion_fixed else res.scale,
         scale_fixed=scale is not None,
     )
-
-
-def _identified(xwx: np.ndarray, penalty_blocks: tuple[np.ndarray, ...]) -> bool:
-    """Whether the weighted data and the penalties together determine every coefficient, whatever the
-    smoothing parameters. They do not where only rows of weight zero inform one, as with a level of a factor.
-    hgam's own: ``X'WX`` and each penalty are scaled to the same size, so that a rank ``Sl.fitChol`` lost only
-    because a smoothing parameter is very large does not count."""
-    total = xwx / np.linalg.norm(xwx)
-    for block in penalty_blocks:
-        total = total + block / np.linalg.norm(block)
-    d = np.sqrt(np.diag(total))
-    if not np.all(d > 0.0):
-        return False
-    ev = np.linalg.eigvalsh(total / d[:, None] / d[None, :])
-    return bool(ev[0] > ev[-1] * _EPS**0.8)
 
 
 def _without_x(design: ModelDesign) -> ModelDesign:

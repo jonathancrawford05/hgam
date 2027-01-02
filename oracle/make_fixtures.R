@@ -2440,4 +2440,21 @@ r81 <- do.call(c, lapply(names(z81), function(z) lapply(c("gaussian", "poisson",
        edf_total = sum(m$edf), scale = m$sig2, eta = as.numeric(p$fit), se = as.numeric(p$se.fit))
 })))
 put("bam_discrete_zero_weight_level", list(cases = r81))
+# 82. A discrete bam on few rows whose true effects are straight lines, so smoothing parameters reach 1e9 and more.
+# bgam.fitd fits after Sl.initial.repara (fast-REML.r), which gives the line, what the penalty leaves free, coordinates
+# of its own. Without it X'WX is lost to rounding beside lambda S there and Sl.fitChol's rank test drops the line.
+fit82 <- function(seed, n, fam) {
+  set.seed(seed)
+  d <- data.frame(x = round(runif(n), 3), z = round(runif(n), 3)); e <- -0.5 + d$x + 0.5 * d$z
+  d$y <- if (fam == "gaussian") round(rnorm(n, e, 0.5), 3) else rpois(n, exp(e))
+  f <- "y ~ s(x, bs='cr', k=15) + s(z, bs='cr', k=15) + ti(x, z, bs='cr', k=c(6, 6))"
+  m <- bam(as.formula(f), family = fam, data = d, method = "fREML", discrete = TRUE)
+  stopifnot(isTRUE(m$mgcv.conv), m$rank == length(coef(m)))
+  p <- predict(m, se.fit = TRUE)
+  list(data = d, formula = f, family = fam, sp = unname(m$sp), edf_total = sum(m$edf),
+       edf = sapply(m$smooth, function(s) sum(m$edf[s$first.para:s$last.para])), eta = as.numeric(p$fit),
+       se = as.numeric(p$se.fit))
+}
+s82 <- list(c(27, 100), c(57, 100), c(29, 50), c(16, 100)); f82 <- c("gaussian", "gaussian", "quasipoisson", "poisson")
+put("bam_discrete_straight_lines", list(cases = Map(function(a, fam) fit82(a[1], a[2], fam), s82, f82)))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

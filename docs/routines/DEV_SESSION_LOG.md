@@ -1,5 +1,18 @@
 # Development session log
 
+## 2027-01-02 (hundred-and-thirty-ninth slice): the coordinates bgam.fitd fits in
+
+Jonathan, 2027-01-02: "Fix small-data bam next", the lost directions that the slice below found. Ported from
+fast-REML.r (mgcv 1.9-4; 1.9-1 does the same there): `Sl.setup`'s reparameterization and `Sl.initial.repara`
+(`InitialRepara`), `ldetSblock`, and `Sl.rSb`, whose sum of squares cannot make a step's penalty negative. The edf per
+term is now always the fit's own diag(F), as `summary.gam` has it, so the slice below's `_identified` and the second
+solve go. Held to mgcv on few rows with straight-line effects (section 82). Against mgcv on 500 made-up fits of 50 to
+2,000 rows: 29 missed a gate before and none does now, leaving out one on which mgcv does not converge. On 332 of
+finding 0007's designs: of the fits on which both converge 22 missed a gate before, none of 290 does now. Exit
+benchmark at 10^6: eta 1.8e-8 from main, no slower, peak memory the same. Production formula at 10^5: eta 2.5e-6.
+Tests: 1642 -> 1647 passed, 9 skipped, under the Sandybridge, Haswell and SkylakeX kernels. Under Nehalem the same
+unrelated test fails as on main.
+
 ## 2027-01-02 (hundred-and-thirty-eighth slice): a discrete bam with a singular X'WX + S
 
 Jonathan, 2027-01-01: "Fix the bam error", the `LinAlgError` that PR #153's review met under OpenBLAS's Sandybridge kernel.

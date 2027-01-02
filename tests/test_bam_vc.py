@@ -31,7 +31,7 @@ from hgam.engine import gam_basis_cr
 from hgam.engine.gam_vcov import performance_iteration_covariance
 from hgam.errors import HgamRankDeficiencyWarning, HgamValidationError
 from hgam.frontend.api import Factor, GamFit, gam
-from hgam.frontend.bam_fitd import _fit_chol, penalty_block_structure
+from hgam.frontend.bam_fitd import _fit_chol, initial_repara, penalty_block_structure
 
 SE_RTOL = 1e-2
 FIXTURE = "bam_discrete_unconditional_se"
@@ -137,11 +137,12 @@ def test_the_correction_at_mgcvs_last_update(margin, name: str) -> None:
     penalties = fit.design["penalty_blocks"]
     rho, xwx, coef = np.log(ref["sp"]), np.asarray(ref["xwx"]), np.asarray(ref["coef"])
     f = (xwx + sum(lam * s for lam, s in zip(np.exp(rho), penalties, strict=True))) @ coef
+    rep = initial_repara(penalties, penalty_block_structure(penalties))  # bgam.fitd's coordinates
     prop = _fit_chol(
-        xwx,
-        f,
-        penalties,
-        penalty_block_structure(penalties),
+        rep.hessian(xwx),
+        rep.score(f),
+        rep.penalty_blocks,
+        rep.structure,
         rho,
         0.0,
         log_phi=float(np.log(ref["sig2"])),
@@ -149,11 +150,12 @@ def test_the_correction_at_mgcvs_last_update(margin, name: str) -> None:
         yy=float(coef @ f) + 2.0 * ref["sig2"] * ref["hess"][-1][-1],  # hess[phi, phi] = rss.bSb / (2 phi)
         nobs=len(fx["data"]),
     )
-    cov = performance_iteration_covariance(np.asarray(ref["Vp"]), prop.db, prop.hess, ref["sig2"])
+    db = rep.coef(prop.db)
+    cov = performance_iteration_covariance(np.asarray(ref["Vp"]), db, prop.hess, ref["sig2"])
     want = np.asarray(ref["Vc"]) - np.asarray(ref["Vp"])
     for what, got, expected in (
         ("Hessian", prop.hess, np.asarray(ref["hess"])),
-        ("d(beta)/d(rho)", prop.db, np.asarray(ref["db_drho"])),
+        ("d(beta)/d(rho)", db, np.asarray(ref["db_drho"])),
         ("Vc - Vp", cov.vc - cov.vp, want),
     ):
         miss = float(np.max(np.abs(got - expected)) / np.max(np.abs(expected)))

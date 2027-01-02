@@ -588,7 +588,6 @@ def _per_term_edf(
     mu: np.ndarray,
     penalty: np.ndarray,
     weights: np.ndarray | None,
-    xtwx_of: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> dict[str, float]:
     """``tr(F)`` restricted to each term's own columns, at the final IRLS
     working weights — the same identity
@@ -601,20 +600,14 @@ def _per_term_edf(
     dict's values gets the *smooth* terms' total, not
     :attr:`EngineGAMFit.edf_total` (which also counts the intercept and would
     be off by approximately 1).
-
-    ``xtwx_of``, when given, forms ``X'WX`` (retained columns) for the working weights without
-    ``design["x"]`` (a discrete fit's chunked products); otherwise it is formed from ``design["x"]``.
     """
     n = mu.shape[0]
     w = np.ones(n, dtype=np.float64) if weights is None else weights
     deta_dmu = family.link.mu_eta(eta)
     irls_weights = w * deta_dmu**2 / family.variance(mu)
     del deta_dmu  # not held while X'WX is formed (the fit's memory at 3 x 10^7, finding 0003)
-    if xtwx_of is None:
-        x = design["x"]
-        xtwx = x.T @ (irls_weights[:, None] * x)
-    else:
-        xtwx = xtwx_of(irls_weights)
+    x = design["x"]
+    xtwx = x.T @ (irls_weights[:, None] * x)
     return edf_by_term(design, np.diag(np.linalg.solve(xtwx + penalty, xtwx)))
 
 

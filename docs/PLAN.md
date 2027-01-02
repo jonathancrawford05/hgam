@@ -423,7 +423,8 @@ After 0.6.1 (Jonathan, 2027-01-01): a warning for very small grids whose fit lea
 Then "Recover all five" (Jonathan, the same day): the usable fits 0.6.1 had lost (section 80).
 
 0.6.2 (prepared 2027-01-01, Jonathan's go): both of these (PRs #151 and #152). Jonathan merges and tags `v0.6.2`.
-Then "Fix the bam error" (Jonathan, 2027-01-01): `bam` and a singular `X'WX + S` (section 81).
+Then "Fix the bam error" (Jonathan, 2027-01-01): `bam` and a singular `X'WX + S` (section 81, PR #154).
+Then "Fix small-data bam next" (Jonathan, 2027-01-02): `Sl.initial.repara` (section 82).
 
 Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
 

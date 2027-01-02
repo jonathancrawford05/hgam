@@ -46,7 +46,7 @@ from hgam.engine.gam_model import (
 from hgam.engine.gam_predict import fit_term_state
 from hgam.engine.gam_term_spec import ModelSpec
 from hgam.errors import HgamComputationError, HgamNotImplementedError
-from hgam.frontend.bam_fitd import bam_fitd
+from hgam.frontend.bam_fitd import bam_fitd, penalty_block_structure
 from hgam.frontend.discrete import DiscreteIndex, binned_frame, discrete_index
 from hgam.frontend.discrete_design import CHUNK_BYTES, CompactDesign, compact_design, kernel_all_rows
 
@@ -170,6 +170,7 @@ def fit_engine_bam(
         offset=offset,
         prior_weights=weights,
         compact=compact,
+        structure=penalty_block_structure(design["penalty_blocks"], design["penalty_ranks"]),
         **({} if scale is None else {"scale": scale}),
     )
     if binned_late:
@@ -224,7 +225,11 @@ def fit_engine_bam(
 
 def _without_x(design: ModelDesign) -> ModelDesign:
     """``design`` without its ``x`` (built on ``mf0``'s rows, so not the fit's design)."""
-    return ModelDesign(penalty_blocks=design["penalty_blocks"], term_blocks=design["term_blocks"])
+    return ModelDesign(
+        penalty_blocks=design["penalty_blocks"],
+        term_blocks=design["term_blocks"],
+        penalty_ranks=design["penalty_ranks"],
+    )
 
 
 def _compact_or_none(

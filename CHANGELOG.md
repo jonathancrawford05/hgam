@@ -14,6 +14,11 @@ release may change the API.
   and the standard errors by up to 70%. What counts is the information and not only the rows: one of 40 Poisson fits
   with 20 events in 5,000 rows was wrong too. `bam` now fits in the coordinates mgcv uses, in which the line stands
   apart from the penalty, and agrees with mgcv on every one of these on which mgcv converges.
+- **`bam` with `cr` knots that you set very far apart no longer adds wiggle.** With `knots=` at 0, 1, 2, 4, 10, 100,
+  1000, 5000, for example, hgam took part of the penalty for rounding and fitted one or more extra free coefficients,
+  without a warning: 3.0 degrees of freedom for a straight line where mgcv has 2.0. `bam` now takes the penalty's rank
+  from the basis, as mgcv does. With `select=True`, and in `gam(method="REML")`, fits with such knots can still differ
+  from mgcv. With default knots no case is known.
 - **What changes in a `bam` fit that already worked:** it moves by rounding, and is closer to mgcv than before. Of 332
   harder designs (6 to 107 rows), 65 change by more than that, all of 86 rows or fewer, and every fit on which both
   programs converge now agrees with mgcv. The edf per term now comes from the fit itself, as in mgcv, and not from a

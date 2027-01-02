@@ -9,9 +9,12 @@ term is now always the fit's own diag(F), as `summary.gam` has it, so the slice 
 solve go. Held to mgcv on few rows with straight-line effects (section 82). Against mgcv on 500 made-up fits of 50 to
 2,000 rows: 29 missed a gate before and none does now, leaving out one on which mgcv does not converge. On 332 of
 finding 0007's designs: of the fits on which both converge 22 missed a gate before, none of 290 does now. Exit
-benchmark at 10^6: eta 1.8e-8 from main, no slower, peak memory the same. Production formula at 10^5: eta 2.5e-6.
-Tests: 1642 -> 1647 passed, 9 skipped, under the Sandybridge, Haswell and SkylakeX kernels. Under Nehalem the same
-unrelated test fails as on main.
+benchmark at 10^6: eta 1.8e-8 from main, no slower, peak memory the same. Production formula at 10^5: eta 2.5e-6. PR
+#155's review found that the ranks were still counted from eigenvalues above 1e-10, which drops genuine ones where
+supplied knots are far apart. Each basis now states its rank (`_stated_rank`, `ModelDesign.penalty_ranks`), and
+overlapping penalties are counted at mgcv's `eps^.8` on their plain sum (section 82b). On 75 such fits without
+`select` all 75 missed a gate on main, 8 do now, by about mgcv's own rounding there. Tests: 1642 -> 1653 passed, 9
+skipped, under the Sandybridge, Haswell and SkylakeX kernels. Under Nehalem the same unrelated test fails as on main.
 
 ## 2027-01-02 (hundred-and-thirty-eighth slice): a discrete bam with a singular X'WX + S
 

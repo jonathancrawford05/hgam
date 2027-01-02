@@ -318,6 +318,9 @@ class ModelDesign(TypedDict):
     :func:`design_width` gives the column count either way."""
     penalty_blocks: tuple[np.ndarray, ...]
     term_blocks: tuple[TermBlock, ...]
+    penalty_ranks: NotRequired[tuple[int | None, ...]]
+    """Per penalty block, the rank its basis states (``smooth$rank``), which the block's eigenvalues need not
+    show where the knots are far apart. ``None`` for a block that :func:`pivot_design` took a column from."""
     kept_columns: NotRequired[tuple[int, ...]]
     """Present only on a design :func:`pivot_design` reduced (Slice 9): the retained
     column indices of the FULL layout. Then ``x`` and ``penalty_blocks`` carry only
@@ -456,11 +459,13 @@ def assemble_model_design(model: ModelSpec, data: Mapping[str, np.ndarray]) -> M
     columns = [intercept]
     term_blocks: list[TermBlock] = []
     raw_blocks: list[tuple[int, np.ndarray]] = []
+    ranks: list[int] = []
     col = 1
     for term, extract in extracts:
         width = extract.design.shape[1]
         columns.append(extract.design)
         term_s = list(extract.s)
+        ranks.extend(extract.rank)
         if model.select and extract.s:
             # A term with NO existing penalty block (a "parametric" term,
             # module docstring — the only basis this function builds with
@@ -474,6 +479,7 @@ def assemble_model_design(model: ModelSpec, data: Mapping[str, np.ndarray]) -> M
             null_result = null_space_penalty(extract.s)
             if null_result is not None:
                 term_s.append(null_result[0])
+                ranks.append(null_result[1])
         term_blocks.append(TermBlock(label=term.label, start=col, end=col + width, n_penalties=len(term_s)))
         raw_blocks.extend((col, block) for block in term_s)
         col += width
@@ -488,7 +494,9 @@ def assemble_model_design(model: ModelSpec, data: Mapping[str, np.ndarray]) -> M
         return padded
 
     penalty_blocks = tuple(_pad(start, block) for start, block in raw_blocks)
-    return ModelDesign(x=x, penalty_blocks=penalty_blocks, term_blocks=tuple(term_blocks))
+    return ModelDesign(
+        x=x, penalty_blocks=penalty_blocks, term_blocks=tuple(term_blocks), penalty_ranks=tuple(ranks)
+    )
 
 
 def design_width(design: ModelDesign) -> int:
@@ -519,6 +527,15 @@ def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> Mode
         kept = pivot_kept(design["penalty_blocks"], xn_factor, full_width)
     if len(kept) == full_width:
         return design
+    lost = np.setdiff1d(np.arange(full_width), np.asarray(kept, dtype=np.intp))
+    ranks = tuple(
+        None if b[lost].any() else r
+        for b, r in zip(
+            design["penalty_blocks"],
+            design.get("penalty_ranks", (None,) * len(design["penalty_blocks"])),
+            strict=True,
+        )
+    )
     if xn_factor is not None:
         idx = np.asarray(kept, dtype=np.intp)
         blocks_kept = tuple(np.ascontiguousarray(b[np.ix_(idx, idx)]) for b in design["penalty_blocks"])
@@ -526,6 +543,7 @@ def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> Mode
             return ModelDesign(
                 penalty_blocks=blocks_kept,
                 term_blocks=design["term_blocks"],
+                penalty_ranks=ranks,
                 kept_columns=kept,
                 full_width=full_width,
             )
@@ -534,6 +552,7 @@ def pivot_design(design: ModelDesign, xn_factor: XNFactor | None = None) -> Mode
         x=x_kept,
         penalty_blocks=blocks_kept,
         term_blocks=design["term_blocks"],
+        penalty_ranks=ranks,
         kept_columns=kept,
         full_width=full_width,
     )

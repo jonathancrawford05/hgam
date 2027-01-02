@@ -86,10 +86,8 @@ _DESCENT_TOL = 1.0e-7
 _DEV_FLOOR = 0.1
 """The ``0.1`` in ``abs(dev - devold) / (0.1 + abs(dev))``."""
 _EPS = float(np.finfo(np.float64).eps)
-_RANK_RTOL = 1.0e-10
-"""Relative eigenvalue threshold fixing the rank of a penalty block's sum (Polaris's own
-choice: ``Sl.setup`` fixes the rank once from the block; the eigenvalues of a genuine
-penalty are separated from round-off by many orders of magnitude)."""
+_RANK_RTOL = _EPS**0.8
+"""``Sl.setup``'s ``D > .Machine$double.eps^.8 * max(D)``: counts a penalty's rank where none is stated."""
 
 
 @dataclass(frozen=True)
@@ -98,16 +96,21 @@ class PenaltyBlockStructure:
 
     ``groups[b]`` lists the indices (into the penalty list) of the penalties of block
     ``b``; ``supports[j]`` is the sorted column indices where penalty ``j`` is non-zero;
-    ``ranks[b]`` is the rank of the block's unit-normalised sum."""
+    ``ranks[b]`` is the block's rank (``Sl[[b]]$rank``)."""
 
     groups: tuple[tuple[int, ...], ...]
     supports: tuple[np.ndarray, ...]
     ranks: tuple[int, ...]
 
 
-def penalty_block_structure(penalty_blocks: tuple[np.ndarray, ...]) -> PenaltyBlockStructure:
-    """Group penalties that overlap in columns (union-find on their supports) and fix each
-    group's rank from the sum of its unit-normalised members."""
+def penalty_block_structure(
+    penalty_blocks: tuple[np.ndarray, ...], ranks: tuple[int | None, ...] | None = None
+) -> PenaltyBlockStructure:
+    """Group penalties that overlap in columns (union-find on their supports) and fix each group's rank.
+
+    mgcv counterpart: ``Sl.setup`` (fast-REML.r, mgcv 1.9-4). A penalty that overlaps no other has the rank
+    its smooth states (``ranks``, ``smooth$rank``). Where none is given, and for penalties that overlap, the
+    rank is counted from the eigenvalues of the plain sum, as there."""
     n = len(penalty_blocks)
     supports: list[np.ndarray] = []
     for j, s in enumerate(penalty_blocks):
@@ -134,16 +137,16 @@ def penalty_block_structure(penalty_blocks: tuple[np.ndarray, ...]) -> PenaltyBl
     for j in range(n):
         by_root.setdefault(find(j), []).append(j)
     groups = tuple(tuple(v) for v in sorted(by_root.values(), key=lambda v: v[0]))
-    ranks: list[int] = []
+    group_ranks: list[int] = []
     for g in groups:
+        stated = None if ranks is None or len(g) > 1 else ranks[g[0]]
+        if stated is not None:
+            group_ranks.append(stated)
+            continue
         cols = np.unique(np.concatenate([supports[j] for j in g]))
-        total = np.zeros((cols.size, cols.size), dtype=np.float64)
-        for j in g:
-            sub = penalty_blocks[j][np.ix_(cols, cols)]
-            total += sub / np.linalg.norm(sub)
-        ev = np.linalg.eigvalsh(total)
-        ranks.append(int(np.sum(ev > ev.max() * _RANK_RTOL)))
-    return PenaltyBlockStructure(groups=groups, supports=tuple(supports), ranks=tuple(ranks))
+        ev = np.linalg.eigvalsh(np.sum([penalty_blocks[j][np.ix_(cols, cols)] for j in g], axis=0))
+        group_ranks.append(int(np.sum(ev > ev.max() * _RANK_RTOL)))
+    return PenaltyBlockStructure(groups=groups, supports=tuple(supports), ranks=tuple(group_ranks))
 
 
 @dataclass(frozen=True)

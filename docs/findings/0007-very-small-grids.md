@@ -92,7 +92,8 @@ searches end there. 9 come back without a warning: the five above and four other
 least 4.5 residual degrees of freedom, and hold the truth within two standard errors on 0.67 to 1.00 of their rows. `P24/d`
 (15 rows, 0.40) comes back with the step-failure warning it had in 0.6.0. The other 487 are refused as before, because the
 second search ends at its own bound too or fails. Those counts are for OpenBLAS's SkylakeX kernel. Under its Haswell
-kernel, which GitHub's machines use, the same 10 come back, but `P1/d` and the 13-row one carry the warning as well: near
-such a flat minimum rounding decides whether the last steps succeed. Started at a
+kernel the same 10 come back, but `P1/d` and the 13-row one carry the warning as well: near such a flat minimum rounding
+decides whether the last steps succeed. OpenBLAS picks the kernel by processor, and GitHub's runners vary. A looser inner
+convergence test was measured and left out (`docs/DEFERRED.md`). Started at a
 smoothing parameter of 100 throughout, mgcv converges without a warning to the same fit on all five. The 8570 designs that
 fitted in 0.6.1 give the same numbers and warnings, bit for bit.

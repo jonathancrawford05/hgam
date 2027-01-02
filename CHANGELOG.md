@@ -3,7 +3,11 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
-## Unreleased
+## 0.6.2
+
+Two changes for very small grids: a warning where a fit's standard errors can't be trusted, and five fits that 0.6.1
+stopped on. A fit that worked in 0.6.1 keeps its numbers, but may now come with the new warning. Every fixture test of
+0.6.1 still passes at its gates.
 
 ### Added
 
@@ -27,6 +31,13 @@ release may change the API.
 ### Changed
 
 - The error for a fit with no residual degrees of freedom at all now says what to do.
+
+### Known differences
+
+- Where a fit passes through every value, with under 0.0001 residual degrees of freedom left, its standard errors can
+  miss mgcv's by more than 1%, the limit hgam holds its tests to: by 3.3% and 7.0% on the two such fits tested. mgcv's
+  own largest standard error there falls by a factor of more than 50 as its convergence tolerance is tightened, so there
+  is no stable value to match. Both fits come with the new warning.
 
 ## 0.6.1
 

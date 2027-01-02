@@ -419,8 +419,10 @@ development session starts when a slice needs them (Jonathan, 2026-12-31).
 0.01, no longer stop with an error (PR #149, section 78). Jonathan merges and tags `v0.6.1`.
 
 After 0.6.1 (Jonathan, 2027-01-01): a warning for very small grids whose fit leaves nothing to estimate the scale from
-(section 79, finding 0007), and a correction to 0.6.1's changelog. No release planned yet.
+(section 79, finding 0007), and a correction to 0.6.1's changelog.
 Then "Recover all five" (Jonathan, the same day): the usable fits 0.6.1 had lost (section 80).
+
+0.6.2 (prepared 2027-01-01, Jonathan's go): both of these (PRs #151 and #152). Jonathan merges and tags `v0.6.2`.
 
 Expected size: 5 or 6 pull requests, slice 5 only if measured to be needed.
 

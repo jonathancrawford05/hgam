@@ -1,5 +1,12 @@
 # Development session log
 
+## 2027-01-01 (hundred-and-thirty-seventh slice): release 0.6.2
+
+Jonathan, 2027-01-01: "Yes, prepare 0.6.2". `__version__ = "0.6.2"` and `## 0.6.2` in the CHANGELOG: PRs #151 and #152, and
+the standard errors outside their 1% gate that the merge of #151 accepted. No engine change. DEFERRED and finding 0007 no
+longer call one OpenBLAS kernel GitHub's, and DEFERRED has the measurements of a looser inner convergence test that was not
+adopted. Tests: 1632 passed, 9 skipped, as on main. Jonathan merges and tags `v0.6.2`.
+
 ## 2027-01-01 (hundred-and-thirty-sixth slice): five small fits that 0.6.1 had lost
 
 Jonathan, 2027-01-01: "Recover all five". Where the REML search ends at its lower bound, `_second_search` runs it once more

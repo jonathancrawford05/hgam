@@ -615,8 +615,12 @@ def _per_term_edf(
         xtwx = x.T @ (irls_weights[:, None] * x)
     else:
         xtwx = xtwx_of(irls_weights)
-    hat = np.linalg.solve(xtwx + penalty, xtwx)
-    diag = np.diag(hat)
+    return edf_by_term(design, np.diag(np.linalg.solve(xtwx + penalty, xtwx)))
+
+
+def edf_by_term(design: ModelDesign, diag: np.ndarray) -> dict[str, float]:
+    """Each term's edf from ``diag(F)``, one value per retained column: ``summary.gam``'s
+    ``sum(object$edf[start:stop])`` (mgcv.r, mgcv 1.9-4)."""
     kept = design.get("kept_columns")
     if kept is not None:
         # a pivoted-out coefficient is fixed at zero and carries no degrees of freedom

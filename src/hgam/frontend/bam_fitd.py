@@ -172,6 +172,8 @@ class BamFitdResult:
     deviance: float
     edf: np.ndarray
     """``diag(PP %*% X'WX)``, per coefficient (``object$edf``)."""
+    rank: int
+    """The rank ``Sl.fitChol`` gave ``X'WX + S`` at the last step (``object$rank``)."""
     vp: np.ndarray
     """``PP * scale``."""
     xwx: np.ndarray
@@ -279,15 +281,19 @@ class _FitChol:
     ldet_s: float
     ldet_xxs: float
     db: np.ndarray
+    rank: int
 
 
 def _r_cond(r: np.ndarray, c: int) -> float:
     """mgcv counterpart: ``R_cond`` (gdi.c, mgcv 1.9-4): the Cline, Moler, Stewart and Wilkinson (1979)
-    estimate of the condition number of the leading ``c`` by ``c`` block of the upper triangular ``r``."""
+    estimate of the condition number of the leading ``c`` by ``c`` block of the upper triangular ``r``.
+    Infinite where ``r`` has a zero on the diagonal, as in C."""
     p = np.zeros(c)
     y_inf = 0.0
     for k in range(c - 1, -1, -1):
         rkk = r[k, k]
+        if rkk == 0.0:
+            return np.inf
         yp = (1.0 - p[k]) / rkk
         ym = (-1.0 - p[k]) / rkk
         col = r[:k, k]
@@ -443,7 +449,15 @@ def _fit_chol(
     ldet_xxs = 2.0 * float(np.sum(np.log(np.diag(rr)) + np.log(d[piv])))
     db = np.column_stack([-lam[j] * pu[j] for j in range(n_sp)])
     return _FitChol(
-        beta=beta, grad=grad, hess=hess, step=step, pp=pp, ldet_s=ldet_s, ldet_xxs=ldet_xxs, db=db
+        beta=beta,
+        grad=grad,
+        hess=hess,
+        step=step,
+        pp=pp,
+        ldet_s=ldet_s,
+        ldet_xxs=ldet_xxs,
+        db=db,
+        rank=r,
     )
 
 
@@ -701,6 +715,7 @@ def bam_fitd(
         converged=converged,
         deviance=float(family.deviance(y, family.link.linkinv(eta_out), wt)) if additive else float(dev),
         edf=np.diag(f_mat).copy(),
+        rank=prop.rank,
         vp=prop.pp * scale,
         xwx=xx.copy(),
         grad=prop.grad.copy(),

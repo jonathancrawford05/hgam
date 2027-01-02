@@ -39,13 +39,14 @@ from hgam.engine.gam_model import (
     _warn_if_rank_deficient,
     assemble_model_design,
     design_width,
+    edf_by_term,
     owned,
     pivot_design,
     resolve_family,
 )
 from hgam.engine.gam_predict import fit_term_state
 from hgam.engine.gam_term_spec import ModelSpec
-from hgam.errors import HgamNotImplementedError
+from hgam.errors import HgamComputationError, HgamNotImplementedError
 from hgam.frontend.bam_fitd import bam_fitd
 from hgam.frontend.discrete import DiscreteIndex, binned_frame, discrete_index
 from hgam.frontend.discrete_design import CHUNK_BYTES, CompactDesign, compact_design, kernel_all_rows
@@ -187,6 +188,20 @@ def fit_engine_bam(
     # bam_fitd's own xwx is at the last iteration's weights, before the final coefficient update, so it
     # is not reused.
     xtwx_of = None if compact is None else (lambda w: compact.cross_products(w, np.zeros_like(w))[0])
+    try:
+        edf_per_term = _per_term_edf(design, family, eta, mu, penalty, weights, xtwx_of)
+    except np.linalg.LinAlgError:
+        # X'WX + S is singular: a coefficient only rows of weight zero inform (a factor level, say), or almost
+        # no smoothing left on fewer rows than coefficients. Sl.fitChol's pivoted Cholesky has dropped such
+        # directions from the fit, and its diag(F) is what summary.gam reads, so that one is used.
+        blocks = [t["label"] for t in design["term_blocks"] for _ in range(t["n_penalties"])]
+        unpenalised = sorted({b for b, lj in zip(blocks, lam, strict=True) if lj == 0.0})
+        if unpenalised:
+            raise HgamComputationError(
+                f"bam(): the smoothing parameter of {unpenalised} went to zero, so the smooth cannot be "
+                "estimated. Most often every row it is fitted to has weight zero. Leave those rows out."
+            ) from None
+        edf_per_term = edf_by_term(design, res.edf)
     return EngineGAMFit(
         model=model,
         design=design,
@@ -195,7 +210,7 @@ def fit_engine_bam(
         log_lambda=res.log_sp / np.log(10.0),
         lambda_=lam,
         edf_total=edf_total,
-        edf_per_term=_per_term_edf(design, family, eta, mu, penalty, weights, xtwx_of),
+        edf_per_term=edf_per_term,
         reml_score=float("nan"),
         converged=res.converged,
         n_function_evals=res.n_iter,

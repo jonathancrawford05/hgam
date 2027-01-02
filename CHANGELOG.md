@@ -3,6 +3,17 @@
 All notable changes to hgam. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a minor
 release may change the API.
 
+## Unreleased
+
+### Fixed
+
+- **`bam` no longer stops with `LinAlgError: Singular matrix` after it has fitted the model.** This happened on every machine
+  when all rows of a factor level had prior weight 0, and on some processors where a fit on very few rows ended with almost
+  no smoothing. hgam solved the penalized system a second time for the degrees of freedom per term, and that system is
+  singular there. It now takes them from the fit's own solve in such a case, as mgcv always does, and agrees with mgcv. No
+  other `bam` fit changes, but some on very few rows no longer print numpy's "divide by zero" messages. One smooth per
+  level (`by=`) with a level of weight 0 still can't be fitted, and now says so.
+
 ## 0.6.2
 
 Two changes for very small grids: a warning where a fit's standard errors can't be trusted, and five fits that 0.6.1

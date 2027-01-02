@@ -283,11 +283,14 @@ class _FitChol:
 
 def _r_cond(r: np.ndarray, c: int) -> float:
     """mgcv counterpart: ``R_cond`` (gdi.c, mgcv 1.9-4): the Cline, Moler, Stewart and Wilkinson (1979)
-    estimate of the condition number of the leading ``c`` by ``c`` block of the upper triangular ``r``."""
+    estimate of the condition number of the leading ``c`` by ``c`` block of the upper triangular ``r``.
+    Infinite where ``r`` has a zero on the diagonal, as in C."""
     p = np.zeros(c)
     y_inf = 0.0
     for k in range(c - 1, -1, -1):
         rkk = r[k, k]
+        if rkk == 0.0:
+            return np.inf
         yp = (1.0 - p[k]) / rkk
         ym = (-1.0 - p[k]) / rkk
         col = r[:k, k]

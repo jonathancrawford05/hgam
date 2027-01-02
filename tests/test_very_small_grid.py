@@ -24,8 +24,8 @@ def _case(load_fixture, case: int) -> tuple[dict, dict]:
     return fx, {k: np.asarray([row[k] for row in fx["data"]], dtype=np.float64) for k in fx["data"][0]}
 
 
-def _fit(fx: dict, data: dict, entry=hgam.gam, **kwargs):
-    """The fit and its ``HgamInterpolationWarning``s. Any other warning fails the test."""
+def _fit(fx: dict, data: dict, entry=hgam.gam, *, allowed: str | None = None, **kwargs):
+    """The fit and its ``HgamInterpolationWarning``s. Any other warning but ``allowed`` fails the test."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         fit = entry(
@@ -35,6 +35,7 @@ def _fit(fx: dict, data: dict, entry=hgam.gam, **kwargs):
             **({"method": "REML"} if entry is hgam.gam else {}),
             **kwargs,
         )
+    caught = [w for w in caught if allowed is None or allowed not in str(w.message)]
     assert {w.category for w in caught} <= {HgamInterpolationWarning}
     return fit, caught
 
@@ -91,11 +92,21 @@ def test_a_discrete_bam_warns_too(load_fixture) -> None:
     ids=["gam", "bam"],
 )
 def test_rows_of_weight_zero_do_not_hide_it(load_fixture, case: int, entry, kwargs) -> None:
-    """They add to ``n - edf_total`` but not to what the data say."""
+    """They add to ``n - edf_total`` but not to what the data say.
+
+    ``bam``'s smoothing parameters fall to about 1e-16 here, so ``X'WX + S`` is singular to rounding: on some
+    processors its iteration does not settle, as mgcv's does not."""
     fx, data = _case(load_fixture, case)
     padded = {k: np.append(v, v[:3]) for k, v in data.items()}
     padded["w"] = np.append(np.ones(data["y"].size), np.zeros(3))
-    fit, caught = _fit(fx, padded, entry, weights="w", **kwargs)
+    fit, caught = _fit(
+        fx,
+        padded,
+        entry,
+        weights="w",
+        allowed="performance iteration did not meet" if entry is hgam.bam else None,
+        **kwargs,
+    )
     assert fit.y.size - fit.edf_total > api.MIN_RESIDUAL_DF
     assert len(caught) == 1
     assert "on 12 rows" in str(caught[0].message)

@@ -1,5 +1,15 @@
 # Development session log
 
+## 2027-01-02 (hundred-and-thirty-eighth slice): a discrete bam with a singular X'WX + S
+
+Jonathan, 2027-01-01: "Fix the bam error", the `LinAlgError` that PR #153's review met under OpenBLAS's Sandybridge kernel.
+`fit_engine_bam` solved with X'WX + S again for the edf per term. That system is singular on every machine when a factor
+level has weight 0 throughout, and to rounding when the smoothing parameters fall to 1e-16 on fewer rows than coefficients.
+It now reads the fit's own diag(F) there, as `summary.gam` does (section 81, mgcv to rounding). 332 of finding 0007's designs
+as a discrete bam: every number the same bit for bit. Found on the way and not fixed: without `Sl.initial.repara` a bam on up
+to about 200 rows can lose a direction quietly (DEFERRED). Tests: 1632 -> 1636 passed, 9 skipped, under the
+Sandybridge, Haswell and SkylakeX kernels. Under Nehalem one unrelated test of exact equality fails, as on main.
+
 ## 2027-01-01 (hundred-and-thirty-seventh slice): release 0.6.2
 
 Jonathan, 2027-01-01: "Yes, prepare 0.6.2". `__version__ = "0.6.2"` and `## 0.6.2` in the CHANGELOG: PRs #151 and #152, and

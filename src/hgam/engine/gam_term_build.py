@@ -120,6 +120,14 @@ class TermExtract:
             )
 
 
+def _stated_rank(design: np.ndarray, penalty: np.ndarray, null_dim: int) -> int:
+    """mgcv counterpart: a smooth's ``rank`` (smooth.r, mgcv 1.9-4): the columns of its unconstrained
+    ``design`` less ``null_dim``, and ``smoothCon``'s ``pmin(sm$rank, ncol(sm$X))`` once the constraint is
+    absorbed. It is stated, not counted from ``penalty``'s eigenvalues: where knots are far apart some genuine
+    ones are as small as rounding."""
+    return min(design.shape[1] - null_dim, penalty.shape[0])
+
+
 def build_python_cr_term(x: np.ndarray, term: TermSpec, by: np.ndarray | None = None) -> TermExtract:
     """The independent Python producer for a ``bs="cr"`` term (slice 2; slice 5 for
     ``term.by is not None``).
@@ -175,7 +183,7 @@ def build_python_cr_term(x: np.ndarray, term: TermSpec, by: np.ndarray | None = 
     else:
         rows = constraint_rows(term.variables[0], knots)
         design, s = absorb_sum_to_zero_constraint(design_unc, s_unc, rows)
-    rank = int(np.linalg.matrix_rank(s))
+    rank = _stated_rank(design_unc, s, 2 if term.shrink is None else 0)  # k - 2; cs: k
 
     return TermExtract(
         label=term.label,
@@ -276,7 +284,7 @@ def build_python_tp_term(
         index_end=design.shape[1],
         design=design,
         s=(s,),
-        rank=(int(np.linalg.matrix_rank(s)),),
+        rank=(_stated_rank(design_u, s, 2 if term.shrink is None else 0),),  # k - M; ts: k
     )
 
 
@@ -348,7 +356,7 @@ def build_python_ps_term(
         index_end=design.shape[1],
         design=design,
         s=(s,),
-        rank=(int(np.linalg.matrix_rank(s)),),
+        rank=(_stated_rank(design_u, s, 2),),  # bs.dim - m[2]
         knots=tuple(float(v) for v in knots),
     )
 
@@ -425,7 +433,7 @@ def build_python_cc_term(
         index_end=design.shape[1],
         design=design,
         s=(s,),
-        rank=(int(np.linalg.matrix_rank(s)),),
+        rank=(_stated_rank(design_u, s, 1),),  # ncol(X) - 1
         knots=tuple(float(v) for v in knots),
     )
 
@@ -845,7 +853,7 @@ def build_python_cr_by_factor_term(x: np.ndarray, group: np.ndarray, term: TermS
     rows = constraint_rows(term.variables[0], knots)
     design_shared, s = absorb_sum_to_zero_constraint(design_unc, s_unc, rows)
     design = by_factor_mask_design(design_shared, group, term.by_level)
-    rank = int(np.linalg.matrix_rank(s))
+    rank = _stated_rank(design_unc, s, 2 if term.shrink is None else 0)  # k - 2; cs: k
 
     return TermExtract(
         label=term.label,

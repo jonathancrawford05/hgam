@@ -11,7 +11,7 @@ import pytest
 from hgam.engine.gam_family import binomial_cloglog, poisson_log
 from hgam.engine.gam_initial_sp import initial_log10_lambda_from_xx_diag
 from hgam.frontend.api import _tero
-from hgam.frontend.bam_fitd import _fit_chol, bam_fitd, penalty_block_structure
+from hgam.frontend.bam_fitd import _fit_chol, bam_fitd, initial_repara, penalty_block_structure
 from hgam.frontend.discrete import compress_covariates
 from hgam.frontend.formula import TensorCall
 
@@ -75,19 +75,20 @@ def test_fit_chol_matches_sl_fitchol_at_fixed_sp(load_fixture) -> None:
     relative on the coefficients, the REML gradient, the Newton step and ``PP``."""
     fx = load_fixture("sl_fitchol")
     blocks = _blocks(fx)
+    rep = initial_repara(blocks, penalty_block_structure(blocks))
     got = _fit_chol(
-        np.asarray(fx["xx"]),
-        np.asarray(fx["f"]),
-        blocks,
-        penalty_block_structure(blocks),
+        rep.hessian(np.asarray(fx["xx"])),
+        rep.score(np.asarray(fx["f"])),
+        rep.penalty_blocks,
+        rep.structure,
         np.asarray(fx["rho"]),
         tol=0.0,
     )
     for name, value, expected in [
-        ("beta", got.beta, fx["beta"]),
+        ("beta", rep.coef(got.beta), fx["beta"]),
         ("grad", got.grad, fx["grad"]),
         ("step", got.step, fx["step"]),
-        ("PP", got.pp, fx["PP"]),
+        ("PP", rep.covariance(got.pp), fx["PP"]),
     ]:
         expected = np.asarray(expected, dtype=np.float64)
         scale = float(np.max(np.abs(expected)))

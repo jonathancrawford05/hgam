@@ -49,14 +49,16 @@ def test_a_factor_level_of_weight_zero(load_fixture, margin, case: int) -> None:
     assert abs(fit.edf_total - fx["edf_total"]) <= 0.05
     for factor in set(fit.edf_per_term) - {"s(x)"}:  # 1 for each coefficient kept, 0 for one dropped
         edf = fit.edf_per_term[factor]
-        assert min(abs(edf - 1.0), abs(edf - 2.0)) < 1e-6, factor
+        # a zero row in X'WX can only be dropped itself; elsewhere the intercept may be dropped instead
+        kept = (1.0,) if fx["zero"] == "c" else (1.0, 2.0)
+        assert min(abs(edf - k) for k in kept) < 1e-6, factor
 
 
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_a_smooth_of_rows_of_weight_zero_is_refused(load_fixture) -> None:
-    """One smooth per level, and nothing to fit the third to. mgcv 1.9-1 stops too, in two of the three."""
+    """One smooth per level, and nothing to fit the third to. mgcv 1.9-1 stops too for gaussian and
+    quasi-Poisson data, and returns a Poisson fit with every smoothing parameter still at its start."""
     fx = load_fixture(LEVEL)["cases"][0]
-    with pytest.raises(HgamComputationError, match=r"\['s\(x\):gc'\] went to zero.*weight zero"):
+    with pytest.raises(HgamComputationError, match=r"\['s\(x\):gc'\] is zero.*weight zero"):
         bam(
             'y ~ g + s(x, bs="cr", k=6, by=g)',
             _data(fx),

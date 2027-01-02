@@ -55,7 +55,7 @@ different builds.
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.linalg import lapack, solve_triangular
+from scipy.linalg import eigh, lapack, solve_triangular
 
 from hgam.engine.gam_family import Family
 from hgam.engine.gam_initial_sp import initial_log10_lambda_from_xx_diag
@@ -86,10 +86,8 @@ _DESCENT_TOL = 1.0e-7
 _DEV_FLOOR = 0.1
 """The ``0.1`` in ``abs(dev - devold) / (0.1 + abs(dev))``."""
 _EPS = float(np.finfo(np.float64).eps)
-_RANK_RTOL = 1.0e-10
-"""Relative eigenvalue threshold fixing the rank of a penalty block's sum (Polaris's own
-choice: ``Sl.setup`` fixes the rank once from the block; the eigenvalues of a genuine
-penalty are separated from round-off by many orders of magnitude)."""
+_RANK_RTOL = _EPS**0.8
+"""``Sl.setup``'s ``D > .Machine$double.eps^.8 * max(D)``: counts a penalty's rank where none is stated."""
 
 
 @dataclass(frozen=True)
@@ -98,16 +96,21 @@ class PenaltyBlockStructure:
 
     ``groups[b]`` lists the indices (into the penalty list) of the penalties of block
     ``b``; ``supports[j]`` is the sorted column indices where penalty ``j`` is non-zero;
-    ``ranks[b]`` is the rank of the block's unit-normalised sum."""
+    ``ranks[b]`` is the block's rank (``Sl[[b]]$rank``)."""
 
     groups: tuple[tuple[int, ...], ...]
     supports: tuple[np.ndarray, ...]
     ranks: tuple[int, ...]
 
 
-def penalty_block_structure(penalty_blocks: tuple[np.ndarray, ...]) -> PenaltyBlockStructure:
-    """Group penalties that overlap in columns (union-find on their supports) and fix each
-    group's rank from the sum of its unit-normalised members."""
+def penalty_block_structure(
+    penalty_blocks: tuple[np.ndarray, ...], ranks: tuple[int | None, ...] | None = None
+) -> PenaltyBlockStructure:
+    """Group penalties that overlap in columns (union-find on their supports) and fix each group's rank.
+
+    mgcv counterpart: ``Sl.setup`` (fast-REML.r, mgcv 1.9-4). A penalty that overlaps no other has the rank
+    its smooth states (``ranks``, ``smooth$rank``). Where none is given, and for penalties that overlap, the
+    rank is counted from the eigenvalues of the plain sum, as there."""
     n = len(penalty_blocks)
     supports: list[np.ndarray] = []
     for j, s in enumerate(penalty_blocks):
@@ -134,16 +137,112 @@ def penalty_block_structure(penalty_blocks: tuple[np.ndarray, ...]) -> PenaltyBl
     for j in range(n):
         by_root.setdefault(find(j), []).append(j)
     groups = tuple(tuple(v) for v in sorted(by_root.values(), key=lambda v: v[0]))
-    ranks: list[int] = []
+    group_ranks: list[int] = []
     for g in groups:
+        stated = None if ranks is None or len(g) > 1 else ranks[g[0]]
+        if stated is not None:
+            group_ranks.append(stated)
+            continue
         cols = np.unique(np.concatenate([supports[j] for j in g]))
-        total = np.zeros((cols.size, cols.size), dtype=np.float64)
-        for j in g:
-            sub = penalty_blocks[j][np.ix_(cols, cols)]
-            total += sub / np.linalg.norm(sub)
-        ev = np.linalg.eigvalsh(total)
-        ranks.append(int(np.sum(ev > ev.max() * _RANK_RTOL)))
-    return PenaltyBlockStructure(groups=groups, supports=tuple(supports), ranks=tuple(ranks))
+        ev = np.linalg.eigvalsh(np.sum([penalty_blocks[j][np.ix_(cols, cols)] for j in g], axis=0))
+        group_ranks.append(int(np.sum(ev > ev.max() * _RANK_RTOL)))
+    return PenaltyBlockStructure(groups=groups, supports=tuple(supports), ranks=tuple(group_ranks))
+
+
+@dataclass(frozen=True)
+class InitialRepara:
+    """mgcv counterpart: the reparameterization of ``Sl.setup`` (fast-REML.r, ``cholesky = FALSE``, mgcv
+    1.9-4), which ``Sl.initial.repara`` applies.
+
+    In these coordinates the penalty of a smooth with one penalty is exactly the identity on the smooth's
+    first ``rank`` coefficients and exactly zero on the rest. Penalties that overlap lie in the first ``rank``
+    together, and are exactly zero on the rest. So what the penalties leave free (the straight line of a
+    ``cr`` smooth) has coordinates of its own, and a very large smoothing parameter cannot drown it in
+    rounding."""
+
+    blocks: tuple[tuple[np.ndarray, np.ndarray], ...]
+    """Per block, its columns and ``Sl[[b]]$D``: ``b.orig = D b.repara``, a vector where ``D`` is diagonal."""
+    penalty_blocks: tuple[np.ndarray, ...]
+    """The penalties in the new coordinates."""
+    structure: PenaltyBlockStructure
+    """:func:`penalty_block_structure` of :attr:`penalty_blocks`, with the ranks of the original ones."""
+    roots: tuple[np.ndarray | None, ...]
+    """``Sl[[b]]$rS``: per penalty a matrix ``r`` with ``r'r`` the penalty on its support, or ``None`` for the
+    identity."""
+
+    def root_s_beta(self, rho: np.ndarray, beta: np.ndarray) -> np.ndarray:
+        """mgcv counterpart: ``Sl.rSb`` (fast-REML.r, mgcv 1.9-4): a vector linear in ``beta`` whose sum of
+        squares is ``beta' S beta``, so that the penalty of a step cannot come out negative."""
+        parts = []
+        for lj, cols, root in zip(rho, self.structure.supports, self.roots, strict=True):
+            parts.append(np.exp(lj / 2.0) * (beta[cols] if root is None else root @ beta[cols]))
+        return np.concatenate(parts)
+
+    def coef(self, beta: np.ndarray) -> np.ndarray:
+        """``D beta``: a coefficient vector, or a matrix of them by column, in the original coordinates."""
+        out = beta.copy()
+        for cols, d in self.blocks:
+            out[cols] = d @ beta[cols] if d.ndim == 2 else (d * beta[cols].T).T
+        return out
+
+    def score(self, f: np.ndarray) -> np.ndarray:
+        """``D' f``: ``X'Wz``, or the rows of ``X'WX``, in the new coordinates."""
+        out = f.copy()
+        for cols, d in self.blocks:
+            out[cols] = d.T @ f[cols] if d.ndim == 2 else (d * f[cols].T).T
+        return out
+
+    def hessian(self, xx: np.ndarray) -> np.ndarray:
+        """``D' X'WX D``."""
+        return self.score(self.score(xx).T).T
+
+    def covariance(self, pp: np.ndarray) -> np.ndarray:
+        """``D PP D'``."""
+        return self.coef(self.coef(pp).T).T
+
+
+def initial_repara(penalty_blocks: tuple[np.ndarray, ...], structure: PenaltyBlockStructure) -> InitialRepara:
+    """:class:`InitialRepara` of the penalties. The ranks are ``structure``'s."""
+    blocks: list[tuple[np.ndarray, np.ndarray]] = []
+    new = [np.zeros_like(s) for s in penalty_blocks]
+    supports: list[np.ndarray] = [np.zeros(0, dtype=np.intp)] * len(penalty_blocks)
+    ranks: list[int] = []
+    roots: list[np.ndarray | None] = [None] * len(penalty_blocks)
+    for g, rank in zip(structure.groups, structure.ranks, strict=True):
+        cols = np.unique(np.concatenate([structure.supports[j] for j in g]))
+        sub = [penalty_blocks[j][np.ix_(cols, cols)] for j in g]
+        total = np.sum(sub, axis=0)
+        if len(g) == 1 and np.count_nonzero(total - np.diag(np.diag(total))) == 0:
+            d = 1.0 / np.sqrt(np.diag(total))  # every column of a support is penalized, so none is zero
+            penalized, rank = cols, cols.size
+        else:
+            values, vectors = eigh(total, driver="evr")  # R's eigen(symmetric = TRUE), then in its order
+            values, d = values[::-1], vectors[:, ::-1]
+            penalized = cols[:rank]
+            if len(g) == 1:
+                d = np.column_stack([d[:, :rank] / np.sqrt(values[:rank]), d[:, rank:]])
+        blocks.append((cols, d))
+        ranks.append(rank)
+        for j, s in zip(g, sub, strict=True):
+            supports[j] = penalized
+            if len(g) == 1:
+                new[j][penalized, penalized] = 1.0
+            else:
+                projected = d[:, :rank].T @ s @ d[:, :rank]
+                projected = (projected + projected.T) / 2.0
+                new[j][np.ix_(penalized, penalized)] = projected
+                u, piv, r, _ = lapack.dpstrf(projected, tol=0.0, lower=0)  # mroot
+                root = np.zeros((r, rank))
+                root[:, piv - 1] = np.triu(u)[:r]
+                roots[j] = root
+    return InitialRepara(
+        blocks=tuple(blocks),
+        penalty_blocks=tuple(new),
+        structure=PenaltyBlockStructure(
+            groups=structure.groups, supports=tuple(supports), ranks=tuple(ranks)
+        ),
+        roots=tuple(roots),
+    )
 
 
 @dataclass(frozen=True)
@@ -172,8 +271,6 @@ class BamFitdResult:
     deviance: float
     edf: np.ndarray
     """``diag(PP %*% X'WX)``, per coefficient (``object$edf``)."""
-    rank: int
-    """The rank ``Sl.fitChol`` gave ``X'WX + S`` at the last step (``object$rank``)."""
     vp: np.ndarray
     """``PP * scale``."""
     xwx: np.ndarray
@@ -281,7 +378,6 @@ class _FitChol:
     ldet_s: float
     ldet_xxs: float
     db: np.ndarray
-    rank: int
 
 
 def _r_cond(r: np.ndarray, c: int) -> float:
@@ -329,6 +425,27 @@ def _pivoted_chol(a: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
     return u, np.asarray(piv, dtype=np.int64) - 1, min(int(rank), _r_rank(u))
 
 
+def _ldet_s_block(sub: list[np.ndarray], lam: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """mgcv counterpart: ``ldetSblock`` (fast-REML.r, mgcv 1.9-4): ``log|sum_j lam_j S_j|`` of penalties whose
+    sum has full rank, and its derivatives in ``log(lam)``, from a pivoted Cholesky factor of that sum."""
+    total = np.sum([lj * sj for lj, sj in zip(lam, sub, strict=True)], axis=0)
+    d = np.diag(total).copy()
+    d = np.sqrt(np.where(d > 0.0, d, 1.0))
+    r, piv, rank, _ = lapack.dpstrf((total / d[:, None]) / d[None, :], tol=-1.0, lower=0)
+    rr = np.triu(r)[:rank, :rank]
+    piv = np.asarray(piv, dtype=np.intp)[:rank] - 1
+    # R^-T (S_j / d d') R^-1 on the kept columns, symmetric
+    rsr = []
+    for sj in sub:
+        half = solve_triangular(rr, sj[np.ix_(piv, piv)] / d[piv][:, None] / d[piv][None, :], trans="T")
+        rsr.append(solve_triangular(rr, half.T, trans="T"))
+    first = np.array([lj * float(np.trace(m)) for lj, m in zip(lam, rsr, strict=True)])
+    second = np.diag(first) - np.outer(lam, lam) * np.array(
+        [[float(np.sum(a * b)) for b in rsr] for a in rsr]
+    )
+    return 2.0 * float(np.sum(np.log(np.diag(rr)) + np.log(d[piv]))), first, second
+
+
 def _fit_chol(
     xx: np.ndarray,
     f: np.ndarray,
@@ -344,7 +461,8 @@ def _fit_chol(
     mp: int = 0,
 ) -> _FitChol:
     """mgcv counterpart: ``Sl.fitChol`` (fast-REML.r), read from mgcv 1.9-1; the
-    ``phi.fixed = FALSE`` branch read from mgcv 1.9-4 (unchanged between the two).
+    ``phi.fixed = FALSE`` branch read from mgcv 1.9-4 (unchanged between the two). ``xx``, ``f`` and the
+    penalties are in :func:`initial_repara`'s coordinates, as in mgcv. Penalties that overlap need them.
 
     ``beta``, the gradient and exact Hessian of the fixed-weight working-model REML in
     ``rho = log(sp)``, and the capped Newton step. With ``phi_fixed=False`` the scale is a
@@ -377,26 +495,21 @@ def _fit_chol(
     pp[np.ix_(piv, piv)] = r_inv @ r_inv.T  # chol2inv(R)
     pp = pp / d[:, None] / d[None, :]
 
-    # ldetS derivatives, block by block (pseudo-determinant on the fixed-rank range)
+    # ldetS(repara = FALSE), block by block
     ldet1 = np.zeros(n_sp)
     ldet2 = np.zeros((n_sp, n_sp))
     ldet_s = 0.0
     for g, rk in zip(structure.groups, structure.ranks, strict=True):
+        if len(g) == 1:  # a multiple of the identity after Sl.initial.repara
+            ldet_s += rk * float(rho[g[0]])
+            ldet1[g[0]] = rk
+            continue
         cols = np.unique(np.concatenate([structure.supports[j] for j in g]))
         sub = [penalty_blocks[j][np.ix_(cols, cols)] for j in g]
-        s_g = sum(lam[j] * sj for j, sj in zip(g, sub, strict=True))
-        ev, u = np.linalg.eigh(s_g)
-        keep = np.argsort(ev)[::-1][:rk]
-        ur, evr = u[:, keep], ev[keep]
-        ldet_s += float(np.sum(np.log(evr)))
-        s_plus = (ur / evr) @ ur.T
-        sps = [s_plus @ sj for sj in sub]
-        for a_i, ja in enumerate(g):
-            ldet1[ja] = lam[ja] * np.trace(sps[a_i])
-            for c_i, jc in enumerate(g):
-                ldet2[ja, jc] = (ldet1[ja] if a_i == c_i else 0.0) - lam[ja] * lam[jc] * float(
-                    np.sum(sps[a_i] * sps[c_i].T)
-                )
+        value, first, second = _ldet_s_block(sub, lam[list(g)])
+        ldet_s += value
+        ldet1[list(g)] = first
+        ldet2[np.ix_(g, g)] = second
 
     # log|X'WX + S| and (rss + bSb) derivatives, restricted to each penalty's support
     ps_cols: list[np.ndarray] = []  # P S_j restricted to the support columns, (p x m_j)
@@ -457,7 +570,6 @@ def _fit_chol(
         ldet_s=ldet_s,
         ldet_xxs=ldet_xxs,
         db=db,
-        rank=r,
     )
 
 
@@ -544,10 +656,11 @@ def bam_fitd(
     if len(penalty_blocks) == 0:
         raise HgamValidationError("bam_fitd: no penalty blocks — nothing for bam to select.")
     st = structure if structure is not None else penalty_block_structure(penalty_blocks)
+    rep = initial_repara(penalty_blocks, st)
     n_sp = len(penalty_blocks)
     free_scale = not family.dispersion_fixed and scale is None
     n_par = n_sp + 1 if free_scale else n_sp  # bgam.fitd's lsp0[n.sp + 1] holds log(phi)
-    mp = p - int(sum(st.ranks))  # Mp <- ncol(G$X) - rank, over Sl's blocks
+    mp = p - int(sum(rep.structure.ranks))  # Mp <- ncol(G$X) - rank, over Sl's blocks
 
     mu = family.link.linkinv(_linkfun(family, _initial_mu(family, y, wt)))
     eta = _linkfun(family, _initial_mu(family, y, wt))
@@ -574,12 +687,6 @@ def bam_fitd(
         assert compact is not None
         return compact.xb(beta)
 
-    def s_lambda(log_sp: np.ndarray) -> np.ndarray:
-        out = np.zeros((p, p))
-        for lj, s in zip(np.exp(log_sp[:n_sp]), penalty_blocks, strict=True):
-            out += lj * s
-        return out
-
     for it in range(1, maxit + 1):
         n_iter = it
         devold = pen_dev
@@ -588,22 +695,24 @@ def bam_fitd(
             if it > 1:
                 del mu  # not read again, so not held beside the new eta and mu (finding 0003)
                 eta = x_beta(coef) + off
-                slam = s_lambda(lsp)
-                beta_cur = coef.copy()
+                beta_cur = prop.beta  # in rep's coordinates, as b0 is
+                rsb = rep.root_s_beta(lsp[:n_sp], beta_cur)
                 if it > 2:
-                    bsb0 = float(b0 @ slam @ b0)
+                    rsb0 = rep.root_s_beta(lsp[:n_sp], b0)
+                    bsb0 = float(rsb0 @ rsb0)
                     dev0 = dev  # bgam.fitd's sum(dev.resids(y, mu0, w)), at the last iteration's mu
             kk = 1
             while True:
                 mu = family.link.linkinv(eta)
                 dev = family.deviance(y, mu, wt)
                 if it > 2:
-                    bsb = float(beta_cur @ slam @ beta_cur)
+                    bsb = float(rsb @ rsb)
                     if ((not np.isfinite(dev)) or dev0 + bsb0 < dev + bsb) and kk < _HALVING_CAP:
                         istepr = 1.0 - 1.0 / _STEPR
                         coef = coef0 * istepr + coef / _STEPR
                         eta = eta0 * istepr + eta / _STEPR
                         beta_cur = b0 * istepr + beta_cur / _STEPR
+                        rsb = rsb0 * istepr + rsb / _STEPR
                         kk += 1
                         n_halv += 1
                         continue
@@ -611,8 +720,8 @@ def bam_fitd(
             if it > 1:
                 # eta is rebound, never written in place, so the step-control copy is a reference, as R's
                 # `eta0 <- eta` is. bgam.fitd also keeps mu0, only to recompute the deviance it has just had.
-                coef0, eta0, b0 = coef.copy(), eta, beta_cur.copy()
-                pen_dev = dev + float(beta_cur @ slam @ beta_cur)
+                coef0, eta0, b0 = coef.copy(), eta, beta_cur
+                pen_dev = dev + float(rsb @ rsb)
             else:
                 pen_dev = dev
                 reml = dev
@@ -645,6 +754,7 @@ def bam_fitd(
                 wz = compact.row_sums(wz)
                 xx, f = compact.cross_products(w, wz, summed=True)
             del w, wz
+            xx_rep, f_rep = rep.hessian(xx), rep.score(f)
         else:
             # additive: X'WX and X'Wz are fixed after iteration 1; `dev <- qrx$y.norm2 - sum(coef*qrx$f)`
             # is the penalised deviance at the current coefficients (no step control on beta).
@@ -668,10 +778,10 @@ def bam_fitd(
             if free_scale:
                 log_phi = float(lsp[n_sp])
             prop = _fit_chol(
-                xx,
-                f,
-                penalty_blocks,
-                st,
+                xx_rep,
+                f_rep,
+                rep.penalty_blocks,
+                rep.structure,
                 lsp[:n_sp],
                 tol=abs(reml) * np.sqrt(_EPS),
                 log_phi=log_phi,
@@ -688,7 +798,7 @@ def bam_fitd(
             else:
                 nstep, lsp0 = prop.step, lsp
                 break
-        coef = prop.beta.copy()
+        coef = rep.coef(prop.beta)
         if not np.all(np.isfinite(coef)):
             raise HgamComputationError(f"bam_fitd: non-finite coefficients at iteration {it}.")
         reml = (pen_dev / np.exp(log_phi) - prop.ldet_s + prop.ldet_xxs) / 2.0
@@ -704,7 +814,8 @@ def bam_fitd(
     if prop is None:
         raise HgamComputationError("bam_fitd: converged before any smoothing step.")
     eta_out = x_beta(coef) + off
-    f_mat = prop.pp @ xx
+    pp = rep.covariance(prop.pp)
+    f_mat = pp @ xx
     scale = float(np.exp(log_phi))
     return BamFitdResult(
         coef=coef,
@@ -715,12 +826,11 @@ def bam_fitd(
         converged=converged,
         deviance=float(family.deviance(y, family.link.linkinv(eta_out), wt)) if additive else float(dev),
         edf=np.diag(f_mat).copy(),
-        rank=prop.rank,
-        vp=prop.pp * scale,
+        vp=pp * scale,
         xwx=xx.copy(),
         grad=prop.grad.copy(),
         hess=prop.hess.copy(),
-        db_drho=prop.db.copy(),
+        db_drho=rep.coef(prop.db),
         trace=tuple(trace),
         scale=scale,
     )

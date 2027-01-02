@@ -7,16 +7,28 @@ release may change the API.
 
 ### Fixed
 
+- **`bam` on little data no longer loses part of a straight-line effect.** Where a smooth's true effect is a straight
+  line its smoothing parameter can become very large, and hgam then lost the line itself to rounding and dropped it
+  from the fit, mostly without a warning. In 500 made-up fits with straight-line effects this met 18 of 100 at 50
+  rows, 9 at 100, 2 at 200 and none at 500 or 2,000. The linear predictor was then off by up to 6.7 standard errors,
+  and the standard errors by up to 70%. What counts is the information and not only the rows: one of 40 Poisson fits
+  with 20 events in 5,000 rows was wrong too. `bam` now fits in the coordinates mgcv uses, in which the line stands
+  apart from the penalty, and agrees with mgcv on every one of these on which mgcv converges.
+- **`bam` with `cr` knots that you set very far apart no longer adds wiggle.** With `knots=` at 0, 1, 2, 4, 10, 100,
+  1000, 5000, for example, hgam took part of the penalty for rounding and fitted one or more extra free coefficients,
+  without a warning: 3.0 degrees of freedom for a straight line where mgcv has 2.0. `bam` now takes the penalty's rank
+  from the basis, as mgcv does. With `select=True`, and in `gam(method="REML")`, fits with such knots can still differ
+  from mgcv. With default knots no case is known.
+- **What changes in a `bam` fit that already worked:** it moves by rounding, and is closer to mgcv than before. Of 332
+  harder designs (6 to 107 rows), 65 change by more than that, all of 86 rows or fewer, and every fit on which both
+  programs converge now agrees with mgcv. The edf per term now comes from the fit itself, as in mgcv, and not from a
+  second solve.
 - **`bam` no longer stops with `LinAlgError: Singular matrix`, or gives wrong degrees of freedom per term, where every
-  row of a factor level has prior weight 0.** It fitted the model, then solved the penalized system a second time for
-  the degrees of freedom per term, and that system is singular there. With weight 0 on the first level nothing
-  stopped, but `summary()` could show a wrong edf: by up to 1 on a smooth in the fits tried, and by any amount on a
-  factor. The fit, its standard errors and its total edf were right. `bam` now takes the edf per term from the fit's
-  own solve in such a case, as mgcv does, and agrees with mgcv. The error could also meet a fit on very few rows that
-  ends with almost no smoothing, on some processors.
-- Other `bam` fits keep their numbers: of 332 compared, one changed, in its edf per term only (6 rows, not converged,
-  and its terms had added up to more than its total). Some fits on very few rows no longer print numpy's "divide by
-  zero" messages. One smooth per level (`by=`) with a level of weight 0 still can't be fitted, and now says so.
+  row of a factor level has prior weight 0.** With weight 0 on the first level nothing stopped, but `summary()` could
+  show a wrong edf: by up to 1 on a smooth in the fits tried, and by any amount on a factor. The fit, its standard
+  errors and its total edf were right. The error could also meet a fit on very few rows that ends with almost no
+  smoothing, on some processors.
+- One smooth per level (`by=`) with a level of weight 0 still can't be fitted, and now says so.
 
 ## 0.6.2
 

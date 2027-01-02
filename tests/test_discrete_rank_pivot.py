@@ -17,11 +17,11 @@ from test_bam_discrete_fixtures import F_SZ, _columns
 from test_discrete_xwxd import exit_fit_steps  # noqa: F401  (module fixture)
 
 import hgam.frontend.bam_fit as bam_fit
-from hgam.engine.gam_model import _per_term_edf, resolve_family
+from hgam.engine.gam_model import edf_by_term
 from hgam.engine.gam_rank_pivot import dense_xn_factor, directions_through, pivot_kept
 from hgam.errors import HgamRankDeficiencyWarning, HgamValidationError
 from hgam.frontend.api import gam
-from hgam.frontend.discrete_design import compact_design
+from hgam.frontend.discrete_design import CompactDesign, compact_design
 
 ROUNDING = 1e-10
 
@@ -63,18 +63,26 @@ def test_pivot_kept_through_a_factor_is_pivot_out_on_a_dense_design():
 
 
 def test_the_exit_fit_has_the_dense_paths_per_term_edf(exit_fit_steps, margin):  # noqa: F811
-    """Full rank in both routes. At the compact route's own fit, the per-term edf from the chunked X'WX is
-    the dense design's one to rounding. (The two routes' fits differ by more, eta 1.3e-8 and sp
-    2.5e-4 relative: step 1a's cross products sum in another order, which moves where the iteration stops.)"""
+    """Full rank in both routes. At the compact route's last working weights, the per-term edf
+    from its chunked X'WX is the dense design's one to rounding. (The two routes' fits differ by more, eta
+    1.3e-8 and sp 2.5e-4 relative: step 1a's cross products sum in another order, which moves where the
+    iteration stops.)"""
     seen = exit_fit_steps
-    fit = bam_fit.fit_engine_bam(seen["model"], seen["data"], seen["y"])
+    summed: list[np.ndarray] = []
+    row_sums = CompactDesign.row_sums
+
+    def capture(self, v):
+        summed.append(np.array(v))
+        return row_sums(self, v)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(CompactDesign, "row_sums", capture)
+        fit = bam_fit.fit_engine_bam(seen["model"], seen["data"], seen["y"])
     assert fit.design.get("kept_columns") is None and seen["fit"].design.get("kept_columns") is None
-    family = resolve_family(fit.model.family, fit.model.link)
-    penalty = sum(lj * block for lj, block in zip(fit.lambda_, fit.design["penalty_blocks"], strict=True))
-    mu = family.link.linkinv(fit.eta)
     assert "x" not in fit.design  # the compact route never forms the n x p design
-    dense_design = {**fit.design, "x": np.asarray(seen["x"])}  # the dense route's, on the data rows
-    dense = _per_term_edf(dense_design, family, fit.eta, mu, penalty, fit.prior_weights)
+    x = np.asarray(seen["x"])  # the dense route's, on the data rows
+    xtwx = x.T @ (summed[-2][:, None] * x)  # bam_fitd sums w, then w z
+    dense = edf_by_term(fit.design, np.diag(fit.vp_override @ xtwx))  # bgam.fitd's diag(PP X'WX); scale 1
     assert dense.keys() == fit.edf_per_term.keys()
     diff = max(abs(fit.edf_per_term[k] - v) for k, v in dense.items())
     margin("per-term edf", "chunked vs dense X'WX, max abs", diff, "rounding", "bam_discrete_exit_formula")

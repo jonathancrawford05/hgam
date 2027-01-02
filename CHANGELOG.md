@@ -13,6 +13,17 @@ release may change the API.
   a family with an estimated scale (gaussian, Gamma, the quasi families) has fewer than 1.25 residual degrees of freedom
   left. The numbers do not change. How the line was chosen: `docs/findings/0007-very-small-grids.md`.
 
+### Fixed
+
+- **Five usable fits that 0.6.1 stopped on work again.** On some very small grids the REML score keeps falling towards a
+  fit through every value, and has a proper minimum as well. 0.6.1 followed the score down and raised an error. When that
+  happens `gam(method="REML")` now searches once more with 0.6.0's limit on the smoothing parameter (0.01), and keeps the
+  result only if it ends inside that limit. mgcv reaches the same minimum on all five, within 1.1e-5 on the linear
+  predictor: on one from its own starting point, on the others when started elsewhere. On some processors rounding stops
+  the 16-row fit just short of it, up to 0.0014 away (under 1% of its standard error), and it then comes with mgcv's
+  step-failure warning, as it could in 0.6.0. Almost all other fits that stop with an error still do, and a fit that
+  worked in 0.6.1 is not touched.
+
 ### Changed
 
 - The error for a fit with no residual degrees of freedom at all now says what to do.

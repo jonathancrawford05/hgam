@@ -1,5 +1,15 @@
 # Development session log
 
+## 2027-01-01 (hundred-and-thirty-sixth slice): five small fits that 0.6.1 had lost
+
+Jonathan, 2027-01-01: "Recover all five". Where the REML search ends at its lower bound, `_second_search` runs it once more
+in 0.6.0's domain and keeps a minimum inside it. Held to mgcv started at sp = 100 (section 80): eta at most
+5.4e-6, se 6.4e-6 relative. On finding 0007's 9276 designs 10 fits come back, 487 stay refused, and the 8570 fits that
+worked are unchanged to the last bit, warnings included. Tests: 1623 -> 1632 passed, 9 skipped.
+CI and the review of `7fcedce` showed that the 16-row fit was still refused under OpenBLAS's Haswell kernel: the second
+search had to end in "full convergence", and rounding ends it in a step failure there. Such a stop is now accepted with
+mgcv's warning. Lesson: run a fit this close to rounding with `OPENBLAS_CORETYPE=Haswell` too before pushing.
+
 ## 2027-01-01 (hundred-and-thirty-fifth slice): a warning for very small grids
 
 Jonathan, 2027-01-01 (on a call): "Okay, so let's get on that", on a warning for tiny sparse grids and 0.6.1's changelog

@@ -82,6 +82,7 @@ __all__ = [
     "MGCV_NEWTON_MAX_HALF",
     "MGCV_NEWTON_MAX_NSTEP",
     "MGCV_NEWTON_MAX_SSTEP",
+    "STEP_FAILURE_WARNING",
     "NewtonLambdaSelection",
     "newton_select_lambdas",
 ]
@@ -111,6 +112,9 @@ curvature being estimated. Verified against the Hessian at a doubled step in
 the tests."""
 
 _LN10 = float(np.log(10.0))
+
+STEP_FAILURE_WARNING = "newton_select_lambdas: fitting terminated with step failure - check results carefully"
+"""mgcv ``newton``'s warning when no step improves the score."""
 
 _QERROR_THRESH = 0.8
 """``newton``'s ``qerror.thresh``: the quadratic-approximation error a step may carry and be accepted."""
@@ -196,6 +200,7 @@ def newton_select_lambdas(
     step_halving: bool = False,
     hessian: Literal["exact", "difference"] = "exact",
     iteration: Literal["hgam", "mgcv"] = "hgam",
+    warn: bool = True,
 ) -> NewtonLambdaSelection:
     """Select ``log10(lambda)`` for every block by safeguarded Newton from ``x0``.
 
@@ -226,6 +231,8 @@ def newton_select_lambdas(
     bound with its gradient pushing out, where mgcv has no bounds; a trial whose inner fit fails counts as a
     non-finite score; ``edge.correct``, the ``lsp.max`` reparameterisation (switched off in mgcv), ``L``
     and ``lsp0`` are not ported (one coordinate per penalty block).
+
+    ``warn=False`` leaves out mgcv's step-failure warning, for a caller that gives it itself.
 
     Raises:
         HgamValidationError: shape mismatch, ``gamma`` with a free-scale
@@ -542,11 +549,8 @@ def newton_select_lambdas(
 
         if ii == max_half:
             message = "step failed"
-            warnings.warn(
-                "newton_select_lambdas: fitting terminated with step failure - check results carefully",
-                UserWarning,
-                stacklevel=2,
-            )
+            if warn:
+                warnings.warn(STEP_FAILURE_WARNING, UserWarning, stacklevel=2)
         elif not converged:
             message = "iteration limit reached"
         else:

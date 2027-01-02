@@ -2400,4 +2400,23 @@ r79 <- lapply(list(list("gaussian", 7929), list("gaussian", 7953), list("gaussia
   c(gam_case(m, d, f79, a[[1]]), list(seed = a[[2]], truth = e))
 })
 put("gam_very_small_grid_reml", list(cases = r79))
+# 80. Five very small grids (finding 0007's P1, P96, P98, P147 and P159: 16 to 52 cells of made-up deaths by age and
+# year, docs/findings/very_small_grids/designs.py) where the REML score keeps falling towards a fit through every value
+# and also has a proper minimum. From its own start mgcv reaches that minimum on P1 only, and on the other four runs for
+# up to 92 s into a step failure. Started at sp = 100 throughout it converges there, without a warning, on all five.
+g80 <- read.csv("oracle/small_grids_80.csv")
+r80 <- lapply(c("P1", "P96", "P98", "P147", "P159"), function(id) {
+  d <- g80[g80$design == id, ]; ages <- length(unique(d$age)); years <- length(unique(d$year))
+  d <- data.frame(age = d$age, year = d$year, yf = as.character(d$year), y = d$deaths, lo = d$log_expected,
+                  slope = (d$age - sum(d$age * d$deaths) / sum(d$deaths)) / 10)
+  f <- sprintf(paste("y ~ s(age, bs='cr', k=%d) + s(year, bs='cr', k=%d) + ti(age, year, bs='cr', k=c(%d, %d))",
+                     "+ s(yf, bs='re') + s(yf, bs='re', by=slope) + offset(lo)"), min(20, ages), min(7, years), min(12, ages), min(7, years))
+  warned <- FALSE
+  m <- withCallingHandlers(gam(as.formula(f), family = quasipoisson, data = transform(d, yf = factor(yf)), method = "REML",
+                               in.out = list(sp = rep(100, 6), scale = 1)),
+                           warning = function(w) { warned <<- TRUE; invokeRestart("muffleWarning") })
+  stopifnot(m$outer.info$conv == "full convergence", !warned)
+  c(gam_case(m, d, f, "quasipoisson"), list(design = id))
+})
+put("gam_small_grid_second_search_reml", list(cases = r80))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")

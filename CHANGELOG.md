@@ -7,12 +7,16 @@ release may change the API.
 
 ### Fixed
 
-- **`bam` no longer stops with `LinAlgError: Singular matrix` after it has fitted the model.** This happened on every machine
-  when all rows of a factor level had prior weight 0, and on some processors where a fit on very few rows ended with almost
-  no smoothing. hgam solved the penalized system a second time for the degrees of freedom per term, and that system is
-  singular there. It now takes them from the fit's own solve in such a case, as mgcv always does, and agrees with mgcv. No
-  other `bam` fit changes, but some on very few rows no longer print numpy's "divide by zero" messages. One smooth per
-  level (`by=`) with a level of weight 0 still can't be fitted, and now says so.
+- **`bam` no longer stops with `LinAlgError: Singular matrix`, or gives wrong degrees of freedom per term, where every
+  row of a factor level has prior weight 0.** It fitted the model, then solved the penalized system a second time for
+  the degrees of freedom per term, and that system is singular there. With weight 0 on the first level nothing
+  stopped, but `summary()` could show a wrong edf: by up to 1 on a smooth in the fits tried, and by any amount on a
+  factor. The fit, its standard errors and its total edf were right. `bam` now takes the edf per term from the fit's
+  own solve in such a case, as mgcv does, and agrees with mgcv. The error could also meet a fit on very few rows that
+  ends with almost no smoothing, on some processors.
+- Other `bam` fits keep their numbers: of 332 compared, one changed, in its edf per term only (6 rows, not converged,
+  and its terms had added up to more than its total). Some fits on very few rows no longer print numpy's "divide by
+  zero" messages. One smooth per level (`by=`) with a level of weight 0 still can't be fitted, and now says so.
 
 ## 0.6.2
 

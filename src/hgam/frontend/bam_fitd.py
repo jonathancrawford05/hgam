@@ -172,6 +172,8 @@ class BamFitdResult:
     deviance: float
     edf: np.ndarray
     """``diag(PP %*% X'WX)``, per coefficient (``object$edf``)."""
+    rank: int
+    """The rank ``Sl.fitChol`` gave ``X'WX + S`` at the last step (``object$rank``)."""
     vp: np.ndarray
     """``PP * scale``."""
     xwx: np.ndarray
@@ -279,6 +281,7 @@ class _FitChol:
     ldet_s: float
     ldet_xxs: float
     db: np.ndarray
+    rank: int
 
 
 def _r_cond(r: np.ndarray, c: int) -> float:
@@ -446,7 +449,15 @@ def _fit_chol(
     ldet_xxs = 2.0 * float(np.sum(np.log(np.diag(rr)) + np.log(d[piv])))
     db = np.column_stack([-lam[j] * pu[j] for j in range(n_sp)])
     return _FitChol(
-        beta=beta, grad=grad, hess=hess, step=step, pp=pp, ldet_s=ldet_s, ldet_xxs=ldet_xxs, db=db
+        beta=beta,
+        grad=grad,
+        hess=hess,
+        step=step,
+        pp=pp,
+        ldet_s=ldet_s,
+        ldet_xxs=ldet_xxs,
+        db=db,
+        rank=r,
     )
 
 
@@ -704,6 +715,7 @@ def bam_fitd(
         converged=converged,
         deviance=float(family.deviance(y, family.link.linkinv(eta_out), wt)) if additive else float(dev),
         edf=np.diag(f_mat).copy(),
+        rank=prop.rank,
         vp=prop.pp * scale,
         xwx=xx.copy(),
         grad=prop.grad.copy(),

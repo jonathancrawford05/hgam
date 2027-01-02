@@ -2419,20 +2419,25 @@ r80 <- lapply(c("P1", "P96", "P98", "P147", "P159"), function(id) {
   c(gam_case(m, d, f, "quasipoisson"), list(design = id))
 })
 put("gam_small_grid_second_search_reml", list(cases = r80))
-# 81. A discrete bam with a factor level whose rows all have prior weight 0, so X'WX has a zero row and column and no
-# penalty fills it. Sl.fitChol (fast-REML.r) drops that coefficient, and the edf per term is from its PP. 300 made-up rows.
+# 81. A discrete bam with a factor level whose rows all have prior weight 0, so the data leave a coefficient free that no
+# penalty holds. Sl.fitChol (fast-REML.r) drops one, and the edf per term is from its PP. With weight 0 on level c, X'WX has
+# a zero row; with weight 0 on the reference level a, the intercept is the sum of the other levels' columns, so X'WX + S is
+# singular to rounding only; with level p of a second factor as well, twice. 300 made-up rows.
 set.seed(81); n81 <- 300
-d81 <- data.frame(x = round(runif(n81), 2), g = sample(c("a", "b", "c"), n81, TRUE), w = sample(1:3, n81, TRUE))
-d81$w[d81$g == "c"] <- 0
+d81 <- data.frame(x = round(runif(n81), 2), g = sample(c("a", "b", "c"), n81, TRUE), h = sample(c("p", "q", "r"), n81, TRUE),
+                  w = sample(1:3, n81, TRUE))
 e81 <- 0.5 + sin(5 * d81$x) + 0.4 * (d81$g == "b")
-r81 <- lapply(c("gaussian", "poisson", "quasipoisson"), function(fam) {
-  d <- d81; d$y <- if (fam == "gaussian") round(rnorm(n81, e81, 0.3), 3) else rpois(n81, exp(e81))
-  f <- "y ~ g + s(x, bs='cr', k=8)"
-  m <- bam(as.formula(f), family = fam, data = transform(d, g = factor(g)), weights = w, method = "fREML", discrete = TRUE)
-  p <- predict(m, se.fit = TRUE)
-  stopifnot(isTRUE(m$converged), sum(coef(m) == 0) == 1)
-  list(data = d, formula = f, family = fam, sp = unname(m$sp), edf_smooth = sum(m$edf[4:10]), edf_total = sum(m$edf),
-       scale = m$sig2, eta = as.numeric(p$fit), se = as.numeric(p$se.fit))
-})
+y81 <- list(gaussian = round(rnorm(n81, e81, 0.3), 3), poisson = rpois(n81, exp(e81)))
+z81 <- list(c = d81$g == "c", a = d81$g == "a", ap = d81$g == "a" | d81$h == "p")
+r81 <- do.call(c, lapply(names(z81), function(z) lapply(c("gaussian", "poisson", "quasipoisson"), function(fam) {
+  d <- d81; d$w[z81[[z]]] <- 0; d$y <- y81[[if (fam == "gaussian") "gaussian" else "poisson"]]
+  f <- paste0("y ~ g + ", if (z == "ap") "h + ", "s(x, bs='cr', k=8)")
+  m <- bam(as.formula(f), family = fam, data = transform(d, g = factor(g), h = factor(h)), weights = w, method = "fREML",
+           discrete = TRUE)
+  p <- predict(m, se.fit = TRUE); s <- m$smooth[[1]]
+  stopifnot(isTRUE(m$converged), m$rank == length(coef(m)) - (if (z == "ap") 2 else 1))
+  list(data = d, formula = f, family = fam, zero = z, sp = unname(m$sp), edf_smooth = sum(m$edf[s$first.para:s$last.para]),
+       edf_total = sum(m$edf), scale = m$sig2, eta = as.numeric(p$fit), se = as.numeric(p$se.fit))
+})))
 put("bam_discrete_zero_weight_level", list(cases = r81))
 cat("fixtures written to", out, "with mgcv", meta$mgcv, "tier", meta$tier, "\n")
